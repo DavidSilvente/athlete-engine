@@ -1,0 +1,71 @@
+# Athlete Engine
+
+A training decision engine that adjusts an athlete's existing multi-discipline plan based on the load they actually accumulate.
+
+## Language
+
+### Athlete and training
+
+**Athlete**:
+A person who trains in two or more Disciplines and follows a Plan.
+_Avoid_: User, client, trainee
+
+**Discipline**:
+A distinct mode of training the Athlete practises, such as strength training or boxing. No Discipline is privileged in the model.
+_Avoid_: Sport, activity, modality
+
+**Session**:
+A single, bounded bout of training in exactly one Discipline, on a given day and time.
+_Avoid_: Workout, class, training
+
+**Session type**:
+The kind of Session within a Discipline, such as Lower or Upper for strength, or Sparring or Technique for boxing.
+_Avoid_: Category, tag, focus
+
+**Demand profile**:
+The qualitative demand (low, medium or high) a Session type places on each of three axes: systemic, lower body, and upper body/impact. Set by the Athlete when defining the Session type.
+_Avoid_: Fatigue score, intensity, cost
+
+**Fixed session**:
+A Session whose day and time are set by someone other than the Athlete (a coach, a club timetable) and that the engine cannot move.
+_Avoid_: Locked session, mandatory session
+
+**Unplanned session**:
+A Session the Athlete logs that was not in the Plan. It counts toward recent load like any other Session.
+_Avoid_: Extra session, ad-hoc workout
+
+### Load
+
+**Session load**:
+The internal load of one Session: the Athlete's post-session effort rating (CR-10) multiplied by its duration in minutes, in arbitrary units.
+_Avoid_: sRPE score, strain, training load (when meaning one Session)
+
+### Planning
+
+**Plan**:
+The week of Sessions (Monday to Sunday) the Athlete intends to do, repeated every week until the Athlete edits it. Authored by the Athlete or their coach, never by the engine.
+_Avoid_: Program, routine, schedule
+
+**Prescription**:
+The exercises, sets and target intensity planned for a non-fixed Session. Fixed sessions have no Prescription, only a day, time and duration.
+_Avoid_: Workout template, routine
+
+**Adjustment**:
+A change the engine proposes, with its reason, to a planned, non-fixed Session in response to recent load. The Athlete accepts or rejects it.
+_Avoid_: Recommendation, suggestion, modification
+
+**Adjustment rule**:
+An explicit, explainable condition that, given recent Sessions, produces an Adjustment and its reason.
+_Avoid_: Heuristic, policy, algorithm
+
+**Rule settings**:
+An Athlete's own parameters for the shared Adjustment rules: which rules are active, the effort threshold for a hard Session, the look-back window, which Levers each demand axis allows, and how much each Lever cuts.
+_Avoid_: Preferences, config, custom rules
+
+**Lever**:
+One kind of change an Adjustment may make to a Prescription: reducing volume, reducing intensity, or exchanging Session types with a later planned Session of the same week (days and times stay put). Moving or skipping a Session is not a Lever; those stay with the Athlete.
+_Avoid_: Knob, action, option
+
+**Discipline priority**:
+The Athlete's current ranking of their Disciplines, deciding which one yields first when load is high. It is set by the Athlete and can change over time.
+_Avoid_: Main sport, focus, goal
