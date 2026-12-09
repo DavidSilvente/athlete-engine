@@ -1,6 +1,10 @@
-# Training load and fatigue across disciplines: strength training + boxing
+# Training load and fatigue across disciplines
 
 *Research note for product discovery. Compiled 2026-12-08. Status: input to the discovery interview. It describes evidence and does not make product decisions.*
+
+> **Scope.** Athlete Engine targets **any athlete who combines several disciplines**, for example strength + running, cycling + swimming, or a team sport + gym. Most of the evidence below applies to any combination: sRPE, Banister/ATL-CTL-TSB, ACWR, concurrent-training interference and the product landscape.
+>
+> **Strength + boxing** is the founder's own case, so this note uses it as the **worked example**. Boxing-specific sections, such as "Relevance to boxing", show how to check the general evidence against one particular discipline. Repeat that check for any other discipline the product supports.
 
 ## How to read this note
 
@@ -207,17 +211,18 @@ ACWR is still used in practice. Garmin's load ratio is an example (section 5). I
 
 ### Open questions for the discovery interview
 
-1. **Goal hierarchy.** Is the athlete's primary goal boxing performance (competition date?), strength (which lifts?), or body composition? Does this change by phase (camp vs off-season)?
-2. **Session anatomy.** What does a boxing session actually contain (technique, pads, bag, conditioning, sparring) and how often? Is sparring a separate, protected category?
-3. **Current scheduling.** Are lifting and boxing ever on the same day? Which comes first, and with what gap? Who sets the boxing schedule: a coach, or a fixed gym timetable the engine cannot move?
+0. **Target athlete.** Who is the first user segment? It could be "anyone combining disciplines", a specific family such as strength + a skill/combat sport, or strength + endurance. It could also be only the founder at first. The evidence and the right fatigue channels differ by combination: strength + running interferes differently than strength + boxing.
+1. **Goal hierarchy.** What is the athlete's primary goal: performance in one discipline (with a competition date?), strength (which lifts?), or body composition? Does this change by phase (e.g. pre-competition vs off-season)? *Example: boxing fight camp vs off-season.*
+2. **Session anatomy.** What does a session of each discipline actually contain, and which session types are high-cost or protected? *Example: boxing splits into technique, pads, bag, conditioning and sparring, with sparring as a protected category.*
+3. **Current scheduling.** Do disciplines ever share a day? Which comes first, and with what gap? Which sessions are fixed by someone else, such as a coach, a club timetable or a team schedule, so the engine cannot move them?
 4. **Inputs the user will actually provide.** Is a post-session RPE (one number) acceptable? Is a full set/rep log acceptable? Does the user wear WHOOP, Garmin, or nothing?
-5. **Adjustment levers.** What may the engine change: volume (sets), intensity, day order, session swaps, or skipping? What is off-limits (e.g., boxing class times)?
+5. **Adjustment levers.** What may the engine change: volume (sets), intensity, day order, session swaps, or skipping? What is off-limits (e.g., fixed class or team-training times)?
 6. **Trust and explanation.** Does the user want a recommendation with a rationale, or just a plan? How should the engine handle disagreement with a coach?
-7. **Success metric.** How will we know a recommendation was good (lift progression, perceived freshness for sparring, adherence)?
+7. **Success metric.** How will we know a recommendation was good (progression in the priority discipline, perceived freshness for key sessions, adherence)?
 
 ### Candidate load metric for an MVP
 
-- **Primary metric.** Use **session-RPE (CR-10 × minutes), logged per session and tagged by discipline and type**, for example `strength:lower`, `strength:upper`, `boxing:technical`, `boxing:conditioning`, `boxing:sparring`. It is the only metric with validity or reliability evidence in both modalities, and it needs no hardware.
+- **Primary metric.** Use **session-RPE (CR-10 × minutes), logged per session and tagged by discipline and session type**. Example tags for the founder's case are `strength:lower`, `strength:upper`, `boxing:technical` and `boxing:sparring`; another athlete would use `running:intervals` or `cycling:endurance`. sRPE is sport-agnostic and has validity or reliability evidence across many sports, including resistance training and combat sports ([Haddad 2017](https://doi.org/10.3389/fnins.2017.00612)). It needs no hardware.
 - **Optional strength detail.** Add **sets per muscle group** for lifting, which Hevy- or Strong-style imports could provide.
 - **Trend display.** Show trends as rolling or EWMA sums per tag. **No ACWR thresholds.**
 
