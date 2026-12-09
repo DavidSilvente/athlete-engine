@@ -1,0 +1,19 @@
+<!doctype html>
+<html lang="en" xmlns:th="http://www.thymeleaf.org">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#111827">
+  <title>Athlete Engine</title>
+  <link rel="manifest" th:href="@{/manifest.webmanifest}">
+  <link rel="icon" type="image/svg+xml" th:href="@{/icons/icon.svg}">
+  <script th:src="@{/webjars/htmx.org/dist/htmx.min.js}" defer></script>
+</head>
+<body>
+  <main>
+    <h1>Athlete Engine</h1>
+    <p>Walking skeleton. Nothing to train yet.</p>
+    <button hx-get="/status" hx-target="this" hx-swap="outerHTML">Check engine</button>
+  </main>
+</body>
+</html>

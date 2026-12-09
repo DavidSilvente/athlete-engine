@@ -1,0 +1,1 @@
+-- Baseline: empty schema. Tables arrive with the slices that need them.

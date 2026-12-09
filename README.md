@@ -1,0 +1,34 @@
+# Athlete Engine
+
+A training decision engine for athletes combining multiple Disciplines. See `GLOSSARY.md` and `docs/adr/`.
+
+## Modules
+
+| Module | Role |
+|---|---|
+| `engine` | Domain and Adjustment rules. Plain Java; `verifyFrameworkFree` fails the build if it depends on Spring or another module. |
+| `web` | Web adapter: Thymeleaf + htmx PWA, single-Athlete protection. |
+| `persistence` | Persistence adapter: PostgreSQL, Flyway migrations. |
+| `app` | Spring Boot application wiring the above. |
+
+## Build
+
+Requires Docker (Testcontainers). Java 25 is provisioned by the Gradle toolchain if missing.
+
+```sh
+./gradlew build          # tests, Error Prone, Spotless check, framework-free check
+./gradlew spotlessApply  # format
+```
+
+## Run
+
+```sh
+docker build -t athlete-engine .
+docker run -p 8080:8080 \
+  -e SPRING_DATASOURCE_URL=jdbc:postgresql://<host>:5432/<db> \
+  -e SPRING_DATASOURCE_USERNAME=... -e SPRING_DATASOURCE_PASSWORD=... \
+  -e APP_USERNAME=... -e APP_PASSWORD=... -e APP_REMEMBER_ME_KEY=... \
+  athlete-engine
+```
+
+`APP_PASSWORD` may be plain text or encoded, e.g. `{bcrypt}$2a$10$...`. `PORT` overrides the HTTP port.

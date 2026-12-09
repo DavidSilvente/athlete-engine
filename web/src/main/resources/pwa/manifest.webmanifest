@@ -1,0 +1,13 @@
+{
+  "name": "Athlete Engine",
+  "short_name": "Athlete",
+  "description": "Adjusts your multi-discipline training Plan to the load you actually accumulate.",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "background_color": "#111827",
+  "theme_color": "#111827",
+  "icons": [
+    { "src": "/icons/icon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any" }
+  ]
+}
