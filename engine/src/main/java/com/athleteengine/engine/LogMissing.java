@@ -1,0 +1,30 @@
+package com.athleteengine.engine;
+
+import static java.util.Objects.requireNonNull;
+
+import java.time.LocalDateTime;
+import java.util.Optional;
+import java.util.Set;
+
+/**
+ * A recent Session the engine cannot reason about until the Athlete logs what is missing. The
+ * Discipline is empty only for an Unplanned session logged without a Session type.
+ */
+public record LogMissing(
+    LocalDateTime sessionStart, Optional<Discipline> discipline, Set<Field> missing) {
+
+  /** What the Athlete still has to log. */
+  public enum Field {
+    EFFORT,
+    SESSION_TYPE
+  }
+
+  public LogMissing {
+    requireNonNull(sessionStart);
+    requireNonNull(discipline);
+    missing = Set.copyOf(missing);
+    if (missing.isEmpty()) {
+      throw new IllegalArgumentException("nothing is missing");
+    }
+  }
+}

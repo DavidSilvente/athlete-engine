@@ -1,0 +1,17 @@
+package com.athleteengine.engine;
+
+import java.util.HashSet;
+import java.util.List;
+
+/** The Monday-to-Sunday week of Sessions the Athlete intends to do, repeated every week. */
+public record Plan(List<PlannedSession> sessions) {
+  public Plan {
+    sessions = List.copyOf(sessions);
+    var ids = new HashSet<String>();
+    for (PlannedSession session : sessions) {
+      if (!ids.add(session.id())) {
+        throw new IllegalArgumentException("duplicate planned session id: " + session.id());
+      }
+    }
+  }
+}

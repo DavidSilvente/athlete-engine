@@ -1,0 +1,92 @@
+package com.athleteengine.engine;
+
+import com.athleteengine.engine.DemandProfile.Axis;
+import com.athleteengine.engine.DemandProfile.Level;
+import java.time.DayOfWeek;
+import java.time.LocalDate;
+import java.time.temporal.TemporalAdjusters;
+import java.util.List;
+import java.util.Optional;
+
+/**
+ * R1: a hard Session with lower = high, followed by a planned Session with lower = high, exchanges
+ * the planned Session with a later one of the same week with lower = low; otherwise cuts the volume
+ * of its lower-body exercises.
+ */
+final class LowerBodyClashRule {
+
+  Optional<Adjustment> evaluate(
+      SessionOccurrence target,
+      List<RecentSession> hard,
+      List<SessionOccurrence> occurrences,
+      RuleSettings settings) {
+    PrescribedSession planned = (PrescribedSession) target.planned();
+    if (planned.type().demandProfile().lowerBody() != Level.HIGH) {
+      return Optional.empty();
+    }
+    Optional<RecentSession> trigger =
+        hard.stream().filter(s -> s.type().demandProfile().lowerBody() == Level.HIGH).findFirst();
+    if (trigger.isEmpty()) {
+      return Optional.empty();
+    }
+    String cause =
+        trigger.get().describe()
+            + " loaded the lower body, and "
+            + planned.type().displayName()
+            + " loads it too";
+
+    if (settings.allows(Axis.LOWER_BODY, Lever.EXCHANGE)) {
+      Optional<SessionOccurrence> partner = laterLowerBodyLightSession(target, occurrences);
+      if (partner.isPresent()) {
+        PrescribedSession partnerSession = (PrescribedSession) partner.get().planned();
+        return Optional.of(
+            new SessionExchange(
+                target,
+                partner.get(),
+                AdjustmentRule.R1_LOWER_BODY_CLASH,
+                cause
+                    + ": exchange it with "
+                    + partnerSession.type().displayName()
+                    + " on "
+                    + RecentSession.dayName(partner.get().date())
+                    + "."));
+      }
+    }
+    if (settings.allows(Axis.LOWER_BODY, Lever.CUT_VOLUME)) {
+      return Optional.of(
+          new VolumeCut(
+              target,
+              cutLowerBodySets(planned.prescription(), settings.volumeCut()),
+              AdjustmentRule.R1_LOWER_BODY_CLASH,
+              cause + ": cut lower-body sets."));
+    }
+    return Optional.empty();
+  }
+
+  private static Optional<SessionOccurrence> laterLowerBodyLightSession(
+      SessionOccurrence target, List<SessionOccurrence> occurrences) {
+    LocalDate sunday = target.date().with(TemporalAdjusters.nextOrSame(DayOfWeek.SUNDAY));
+    return occurrences.stream()
+        .filter(s -> s.start().isAfter(target.start()) && !s.date().isAfter(sunday))
+        .filter(s ->
+            s.planned() instanceof PrescribedSession p
+                && p.type().demandProfile().lowerBody() == Level.LOW)
+        .findFirst();
+  }
+
+  /** Removes the cut share of sets from lower-body exercises, flooring and keeping at least 1. */
+  private static Prescription cutLowerBodySets(Prescription prescription, Fraction cut) {
+    return new Prescription(
+        prescription.exercises().stream()
+            .map(exercise ->
+                exercise.region() == BodyRegion.LOWER_BODY
+                    ? exercise.withSets(
+                        Math.max(
+                            1,
+                            exercise.sets()
+                                * (cut.denominator() - cut.numerator())
+                                / cut.denominator()))
+                    : exercise)
+            .toList());
+  }
+}

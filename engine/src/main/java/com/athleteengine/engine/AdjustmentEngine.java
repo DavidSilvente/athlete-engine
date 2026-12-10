@@ -1,0 +1,130 @@
+package com.athleteengine.engine;
+
+import com.athleteengine.engine.LogMissing.Field;
+import java.time.DayOfWeek;
+import java.time.Duration;
+import java.time.LocalDate;
+import java.time.LocalDateTime;
+import java.time.temporal.TemporalAdjusters;
+import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.EnumSet;
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
+import java.util.Set;
+import java.util.function.Function;
+import java.util.stream.Collectors;
+
+/**
+ * Entry point of the engine: given a Plan, logged Sessions, Rule settings and "now", proposes
+ * Adjustments for the non-fixed Sessions starting in the next 24 h. If any Session in the look-back
+ * window lacks its effort or Session type, it proposes nothing and reports the missing logs
+ * instead.
+ */
+public final class AdjustmentEngine {
+
+  private static final Duration HORIZON = Duration.ofHours(24);
+
+  private final LowerBodyClashRule lowerBodyClash = new LowerBodyClashRule();
+
+  public Evaluation evaluate(
+      Plan plan, List<LoggedSession> sessions, RuleSettings settings, LocalDateTime now) {
+    LocalDateTime windowStart = now.minus(settings.lookBackWindow());
+    List<SessionOccurrence> occurrences = occurrences(plan, now);
+    Map<String, PlannedSession> plannedById =
+        plan.sessions().stream().collect(Collectors.toMap(PlannedSession::id, Function.identity()));
+    List<LoggedSession> inWindow =
+        sessions.stream().filter(s -> isRecent(s.start(), windowStart, now)).toList();
+
+    List<RecentSession> recent = new ArrayList<>();
+    List<LogMissing> logsMissing = new ArrayList<>();
+    for (LoggedSession logged : inWindow) {
+      Optional<PlannedSession> planned = logged.plannedSessionId().map(plannedById::get);
+      if (logged.plannedSessionId().isPresent() && planned.isEmpty()) {
+        throw new IllegalArgumentException(
+            "logged session refers to unknown planned session " + logged.plannedSessionId().get());
+      }
+      Optional<SessionType> type =
+          logged.type().or(() -> planned.flatMap(AdjustmentEngine::prescribedType));
+      Set<Field> missing = EnumSet.noneOf(Field.class);
+      if (logged.effort().isEmpty()) {
+        missing.add(Field.EFFORT);
+      }
+      if (type.isEmpty()) {
+        missing.add(Field.SESSION_TYPE);
+      }
+      if (missing.isEmpty()) {
+        recent.add(new RecentSession(logged.start(), type.get(), logged.effort().getAsInt()));
+      } else {
+        logsMissing.add(
+            new LogMissing(
+                logged.start(),
+                type.map(SessionType::discipline).or(() -> planned.map(PlannedSession::discipline)),
+                missing));
+      }
+    }
+    for (SessionOccurrence occurrence : occurrences) {
+      if (isRecent(occurrence.start(), windowStart, now)
+          && inWindow.stream().noneMatch(logged -> isLogOf(logged, occurrence))) {
+        logsMissing.add(
+            new LogMissing(
+                occurrence.start(),
+                Optional.of(occurrence.planned().discipline()),
+                occurrence.planned() instanceof FixedSession
+                    ? EnumSet.of(Field.EFFORT, Field.SESSION_TYPE)
+                    : EnumSet.of(Field.EFFORT)));
+      }
+    }
+    if (!logsMissing.isEmpty()) {
+      logsMissing.sort(Comparator.comparing(LogMissing::sessionStart));
+      return new Evaluation(List.of(), logsMissing);
+    }
+
+    List<RecentSession> hard =
+        recent.stream().filter(s -> s.effort() >= settings.hardEffortThreshold()).toList();
+    List<Adjustment> adjustments = new ArrayList<>();
+    for (SessionOccurrence target : occurrences) {
+      if (target.planned() instanceof PrescribedSession
+          && target.start().isAfter(now)
+          && !target.start().isAfter(now.plus(HORIZON))) {
+        if (settings.activeRules().contains(AdjustmentRule.R1_LOWER_BODY_CLASH)) {
+          lowerBodyClash.evaluate(target, hard, occurrences, settings).ifPresent(adjustments::add);
+        }
+      }
+    }
+    return new Evaluation(adjustments, List.of());
+  }
+
+  private static Optional<SessionType> prescribedType(PlannedSession planned) {
+    return planned instanceof PrescribedSession prescribed
+        ? Optional.of(prescribed.type())
+        : Optional.empty();
+  }
+
+  /** Started within the look-back window and before "now". */
+  private static boolean isRecent(
+      LocalDateTime start, LocalDateTime windowStart, LocalDateTime now) {
+    return !start.isBefore(windowStart) && start.isBefore(now);
+  }
+
+  private static boolean isLogOf(LoggedSession logged, SessionOccurrence occurrence) {
+    return logged.plannedSessionId().equals(Optional.of(occurrence.planned().id()))
+        && logged.start().toLocalDate().equals(occurrence.date());
+  }
+
+  /** Occurrences of the Plan in last, this and next week, ordered by start. */
+  private static List<SessionOccurrence> occurrences(Plan plan, LocalDateTime now) {
+    LocalDate monday = now.toLocalDate().with(TemporalAdjusters.previousOrSame(DayOfWeek.MONDAY));
+    List<SessionOccurrence> occurrences = new ArrayList<>();
+    for (int week = -1; week <= 1; week++) {
+      LocalDate weekStart = monday.plusWeeks(week);
+      for (PlannedSession planned : plan.sessions()) {
+        occurrences.add(
+            new SessionOccurrence(weekStart.plusDays(planned.day().getValue() - 1L), planned));
+      }
+    }
+    occurrences.sort(Comparator.comparing(SessionOccurrence::start));
+    return occurrences;
+  }
+}
