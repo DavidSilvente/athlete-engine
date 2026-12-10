@@ -10,7 +10,7 @@ import java.util.Set;
  * A recent Session the engine cannot reason about until the Athlete logs what is missing. The
  * Discipline is empty only for an Unplanned session logged without a Session type.
  */
-public record LogMissing(
+public record MissingLog(
     LocalDateTime sessionStart, Optional<Discipline> discipline, Set<Field> missing) {
 
   /** What the Athlete still has to log. */
@@ -19,7 +19,7 @@ public record LogMissing(
     SESSION_TYPE
   }
 
-  public LogMissing {
+  public MissingLog {
     requireNonNull(sessionStart);
     requireNonNull(discipline);
     missing = Set.copyOf(missing);

@@ -88,7 +88,7 @@ class AdjustmentEngineTest {
             RuleSettings.founderDefaults(),
             AFTER_THURSDAY_BOXING);
 
-    assertThat(evaluation.logsMissing()).isEmpty();
+    assertThat(evaluation.missingLogs()).isEmpty();
     assertThat(evaluation.adjustments())
         .singleElement()
         .isInstanceOfSatisfying(
@@ -113,7 +113,7 @@ class AdjustmentEngineTest {
             AFTER_THURSDAY_BOXING);
 
     assertThat(evaluation.adjustments()).isEmpty();
-    assertThat(evaluation.logsMissing()).isEmpty();
+    assertThat(evaluation.missingLogs()).isEmpty();
   }
 
   @Test
@@ -126,7 +126,7 @@ class AdjustmentEngineTest {
             AFTER_THURSDAY_BOXING);
 
     assertThat(evaluation.adjustments()).isEmpty();
-    assertThat(evaluation.logsMissing()).isEmpty();
+    assertThat(evaluation.missingLogs()).isEmpty();
   }
 
   @Test
@@ -144,7 +144,7 @@ class AdjustmentEngineTest {
             RuleSettings.founderDefaults(),
             AFTER_THURSDAY_BOXING);
 
-    assertThat(evaluation.logsMissing()).isEmpty();
+    assertThat(evaluation.missingLogs()).isEmpty();
     assertThat(evaluation.adjustments())
         .singleElement()
         .isInstanceOfSatisfying(
@@ -172,12 +172,12 @@ class AdjustmentEngineTest {
             FOUNDERS_WEEK, List.of(), RuleSettings.founderDefaults(), AFTER_THURSDAY_BOXING);
 
     assertThat(evaluation.adjustments()).isEmpty();
-    assertThat(evaluation.logsMissing())
+    assertThat(evaluation.missingLogs())
         .containsExactly(
-            new LogMissing(
+            new MissingLog(
                 THURSDAY_DATE.atTime(9, 0),
                 Optional.of(BOXING),
-                Set.of(LogMissing.Field.EFFORT, LogMissing.Field.SESSION_TYPE)));
+                Set.of(MissingLog.Field.EFFORT, MissingLog.Field.SESSION_TYPE)));
   }
 
   @Test
@@ -198,10 +198,10 @@ class AdjustmentEngineTest {
             AFTER_THURSDAY_BOXING);
 
     assertThat(evaluation.adjustments()).isEmpty();
-    assertThat(evaluation.logsMissing())
+    assertThat(evaluation.missingLogs())
         .containsExactly(
-            new LogMissing(
-                THURSDAY_DATE.atTime(9, 0), Optional.of(BOXING), Set.of(LogMissing.Field.EFFORT)));
+            new MissingLog(
+                THURSDAY_DATE.atTime(9, 0), Optional.of(BOXING), Set.of(MissingLog.Field.EFFORT)));
   }
 
   private static LoggedSession thursdayBoxingLogged(SessionType type, int effort) {

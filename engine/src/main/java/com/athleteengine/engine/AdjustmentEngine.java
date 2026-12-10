@@ -1,6 +1,6 @@
 package com.athleteengine.engine;
 
-import com.athleteengine.engine.LogMissing.Field;
+import com.athleteengine.engine.MissingLog.Field;
 import java.time.DayOfWeek;
 import java.time.Duration;
 import java.time.LocalDate;
@@ -38,7 +38,7 @@ public final class AdjustmentEngine {
         sessions.stream().filter(s -> isRecent(s.start(), windowStart, now)).toList();
 
     List<RecentSession> recent = new ArrayList<>();
-    List<LogMissing> logsMissing = new ArrayList<>();
+    List<MissingLog> missingLogs = new ArrayList<>();
     for (LoggedSession logged : inWindow) {
       Optional<PlannedSession> planned = logged.plannedSessionId().map(plannedById::get);
       if (logged.plannedSessionId().isPresent() && planned.isEmpty()) {
@@ -57,8 +57,8 @@ public final class AdjustmentEngine {
       if (missing.isEmpty()) {
         recent.add(new RecentSession(logged.start(), type.get(), logged.effort().getAsInt()));
       } else {
-        logsMissing.add(
-            new LogMissing(
+        missingLogs.add(
+            new MissingLog(
                 logged.start(),
                 type.map(SessionType::discipline).or(() -> planned.map(PlannedSession::discipline)),
                 missing));
@@ -67,8 +67,8 @@ public final class AdjustmentEngine {
     for (SessionOccurrence occurrence : occurrences) {
       if (isRecent(occurrence.start(), windowStart, now)
           && inWindow.stream().noneMatch(logged -> isLogOf(logged, occurrence))) {
-        logsMissing.add(
-            new LogMissing(
+        missingLogs.add(
+            new MissingLog(
                 occurrence.start(),
                 Optional.of(occurrence.planned().discipline()),
                 occurrence.planned() instanceof FixedSession
@@ -76,9 +76,9 @@ public final class AdjustmentEngine {
                     : EnumSet.of(Field.EFFORT)));
       }
     }
-    if (!logsMissing.isEmpty()) {
-      logsMissing.sort(Comparator.comparing(LogMissing::sessionStart));
-      return new Evaluation(List.of(), logsMissing);
+    if (!missingLogs.isEmpty()) {
+      missingLogs.sort(Comparator.comparing(MissingLog::sessionStart));
+      return new Evaluation(List.of(), missingLogs);
     }
 
     List<RecentSession> hard =

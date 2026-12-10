@@ -34,11 +34,23 @@ _Avoid_: Locked session, mandatory session
 A Session the Athlete logs that was not in the Plan. It counts toward recent load like any other Session.
 _Avoid_: Extra session, ad-hoc workout
 
+**Logged session**:
+A Session the Athlete has recorded as done, with its effort rating, its duration and, when not known beforehand, its Session type.
+_Avoid_: Entry, record, workout log
+
+**Missing log**:
+A recent Session whose effort rating or Session type the Athlete has not yet logged. While one exists, the engine proposes no Adjustments and asks for the log instead.
+_Avoid_: Incomplete session, pending session
+
 ### Load
 
 **Session load**:
 The internal load of one Session: the Athlete's post-session effort rating (CR-10) multiplied by its duration in minutes, in arbitrary units.
 _Avoid_: sRPE score, strain, training load (when meaning one Session)
+
+**Hard session**:
+A Session within the look-back window whose effort rating reaches the Athlete's threshold for hard.
+_Avoid_: Intense session, heavy session, tough session
 
 ### Planning
 
@@ -46,9 +58,17 @@ _Avoid_: sRPE score, strain, training load (when meaning one Session)
 The week of Sessions (Monday to Sunday) the Athlete intends to do, repeated every week until the Athlete edits it. Authored by the Athlete or their coach, never by the engine.
 _Avoid_: Program, routine, schedule
 
+**Session occurrence**:
+One dated instance of a Session in the Plan, in a particular week (e.g. this week's Thursday Full Body).
+_Avoid_: Scheduled session, slot, instance
+
 **Prescription**:
 The exercises, sets and target intensity planned for a non-fixed Session. Fixed sessions have no Prescription, only a day, time and duration.
 _Avoid_: Workout template, routine
+
+**Body region**:
+The part of the body an exercise in a Prescription mainly loads: lower body or upper body.
+_Avoid_: Muscle group, body part
 
 **Adjustment**:
 A change the engine proposes, with its reason, to a planned, non-fixed Session in response to recent load. The Athlete accepts or rejects it.
