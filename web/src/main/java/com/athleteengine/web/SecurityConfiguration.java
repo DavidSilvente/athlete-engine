@@ -8,7 +8,7 @@ import org.springframework.security.web.SecurityFilterChain;
 
 /**
  * Single-Athlete protection: one credential from configuration ({@code spring.security.user.*}),
- * form login, and remember-me so the Athlete stays signed in on their phone.
+ * form login, and remember-me so the Athlete stays signed in on their phone (ADR 0004).
  */
 @Configuration(proxyBeanMethods = false)
 class SecurityConfiguration {
