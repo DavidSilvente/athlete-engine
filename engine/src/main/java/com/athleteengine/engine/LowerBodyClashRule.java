@@ -53,12 +53,16 @@ final class LowerBodyClashRule {
       }
     }
     if (settings.allows(Axis.LOWER_BODY, Lever.CUT_VOLUME)) {
-      return Optional.of(
-          new VolumeCut(
-              target,
-              cutLowerBodySets(planned.prescription(), settings.volumeCut()),
-              AdjustmentRule.R1_LOWER_BODY_CLASH,
-              cause + ": cut lower-body sets."));
+      Prescription adjusted = cutLowerBodySets(planned.prescription(), settings.volumeCut());
+      // A cut that changes no exercise's sets is no Adjustment at all.
+      if (!adjusted.equals(planned.prescription())) {
+        return Optional.of(
+            new VolumeCut(
+                target,
+                adjusted,
+                AdjustmentRule.R1_LOWER_BODY_CLASH,
+                cause + ": cut lower-body sets."));
+      }
     }
     return Optional.empty();
   }
@@ -74,7 +78,10 @@ final class LowerBodyClashRule {
         .findFirst();
   }
 
-  /** Removes the cut share of sets from lower-body exercises, flooring and keeping at least 1. */
+  /**
+   * Each lower-body exercise keeps {@code max(1, ⌊sets × (1 − cut)⌋)} sets; with a ⅓ cut, 4 → 2 and
+   * 2 → 1.
+   */
   private static Prescription cutLowerBodySets(Prescription prescription, Fraction cut) {
     return new Prescription(
         prescription.exercises().stream()
