@@ -186,6 +186,7 @@ class AdjustmentEngineTest {
         engine.evaluate(
             weekWithoutLaterUpperAndThursdayFullBody(fullBody),
             List.of(thursdayBoxingLogged(CONDITIONING, 8)),
+            List.of(),
             RuleSettings.founderDefaults(),
             AFTER_THURSDAY_BOXING);
 
@@ -220,6 +221,7 @@ class AdjustmentEngineTest {
         engine.evaluate(
             weekWithoutLaterUpperAndThursdayFullBody(fullBody),
             List.of(thursdayBoxingLogged(CONDITIONING, 8)),
+            List.of(),
             RuleSettings.founderDefaults(),
             AFTER_THURSDAY_BOXING);
 
@@ -240,6 +242,7 @@ class AdjustmentEngineTest {
         engine.evaluate(
             weekWithoutLaterUpperAndThursdayFullBody(fullBody),
             List.of(thursdayBoxingLogged(CONDITIONING, 8)),
+            List.of(),
             RuleSettings.founderDefaults(),
             AFTER_THURSDAY_BOXING);
 
@@ -436,6 +439,8 @@ class AdjustmentEngineTest {
         Duration.ofDays(2),
         defaults.leversByAxis(),
         defaults.volumeCut());
+  }
+
   /** The founder's week with no lower = low partner after Thursday, and the given Full Body. */
   private static Plan weekWithoutLaterUpperAndThursdayFullBody(PrescribedSession fullBody) {
     return new Plan(
