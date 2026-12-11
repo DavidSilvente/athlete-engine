@@ -63,7 +63,7 @@ The week of Sessions (Monday to Sunday) the Athlete intends to do, repeated ever
 _Avoid_: Program, routine, schedule
 
 **Session occurrence**:
-One dated instance of a Session in the Plan, in a particular week (e.g. this week's Thursday Full Body).
+One dated instance of a Session in the Plan, in a particular week (e.g. this week's Thursday Full Body). It starts with the Plan's Session type and Prescription; an accepted Adjustment changes them for that occurrence only, never the Plan.
 _Avoid_: Scheduled session, slot, instance
 
 **Prescription**:
