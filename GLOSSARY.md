@@ -42,6 +42,10 @@ _Avoid_: Entry, record, workout log
 A recent Session whose effort rating or Session type the Athlete has not yet logged. While one exists, the engine proposes no Adjustments and asks for the log instead.
 _Avoid_: Incomplete session, pending session
 
+**Skipped session**:
+A Session occurrence the Athlete marks as not done, before or after its time. It adds no load, is never a Missing log, and the engine neither adjusts it nor exchanges with it. A Session occurrence is either logged or skipped, never both.
+_Avoid_: Missed session, cancelled session
+
 ### Load
 
 **Session load**:
