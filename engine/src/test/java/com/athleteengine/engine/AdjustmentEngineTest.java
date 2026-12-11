@@ -7,6 +7,7 @@ import static java.time.DayOfWeek.SUNDAY;
 import static java.time.DayOfWeek.THURSDAY;
 import static java.time.DayOfWeek.TUESDAY;
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatIllegalArgumentException;
 
 import com.athleteengine.engine.DemandProfile.Level;
 import java.time.DayOfWeek;
@@ -18,6 +19,7 @@ import java.util.List;
 import java.util.Optional;
 import java.util.OptionalInt;
 import java.util.Set;
+import java.util.stream.Stream;
 import org.junit.jupiter.api.Test;
 
 /** The founder's reference week from the PRD (#1), evaluated right after Thursday's boxing. */
@@ -73,6 +75,7 @@ class AdjustmentEngineTest {
               SAT_UPPER,
               SUN_LOWER));
 
+  private static final LocalDate TUESDAY_DATE = LocalDate.of(2026, 12, 8);
   private static final LocalDate THURSDAY_DATE = LocalDate.of(2026, 12, 10);
   private static final LocalDate SATURDAY_DATE = LocalDate.of(2026, 12, 12);
   private static final LocalDateTime AFTER_THURSDAY_BOXING = THURSDAY_DATE.atTime(10, 30);
@@ -85,6 +88,7 @@ class AdjustmentEngineTest {
         engine.evaluate(
             FOUNDERS_WEEK,
             List.of(thursdayBoxingLogged(CONDITIONING, 8)),
+            List.of(),
             RuleSettings.founderDefaults(),
             AFTER_THURSDAY_BOXING);
 
@@ -109,6 +113,7 @@ class AdjustmentEngineTest {
         engine.evaluate(
             FOUNDERS_WEEK,
             List.of(thursdayBoxingLogged(SPARRING, 8)),
+            List.of(),
             RuleSettings.founderDefaults(),
             AFTER_THURSDAY_BOXING);
 
@@ -122,6 +127,7 @@ class AdjustmentEngineTest {
         engine.evaluate(
             FOUNDERS_WEEK,
             List.of(thursdayBoxingLogged(CONDITIONING, 6)),
+            List.of(),
             RuleSettings.founderDefaults(),
             AFTER_THURSDAY_BOXING);
 
@@ -141,6 +147,7 @@ class AdjustmentEngineTest {
         engine.evaluate(
             weekWithoutLaterUpper,
             List.of(thursdayBoxingLogged(CONDITIONING, 8)),
+            List.of(),
             RuleSettings.founderDefaults(),
             AFTER_THURSDAY_BOXING);
 
@@ -169,7 +176,11 @@ class AdjustmentEngineTest {
   void missingThursdayLogProposesNothingAndAsksForTheLog() {
     Evaluation evaluation =
         engine.evaluate(
-            FOUNDERS_WEEK, List.of(), RuleSettings.founderDefaults(), AFTER_THURSDAY_BOXING);
+            FOUNDERS_WEEK,
+            List.of(),
+            List.of(),
+            RuleSettings.founderDefaults(),
+            AFTER_THURSDAY_BOXING);
 
     assertThat(evaluation.adjustments()).isEmpty();
     assertThat(evaluation.missingLogs())
@@ -194,6 +205,7 @@ class AdjustmentEngineTest {
         engine.evaluate(
             FOUNDERS_WEEK,
             List.of(withoutEffort),
+            List.of(),
             RuleSettings.founderDefaults(),
             AFTER_THURSDAY_BOXING);
 
@@ -202,6 +214,153 @@ class AdjustmentEngineTest {
         .containsExactly(
             new MissingLog(
                 THURSDAY_DATE.atTime(9, 0), Optional.of(BOXING), Set.of(MissingLog.Field.EFFORT)));
+  }
+
+  @Test
+  void skippedTuesdayUpperInTheWindowIsNoMissingLogAndAdjustmentsStillCome() {
+    Evaluation evaluation =
+        engine.evaluate(
+            FOUNDERS_WEEK,
+            List.of(thursdayBoxingLogged(CONDITIONING, 8)),
+            List.of(new SkippedSession("tue-upper", TUESDAY_DATE)),
+            twoDayWindow(),
+            AFTER_THURSDAY_BOXING);
+
+    assertThat(evaluation.missingLogs()).isEmpty();
+    assertThat(evaluation.adjustments())
+        .singleElement()
+        .isInstanceOfSatisfying(
+            SessionExchange.class,
+            exchange -> {
+              assertThat(exchange.target())
+                  .isEqualTo(new SessionOccurrence(THURSDAY_DATE, THU_FULL_BODY));
+              assertThat(exchange.partner())
+                  .isEqualTo(new SessionOccurrence(SATURDAY_DATE, SAT_UPPER));
+            });
+  }
+
+  @Test
+  void tuesdayUpperNeitherLoggedNorSkippedIsStillAMissingLog() {
+    Evaluation evaluation =
+        engine.evaluate(
+            FOUNDERS_WEEK,
+            List.of(thursdayBoxingLogged(CONDITIONING, 8)),
+            List.of(),
+            twoDayWindow(),
+            AFTER_THURSDAY_BOXING);
+
+    assertThat(evaluation.adjustments()).isEmpty();
+    assertThat(evaluation.missingLogs())
+        .containsExactly(
+            new MissingLog(
+                TUESDAY_DATE.atTime(17, 0), Optional.of(GYM), Set.of(MissingLog.Field.EFFORT)));
+  }
+
+  @Test
+  void skippedThursdayBoxingIsNoMissingLog() {
+    Evaluation evaluation =
+        engine.evaluate(
+            FOUNDERS_WEEK,
+            List.of(),
+            List.of(new SkippedSession(THU_BOXING.id(), THURSDAY_DATE)),
+            RuleSettings.founderDefaults(),
+            AFTER_THURSDAY_BOXING);
+
+    assertThat(evaluation.missingLogs()).isEmpty();
+    assertThat(evaluation.adjustments()).isEmpty();
+  }
+
+  @Test
+  void skippedThursdayFullBodyGetsNoAdjustment() {
+    Evaluation evaluation =
+        engine.evaluate(
+            FOUNDERS_WEEK,
+            List.of(thursdayBoxingLogged(CONDITIONING, 8)),
+            List.of(new SkippedSession(THU_FULL_BODY.id(), THURSDAY_DATE)),
+            RuleSettings.founderDefaults(),
+            AFTER_THURSDAY_BOXING);
+
+    assertThat(evaluation.missingLogs()).isEmpty();
+    assertThat(evaluation.adjustments()).isEmpty();
+  }
+
+  @Test
+  void skippedSaturdayUpperIsNoExchangePartnerSoTheNextLowerBodyLightOneIs() {
+    PrescribedSession friUpper =
+        gym("fri-upper", FRIDAY, UPPER, new Prescription(List.of(upper("Row", 4))));
+    Plan weekWithTwoLaterUppers =
+        new Plan(Stream.concat(FOUNDERS_WEEK.sessions().stream(), Stream.of(friUpper)).toList());
+
+    Evaluation evaluation =
+        engine.evaluate(
+            weekWithTwoLaterUppers,
+            List.of(thursdayBoxingLogged(CONDITIONING, 8)),
+            List.of(new SkippedSession(friUpper.id(), THURSDAY_DATE.plusDays(1))),
+            RuleSettings.founderDefaults(),
+            AFTER_THURSDAY_BOXING);
+
+    assertThat(evaluation.adjustments())
+        .singleElement()
+        .isInstanceOfSatisfying(
+            SessionExchange.class,
+            exchange ->
+                assertThat(exchange.partner())
+                    .isEqualTo(new SessionOccurrence(SATURDAY_DATE, SAT_UPPER)));
+  }
+
+  @Test
+  void skippedSaturdayUpperLeavesNoExchangePartnerSoLowerBodySetsAreCut() {
+    Evaluation evaluation =
+        engine.evaluate(
+            FOUNDERS_WEEK,
+            List.of(thursdayBoxingLogged(CONDITIONING, 8)),
+            List.of(new SkippedSession(SAT_UPPER.id(), SATURDAY_DATE)),
+            RuleSettings.founderDefaults(),
+            AFTER_THURSDAY_BOXING);
+
+    assertThat(evaluation.adjustments())
+        .singleElement()
+        .isInstanceOfSatisfying(
+            VolumeCut.class,
+            cut ->
+                assertThat(cut.target())
+                    .isEqualTo(new SessionOccurrence(THURSDAY_DATE, THU_FULL_BODY)));
+  }
+
+  @Test
+  void anOccurrenceBothLoggedAndSkippedIsRejected() {
+    assertRejected(List.of(new SkippedSession(THU_BOXING.id(), THURSDAY_DATE)));
+  }
+
+  @Test
+  void aSkippedSessionOfAnUnknownPlannedSessionIsRejected() {
+    assertRejected(List.of(new SkippedSession("wed-yoga", THURSDAY_DATE.minusDays(1))));
+  }
+
+  @Test
+  void aSkippedSessionOnAnotherDayThanItsPlannedSessionIsRejected() {
+    assertRejected(List.of(new SkippedSession(SAT_UPPER.id(), THURSDAY_DATE)));
+  }
+
+  private void assertRejected(List<SkippedSession> skipped) {
+    assertThatIllegalArgumentException()
+        .isThrownBy(() ->
+            engine.evaluate(
+                FOUNDERS_WEEK,
+                List.of(thursdayBoxingLogged(CONDITIONING, 8)),
+                skipped,
+                RuleSettings.founderDefaults(),
+                AFTER_THURSDAY_BOXING));
+  }
+
+  private static RuleSettings twoDayWindow() {
+    RuleSettings defaults = RuleSettings.founderDefaults();
+    return new RuleSettings(
+        defaults.activeRules(),
+        defaults.hardEffortThreshold(),
+        Duration.ofDays(2),
+        defaults.leversByAxis(),
+        defaults.volumeCut());
   }
 
   private static LoggedSession thursdayBoxingLogged(SessionType type, int effort) {
