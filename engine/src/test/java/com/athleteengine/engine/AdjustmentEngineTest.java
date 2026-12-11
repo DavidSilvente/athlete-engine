@@ -173,6 +173,81 @@ class AdjustmentEngineTest {
   }
 
   @Test
+  void volumeCutKeepsTwoThirdsOfLowerBodySetsFlooredWithAtLeastOne() {
+    PrescribedSession fullBody =
+        gym(
+            "thu-full-body",
+            THURSDAY,
+            FULL_BODY,
+            new Prescription(
+                List.of(lower("Back squat", 4), lower("Lunge", 2), upper("Bench press", 3))));
+
+    Evaluation evaluation =
+        engine.evaluate(
+            weekWithoutLaterUpperAndThursdayFullBody(fullBody),
+            List.of(thursdayBoxingLogged(CONDITIONING, 8)),
+            RuleSettings.founderDefaults(),
+            AFTER_THURSDAY_BOXING);
+
+    assertThat(evaluation.adjustments())
+        .singleElement()
+        .isInstanceOfSatisfying(
+            VolumeCut.class,
+            cut ->
+                assertThat(cut.adjusted())
+                    .isEqualTo(
+                        new Prescription(
+                            List.of(
+                                lower("Back squat", 2),
+                                lower("Lunge", 1),
+                                upper("Bench press", 3)))));
+  }
+
+  @Test
+  void volumeCutThatChangesNoSetsIsNotProposedWhenLowerBodyExercisesHaveOneSet() {
+    PrescribedSession fullBody =
+        gym(
+            "thu-full-body",
+            THURSDAY,
+            FULL_BODY,
+            new Prescription(
+                List.of(
+                    lower("Back squat", 1),
+                    lower("Romanian deadlift", 1),
+                    upper("Bench press", 3))));
+
+    Evaluation evaluation =
+        engine.evaluate(
+            weekWithoutLaterUpperAndThursdayFullBody(fullBody),
+            List.of(thursdayBoxingLogged(CONDITIONING, 8)),
+            RuleSettings.founderDefaults(),
+            AFTER_THURSDAY_BOXING);
+
+    assertThat(evaluation.adjustments()).isEmpty();
+    assertThat(evaluation.missingLogs()).isEmpty();
+  }
+
+  @Test
+  void volumeCutThatChangesNoSetsIsNotProposedWhenPrescriptionHasNoLowerBodyExercises() {
+    PrescribedSession fullBody =
+        gym(
+            "thu-full-body",
+            THURSDAY,
+            FULL_BODY,
+            new Prescription(List.of(upper("Bench press", 3), upper("Pull-up", 3))));
+
+    Evaluation evaluation =
+        engine.evaluate(
+            weekWithoutLaterUpperAndThursdayFullBody(fullBody),
+            List.of(thursdayBoxingLogged(CONDITIONING, 8)),
+            RuleSettings.founderDefaults(),
+            AFTER_THURSDAY_BOXING);
+
+    assertThat(evaluation.adjustments()).isEmpty();
+    assertThat(evaluation.missingLogs()).isEmpty();
+  }
+
+  @Test
   void missingThursdayLogProposesNothingAndAsksForTheLog() {
     Evaluation evaluation =
         engine.evaluate(
@@ -361,6 +436,13 @@ class AdjustmentEngineTest {
         Duration.ofDays(2),
         defaults.leversByAxis(),
         defaults.volumeCut());
+  /** The founder's week with no lower = low partner after Thursday, and the given Full Body. */
+  private static Plan weekWithoutLaterUpperAndThursdayFullBody(PrescribedSession fullBody) {
+    return new Plan(
+        FOUNDERS_WEEK.sessions().stream()
+            .filter(session -> !session.equals(SAT_UPPER))
+            .map(session -> session.equals(THU_FULL_BODY) ? fullBody : session)
+            .toList());
   }
 
   private static LoggedSession thursdayBoxingLogged(SessionType type, int effort) {
