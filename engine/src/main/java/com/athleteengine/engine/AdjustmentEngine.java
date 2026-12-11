@@ -17,10 +17,10 @@ import java.util.function.Function;
 import java.util.stream.Collectors;
 
 /**
- * Entry point of the engine: given a Plan, logged Sessions, Rule settings and "now", proposes
- * Adjustments for the non-fixed Sessions starting in the next 24 h. If any Session in the look-back
- * window lacks its effort or Session type, it proposes nothing and reports the missing logs
- * instead.
+ * Entry point of the engine: given a Plan, logged and Skipped sessions, Rule settings and "now",
+ * proposes Adjustments for the non-fixed Sessions starting in the next 24 h. If any Session in the
+ * look-back window lacks its effort or Session type, it proposes nothing and reports the missing
+ * logs instead. Skipped sessions are left out entirely: no Missing log, no target, no partner.
  */
 public final class AdjustmentEngine {
 
@@ -29,11 +29,19 @@ public final class AdjustmentEngine {
   private final LowerBodyClashRule lowerBodyClash = new LowerBodyClashRule();
 
   public Evaluation evaluate(
-      Plan plan, List<LoggedSession> sessions, RuleSettings settings, LocalDateTime now) {
+      Plan plan,
+      List<LoggedSession> sessions,
+      List<SkippedSession> skipped,
+      RuleSettings settings,
+      LocalDateTime now) {
     LocalDateTime windowStart = now.minus(settings.lookBackWindow());
-    List<SessionOccurrence> occurrences = occurrences(plan, now);
     Map<String, PlannedSession> plannedById =
         plan.sessions().stream().collect(Collectors.toMap(PlannedSession::id, Function.identity()));
+    validateSkipped(skipped, sessions, plannedById);
+    List<SessionOccurrence> occurrences =
+        occurrences(plan, now).stream()
+            .filter(occurrence -> skipped.stream().noneMatch(skip -> skip.isOf(occurrence)))
+            .toList();
     List<LoggedSession> inWindow =
         sessions.stream().filter(s -> isRecent(s.start(), windowStart, now)).toList();
 
@@ -94,6 +102,28 @@ public final class AdjustmentEngine {
       }
     }
     return new Evaluation(adjustments, List.of());
+  }
+
+  /**
+   * Each Skipped session must name a known planned Session on that Session's day, and its
+   * occurrence must not also be logged.
+   */
+  private static void validateSkipped(
+      List<SkippedSession> skipped,
+      List<LoggedSession> sessions,
+      Map<String, PlannedSession> plannedById) {
+    for (SkippedSession skip : skipped) {
+      PlannedSession planned = plannedById.get(skip.plannedSessionId());
+      if (planned == null) {
+        throw new IllegalArgumentException(
+            "skipped session refers to unknown planned session " + skip.plannedSessionId());
+      }
+      SessionOccurrence occurrence = new SessionOccurrence(skip.date(), planned);
+      if (sessions.stream().anyMatch(logged -> isLogOf(logged, occurrence))) {
+        throw new IllegalArgumentException(
+            planned.id() + " on " + skip.date() + " is both logged and skipped");
+      }
+    }
   }
 
   private static Optional<SessionType> prescribedType(PlannedSession planned) {
