@@ -9,6 +9,7 @@ import java.time.temporal.TemporalAdjusters;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.EnumSet;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -92,12 +93,21 @@ public final class AdjustmentEngine {
     List<RecentSession> hard =
         recent.stream().filter(s -> s.effort() >= settings.hardEffortThreshold()).toList();
     List<Adjustment> adjustments = new ArrayList<>();
+    // Targets claim exchange partners in chronological order, so no partner is given twice.
+    Set<SessionOccurrence> claimedPartners = new HashSet<>();
     for (SessionOccurrence target : occurrences) {
       if (target.planned() instanceof PrescribedSession
           && target.start().isAfter(now)
           && !target.start().isAfter(now.plus(HORIZON))) {
         if (settings.activeRules().contains(AdjustmentRule.R1_LOWER_BODY_CLASH)) {
-          lowerBodyClash.evaluate(target, hard, occurrences, settings).ifPresent(adjustments::add);
+          lowerBodyClash
+              .evaluate(target, hard, occurrences, claimedPartners, settings)
+              .ifPresent(adjustment -> {
+                adjustments.add(adjustment);
+                if (adjustment instanceof SessionExchange exchange) {
+                  claimedPartners.add(exchange.partner());
+                }
+              });
         }
       }
     }

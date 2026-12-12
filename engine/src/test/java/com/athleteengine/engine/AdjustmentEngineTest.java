@@ -8,6 +8,7 @@ import static java.time.DayOfWeek.THURSDAY;
 import static java.time.DayOfWeek.TUESDAY;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatIllegalArgumentException;
+import static org.assertj.core.api.Assertions.tuple;
 
 import com.athleteengine.engine.DemandProfile.Level;
 import java.time.DayOfWeek;
@@ -74,6 +75,16 @@ class AdjustmentEngineTest {
               boxing("fri-boxing", FRIDAY),
               SAT_UPPER,
               SUN_LOWER));
+
+  /** A second lower = high gym Session on Thursday, after the Full Body. */
+  private static final PrescribedSession THU_EVENING_LOWER =
+      new PrescribedSession(
+          "thu-evening-lower",
+          LOWER,
+          THURSDAY,
+          LocalTime.of(19, 0),
+          Duration.ofMinutes(60),
+          new Prescription(List.of(lower("Front squat", 3))));
 
   private static final LocalDate TUESDAY_DATE = LocalDate.of(2026, 12, 8);
   private static final LocalDate THURSDAY_DATE = LocalDate.of(2026, 12, 10);
@@ -403,6 +414,74 @@ class AdjustmentEngineTest {
             cut ->
                 assertThat(cut.target())
                     .isEqualTo(new SessionOccurrence(THURSDAY_DATE, THU_FULL_BODY)));
+  }
+
+  @Test
+  void twoTargetsExchangeWithDifferentPartnersEarliestTargetChoosingFirst() {
+    PrescribedSession friUpper =
+        gym("fri-upper", FRIDAY, UPPER, new Prescription(List.of(upper("Row", 4))));
+    Plan week =
+        new Plan(
+            Stream.concat(FOUNDERS_WEEK.sessions().stream(), Stream.of(THU_EVENING_LOWER, friUpper))
+                .toList());
+
+    Evaluation evaluation =
+        engine.evaluate(
+            week,
+            List.of(thursdayBoxingLogged(CONDITIONING, 8)),
+            List.of(),
+            RuleSettings.founderDefaults(),
+            AFTER_THURSDAY_BOXING);
+
+    assertThat(evaluation.missingLogs()).isEmpty();
+    assertThat(evaluation.adjustments())
+        .allSatisfy(adjustment -> assertThat(adjustment).isInstanceOf(SessionExchange.class))
+        .map(adjustment -> (SessionExchange) adjustment)
+        .extracting(SessionExchange::target, SessionExchange::partner)
+        .containsExactly(
+            tuple(
+                new SessionOccurrence(THURSDAY_DATE, THU_FULL_BODY),
+                new SessionOccurrence(THURSDAY_DATE.plusDays(1), friUpper)),
+            tuple(
+                new SessionOccurrence(THURSDAY_DATE, THU_EVENING_LOWER),
+                new SessionOccurrence(SATURDAY_DATE, SAT_UPPER)));
+  }
+
+  @Test
+  void twoTargetsWithOnePartnerLeaveTheLaterTargetAVolumeCut() {
+    Plan week =
+        new Plan(
+            Stream.concat(FOUNDERS_WEEK.sessions().stream(), Stream.of(THU_EVENING_LOWER))
+                .toList());
+
+    Evaluation evaluation =
+        engine.evaluate(
+            week,
+            List.of(thursdayBoxingLogged(CONDITIONING, 8)),
+            List.of(),
+            RuleSettings.founderDefaults(),
+            AFTER_THURSDAY_BOXING);
+
+    assertThat(evaluation.missingLogs()).isEmpty();
+    assertThat(evaluation.adjustments()).hasSize(2);
+    assertThat(evaluation.adjustments().get(0))
+        .isInstanceOfSatisfying(
+            SessionExchange.class,
+            exchange -> {
+              assertThat(exchange.target())
+                  .isEqualTo(new SessionOccurrence(THURSDAY_DATE, THU_FULL_BODY));
+              assertThat(exchange.partner())
+                  .isEqualTo(new SessionOccurrence(SATURDAY_DATE, SAT_UPPER));
+            });
+    assertThat(evaluation.adjustments().get(1))
+        .isInstanceOfSatisfying(
+            VolumeCut.class,
+            cut -> {
+              assertThat(cut.target())
+                  .isEqualTo(new SessionOccurrence(THURSDAY_DATE, THU_EVENING_LOWER));
+              assertThat(cut.adjusted())
+                  .isEqualTo(new Prescription(List.of(lower("Front squat", 2))));
+            });
   }
 
   @Test
