@@ -3,8 +3,8 @@ package com.athleteengine.engine;
 /** The target intensity of an exercise in a Prescription. */
 public sealed interface Intensity {
 
-  /** The intensity after the cut-intensity Lever, with the given cut sizes. */
-  Intensity cut(int addedRepsInReserve, Fraction loadCut);
+  /** The intensity after the cut-intensity Lever; each kind uses its own part of {@code size}. */
+  Intensity cut(IntensityCutSize size);
 
   /** Reps left in reserve at the end of each set; more is easier. */
   record RepsInReserve(int reps) implements Intensity {
@@ -15,8 +15,8 @@ public sealed interface Intensity {
     }
 
     @Override
-    public Intensity cut(int addedRepsInReserve, Fraction loadCut) {
-      return new RepsInReserve(reps + addedRepsInReserve);
+    public Intensity cut(IntensityCutSize size) {
+      return new RepsInReserve(reps + size.addedRepsInReserve());
     }
   }
 
@@ -30,8 +30,8 @@ public sealed interface Intensity {
 
     /** E.g. 80 % with a 1/10 cut → 72 %. */
     @Override
-    public Intensity cut(int addedRepsInReserve, Fraction loadCut) {
-      return new PercentOfOneRepMax(loadCut.remainderOf(percent));
+    public Intensity cut(IntensityCutSize size) {
+      return new PercentOfOneRepMax(size.loadCut().remainderOf(percent));
     }
   }
 }

@@ -28,9 +28,7 @@ final class SystemicRule {
     return Optional.of(
         new IntensityCut(
             target,
-            planned
-                .prescription()
-                .withIntensityCut(settings.addedRepsInReserve(), settings.loadCut()),
+            planned.prescription().withIntensityCut(settings.intensityCut()),
             AdjustmentRule.R3_SYSTEMIC,
             trigger.get().describe()
                 + " was systemically hard: cut the intensity of "

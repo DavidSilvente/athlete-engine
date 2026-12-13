@@ -10,7 +10,8 @@ import java.util.Map;
 import java.util.Set;
 
 /**
- * An Athlete's parameters for the shared Adjustment rules.
+ * An Athlete's parameters for the shared Adjustment rules. Build variations with {@link
+ * #toBuilder()}.
  *
  * @param activeRules rules that may fire
  * @param hardEffortThreshold minimum CR-10 effort for a Session to count as hard
@@ -20,8 +21,7 @@ import java.util.Set;
  * @param lookBackWindow how far back a Session counts as recent
  * @param leversByAxis Levers each demand axis allows; each rule decides which it tries first
  * @param volumeCut share of sets removed by the cut-volume Lever
- * @param addedRepsInReserve reps in reserve the cut-intensity Lever adds to RIR-based exercises
- * @param loadCut share of load the cut-intensity Lever removes from %-of-1RM-based exercises
+ * @param intensityCut how much the cut-intensity Lever eases each exercise
  */
 public record RuleSettings(
     Set<AdjustmentRule> activeRules,
@@ -31,28 +31,20 @@ public record RuleSettings(
     Duration lookBackWindow,
     Map<Axis, Set<Lever>> leversByAxis,
     Fraction volumeCut,
-    int addedRepsInReserve,
-    Fraction loadCut) {
+    IntensityCutSize intensityCut) {
 
   public RuleSettings {
     activeRules = Set.copyOf(activeRules);
     leversByAxis = Map.copyOf(leversByAxis);
     requireNonNull(lookBackWindow);
     requireNonNull(volumeCut);
-    requireNonNull(loadCut);
+    requireNonNull(intensityCut);
     for (int threshold :
         List.of(hardEffortThreshold, priorityHardEffortThreshold, systemicEffortThreshold)) {
       if (threshold < 0 || threshold > 10) {
         throw new IllegalArgumentException(
             "effort threshold must be on the CR-10 scale: " + threshold);
       }
-    }
-    if (loadCut.numerator() == loadCut.denominator()) {
-      throw new IllegalArgumentException("loadCut must leave some load: " + loadCut);
-    }
-    if (addedRepsInReserve < 1) {
-      throw new IllegalArgumentException(
-          "addedRepsInReserve must be at least 1: " + addedRepsInReserve);
     }
   }
 
@@ -69,63 +61,90 @@ public record RuleSettings(
             Axis.LOWER_BODY, EnumSet.of(Lever.EXCHANGE, Lever.CUT_VOLUME),
             Axis.UPPER_BODY_IMPACT, EnumSet.of(Lever.CUT_VOLUME)),
         new Fraction(1, 3),
-        2,
-        new Fraction(1, 10));
-  }
-
-  public RuleSettings withActiveRules(Set<AdjustmentRule> newActiveRules) {
-    return new RuleSettings(
-        newActiveRules,
-        hardEffortThreshold,
-        priorityHardEffortThreshold,
-        systemicEffortThreshold,
-        lookBackWindow,
-        leversByAxis,
-        volumeCut,
-        addedRepsInReserve,
-        loadCut);
-  }
-
-  public RuleSettings withLookBackWindow(Duration newLookBackWindow) {
-    return new RuleSettings(
-        activeRules,
-        hardEffortThreshold,
-        priorityHardEffortThreshold,
-        systemicEffortThreshold,
-        newLookBackWindow,
-        leversByAxis,
-        volumeCut,
-        addedRepsInReserve,
-        loadCut);
-  }
-
-  public RuleSettings withHardEffortThreshold(int newHardEffortThreshold) {
-    return new RuleSettings(
-        activeRules,
-        newHardEffortThreshold,
-        priorityHardEffortThreshold,
-        systemicEffortThreshold,
-        lookBackWindow,
-        leversByAxis,
-        volumeCut,
-        addedRepsInReserve,
-        loadCut);
-  }
-
-  public RuleSettings withLeversByAxis(Map<Axis, Set<Lever>> newLeversByAxis) {
-    return new RuleSettings(
-        activeRules,
-        hardEffortThreshold,
-        priorityHardEffortThreshold,
-        systemicEffortThreshold,
-        lookBackWindow,
-        newLeversByAxis,
-        volumeCut,
-        addedRepsInReserve,
-        loadCut);
+        new IntensityCutSize(2, new Fraction(1, 10)));
   }
 
   public boolean allows(Axis axis, Lever lever) {
     return leversByAxis.getOrDefault(axis, Set.of()).contains(lever);
+  }
+
+  /** A Builder starting from these settings, to change only some of them. */
+  public Builder toBuilder() {
+    return new Builder(this);
+  }
+
+  /** Copies Rule settings field by field; {@link #build()} validates the result. */
+  public static final class Builder {
+    private Set<AdjustmentRule> activeRules;
+    private int hardEffortThreshold;
+    private int priorityHardEffortThreshold;
+    private int systemicEffortThreshold;
+    private Duration lookBackWindow;
+    private Map<Axis, Set<Lever>> leversByAxis;
+    private Fraction volumeCut;
+    private IntensityCutSize intensityCut;
+
+    private Builder(RuleSettings from) {
+      activeRules = from.activeRules;
+      hardEffortThreshold = from.hardEffortThreshold;
+      priorityHardEffortThreshold = from.priorityHardEffortThreshold;
+      systemicEffortThreshold = from.systemicEffortThreshold;
+      lookBackWindow = from.lookBackWindow;
+      leversByAxis = from.leversByAxis;
+      volumeCut = from.volumeCut;
+      intensityCut = from.intensityCut;
+    }
+
+    public Builder activeRules(Set<AdjustmentRule> value) {
+      activeRules = value;
+      return this;
+    }
+
+    public Builder hardEffortThreshold(int value) {
+      hardEffortThreshold = value;
+      return this;
+    }
+
+    public Builder priorityHardEffortThreshold(int value) {
+      priorityHardEffortThreshold = value;
+      return this;
+    }
+
+    public Builder systemicEffortThreshold(int value) {
+      systemicEffortThreshold = value;
+      return this;
+    }
+
+    public Builder lookBackWindow(Duration value) {
+      lookBackWindow = value;
+      return this;
+    }
+
+    public Builder leversByAxis(Map<Axis, Set<Lever>> value) {
+      leversByAxis = value;
+      return this;
+    }
+
+    public Builder volumeCut(Fraction value) {
+      volumeCut = value;
+      return this;
+    }
+
+    public Builder intensityCut(IntensityCutSize value) {
+      intensityCut = value;
+      return this;
+    }
+
+    public RuleSettings build() {
+      return new RuleSettings(
+          activeRules,
+          hardEffortThreshold,
+          priorityHardEffortThreshold,
+          systemicEffortThreshold,
+          lookBackWindow,
+          leversByAxis,
+          volumeCut,
+          intensityCut);
+    }
   }
 }

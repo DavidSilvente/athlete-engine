@@ -594,9 +594,9 @@ class AdjustmentEngineTest {
   @Test
   void withLowerBodyClashDisabledThursdayFullBodyIsNeitherExchangedNorVolumeCut() {
     RuleSettings withoutR1 =
-        RuleSettings.founderDefaults()
-            .withActiveRules(
-                Set.of(AdjustmentRule.R2_UPPER_BODY_CLASH, AdjustmentRule.R3_SYSTEMIC));
+        RuleSettings.founderDefaults().toBuilder()
+            .activeRules(Set.of(AdjustmentRule.R2_UPPER_BODY_CLASH, AdjustmentRule.R3_SYSTEMIC))
+            .build();
     Plan weekWithoutLaterUpper =
         new Plan(
             FOUNDERS_WEEK.sessions().stream()
@@ -698,12 +698,13 @@ class AdjustmentEngineTest {
   @Test
   void lowerBodyAllowingOnlyVolumeCutsCutsSetsEvenWithALaterLowerBodyLightSession() {
     RuleSettings noExchange =
-        onlyLowerBodyClash()
-            .withLeversByAxis(
+        onlyLowerBodyClash().toBuilder()
+            .leversByAxis(
                 Map.of(
                     Axis.SYSTEMIC, Set.of(Lever.CUT_INTENSITY),
                     Axis.LOWER_BODY, Set.of(Lever.CUT_VOLUME),
-                    Axis.UPPER_BODY_IMPACT, Set.of(Lever.CUT_VOLUME)));
+                    Axis.UPPER_BODY_IMPACT, Set.of(Lever.CUT_VOLUME)))
+            .build();
 
     Evaluation evaluation =
         engine.evaluate(
@@ -724,7 +725,7 @@ class AdjustmentEngineTest {
             FOUNDERS_WEEK,
             List.of(thursdayBoxingLogged(CONDITIONING, 6)),
             List.of(),
-            onlyLowerBodyClash().withHardEffortThreshold(6),
+            onlyLowerBodyClash().toBuilder().hardEffortThreshold(6).build(),
             BOXING_FIRST,
             AFTER_THURSDAY_BOXING);
 
@@ -759,13 +760,14 @@ class AdjustmentEngineTest {
   }
 
   private static RuleSettings twoDayWindow() {
-    return onlyLowerBodyClash().withLookBackWindow(Duration.ofDays(2));
+    return onlyLowerBodyClash().toBuilder().lookBackWindow(Duration.ofDays(2)).build();
   }
 
   /** The founder's defaults with only R1 active, to observe R1 alone. */
   private static RuleSettings onlyLowerBodyClash() {
-    return RuleSettings.founderDefaults()
-        .withActiveRules(Set.of(AdjustmentRule.R1_LOWER_BODY_CLASH));
+    return RuleSettings.founderDefaults().toBuilder()
+        .activeRules(Set.of(AdjustmentRule.R1_LOWER_BODY_CLASH))
+        .build();
   }
 
   /** The founder's week with no lower = low partner after Thursday, and the given Full Body. */

@@ -8,15 +8,11 @@ public record Prescription(List<PrescribedExercise> exercises) {
     exercises = List.copyOf(exercises);
   }
 
-  /**
-   * Every exercise gets easier: {@code addedRepsInReserve} more reps in reserve, or {@code loadCut}
-   * off its percentage of the one-rep max.
-   */
-  Prescription withIntensityCut(int addedRepsInReserve, Fraction loadCut) {
+  /** Every exercise gets easier by {@code size}, whichever way its intensity is prescribed. */
+  Prescription withIntensityCut(IntensityCutSize size) {
     return new Prescription(
         exercises.stream()
-            .map(exercise ->
-                exercise.withIntensity(exercise.intensity().cut(addedRepsInReserve, loadCut)))
+            .map(exercise -> exercise.withIntensity(exercise.intensity().cut(size)))
             .toList());
   }
 
