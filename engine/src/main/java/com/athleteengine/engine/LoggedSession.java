@@ -31,4 +31,13 @@ public record LoggedSession(
       }
     });
   }
+
+  /**
+   * The Session load: effort (CR-10) × minutes, in arbitrary units. Empty (not 0) when no effort
+   * was logged; effort 0 gives a real load of 0. Per ADR 0001 it feeds load trends only; no
+   * Adjustment reads it.
+   */
+  public OptionalInt sessionLoad() {
+    return effort.isPresent() ? OptionalInt.of(effort.getAsInt() * minutes) : OptionalInt.empty();
+  }
 }
