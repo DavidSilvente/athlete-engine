@@ -28,11 +28,13 @@ final class UpperBodyClashRule implements Rule {
                 .map(adjusted ->
                     new VolumeCut(
                         context.target(),
+                        BodyRegion.UPPER_BODY,
+                        context.settings().volumeCut(),
                         adjusted,
                         id(),
                         trigger.describe()
                             + " loaded the upper body, and "
-                            + context.planned().type().displayName()
+                            + context.content().type().displayName()
                             + " loads it too: cut upper-body sets.")));
   }
 }

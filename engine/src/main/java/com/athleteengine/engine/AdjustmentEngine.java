@@ -18,11 +18,15 @@ import java.util.function.Function;
 import java.util.stream.Collectors;
 
 /**
- * Entry point of the engine: given a Plan, logged and Skipped sessions, Rule settings, Discipline
- * priority and "now", proposes Adjustments for the non-fixed Sessions starting in the next 24 h. If
- * any Session in the look-back window lacks its effort or Session type, it proposes nothing and
- * reports the missing logs instead. Skipped sessions are left out entirely: no Missing log, no
- * target, no partner.
+ * Entry point of the engine: given a Plan, logged and Skipped sessions, the Adjustments the Athlete
+ * decided, Rule settings, Discipline priority and "now", proposes Adjustments for the non-fixed
+ * Sessions starting in the next 24 h. If any Session in the look-back window lacks its effort or
+ * Session type, it proposes nothing and reports the missing logs instead. Skipped sessions are left
+ * out entirely: no Missing log, no target, no partner.
+ *
+ * <p>Rules see each occurrence's effective content (see {@link EffectiveWeek}), not the Plan's. A
+ * rule with an accepted Adjustment on an occurrence proposes nothing more for it, and a rejected
+ * Adjustment is never proposed again.
  */
 public final class AdjustmentEngine {
 
@@ -32,10 +36,17 @@ public final class AdjustmentEngine {
   private static final List<Rule> RULES =
       List.of(new LowerBodyClashRule(), new UpperBodyClashRule(), new SystemicRule());
 
+  /**
+   * Evaluates the week around {@code now}.
+   *
+   * @param decided the Adjustments the Athlete accepted or rejected on occurrences of last, this
+   *     and next week, accepted ones in acceptance order; never pending proposals
+   */
   public Evaluation evaluate(
       Plan plan,
       List<LoggedSession> sessions,
       List<SkippedSession> skipped,
+      List<DecidedAdjustment> decided,
       RuleSettings settings,
       DisciplinePriority priority,
       LocalDateTime now) {
@@ -43,10 +54,10 @@ public final class AdjustmentEngine {
     Map<String, PlannedSession> plannedById =
         plan.sessions().stream().collect(Collectors.toMap(PlannedSession::id, Function.identity()));
     validateSkipped(skipped, sessions, plannedById);
-    List<SessionOccurrence> occurrences =
-        occurrences(plan, now).stream()
-            .filter(occurrence -> skipped.stream().noneMatch(skip -> skip.isOf(occurrence)))
-            .toList();
+    validateDecided(decided, plannedById);
+    List<SessionOccurrence> allOccurrences = occurrences(plan, now);
+    EffectiveWeek week = new EffectiveWeek(allOccurrences, skipped, decided);
+    List<SessionOccurrence> occurrences = week.occurrences();
     List<LoggedSession> inWindow =
         sessions.stream().filter(s -> isRecent(s.start(), windowStart, now)).toList();
 
@@ -58,8 +69,17 @@ public final class AdjustmentEngine {
         throw new IllegalArgumentException(
             "logged session refers to unknown planned session " + logged.plannedSessionId().get());
       }
+      // Without a Session type, a log takes its occurrence's effective one (after any exchange).
       Optional<SessionType> type =
-          logged.type().or(() -> planned.flatMap(AdjustmentEngine::prescribedType));
+          logged
+              .type()
+              .or(() ->
+                  allOccurrences.stream()
+                      .filter(occurrence -> isLogOf(logged, occurrence))
+                      .findFirst()
+                      .flatMap(week::content)
+                      .map(SessionContent::type))
+              .or(() -> planned.flatMap(AdjustmentEngine::prescribedType));
       Set<Field> missing = EnumSet.noneOf(Field.class);
       if (logged.effort().isEmpty()) {
         missing.add(Field.EFFORT);
@@ -104,13 +124,14 @@ public final class AdjustmentEngine {
         RuleContext context =
             new RuleContext(
                 target,
-                hardFor(target, recent, settings, priority),
-                occurrences,
+                hardFor(week.content(target).orElseThrow(), recent, settings, priority),
+                week,
                 claimedPartners,
                 settings);
         for (Rule rule : RULES) {
-          if (settings.activeRules().contains(rule.id())) {
+          if (settings.activeRules().contains(rule.id()) && !week.hasAccepted(target, rule.id())) {
             rule.evaluate(context)
+                .filter(proposal -> !week.wasRejected(proposal))
                 .ifPresent(adjustment -> {
                   adjustments.add(adjustment);
                   if (adjustment instanceof SessionExchange exchange) {
@@ -129,11 +150,11 @@ public final class AdjustmentEngine {
    * raised when the target's Discipline outranks theirs.
    */
   private static List<RecentSession> hardFor(
-      SessionOccurrence target,
+      SessionContent target,
       List<RecentSession> recent,
       RuleSettings settings,
       DisciplinePriority priority) {
-    Discipline targetDiscipline = target.planned().discipline();
+    Discipline targetDiscipline = target.type().discipline();
     return recent.stream()
         .filter(s ->
             s.effort()
@@ -161,6 +182,39 @@ public final class AdjustmentEngine {
       if (sessions.stream().anyMatch(logged -> isLogOf(logged, occurrence))) {
         throw new IllegalArgumentException(
             planned.id() + " on " + skip.date() + " is both logged and skipped");
+      }
+    }
+  }
+
+  /**
+   * Each decided Adjustment must involve only non-fixed occurrences of the Plan, and no occurrence
+   * may be in two accepted exchanges.
+   */
+  private static void validateDecided(
+      List<DecidedAdjustment> decided, Map<String, PlannedSession> plannedById) {
+    Set<SessionOccurrence> exchanged = new HashSet<>();
+    for (DecidedAdjustment decision : decided) {
+      Adjustment adjustment = decision.adjustment();
+      List<SessionOccurrence> involved =
+          adjustment instanceof SessionExchange exchange
+              ? List.of(exchange.target(), exchange.partner())
+              : List.of(adjustment.target());
+      for (SessionOccurrence occurrence : involved) {
+        PlannedSession planned = occurrence.planned();
+        if (!planned.equals(plannedById.get(planned.id()))) {
+          throw new IllegalArgumentException(
+              "decided adjustment refers to an occurrence not in the plan: " + occurrence);
+        }
+        if (!(planned instanceof PrescribedSession)) {
+          throw new IllegalArgumentException(
+              "decided adjustment refers to a fixed session: " + occurrence);
+        }
+        if (decision.status() == DecidedAdjustment.Status.ACCEPTED
+            && adjustment instanceof SessionExchange
+            && !exchanged.add(occurrence)) {
+          throw new IllegalArgumentException(
+              planned.id() + " on " + occurrence.date() + " is in two accepted exchanges");
+        }
       }
     }
   }
