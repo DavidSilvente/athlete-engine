@@ -18,22 +18,26 @@ import java.util.function.Function;
 import java.util.stream.Collectors;
 
 /**
- * Entry point of the engine: given a Plan, logged and Skipped sessions, Rule settings and "now",
- * proposes Adjustments for the non-fixed Sessions starting in the next 24 h. If any Session in the
- * look-back window lacks its effort or Session type, it proposes nothing and reports the missing
- * logs instead. Skipped sessions are left out entirely: no Missing log, no target, no partner.
+ * Entry point of the engine: given a Plan, logged and Skipped sessions, Rule settings, Discipline
+ * priority and "now", proposes Adjustments for the non-fixed Sessions starting in the next 24 h. If
+ * any Session in the look-back window lacks its effort or Session type, it proposes nothing and
+ * reports the missing logs instead. Skipped sessions are left out entirely: no Missing log, no
+ * target, no partner.
  */
 public final class AdjustmentEngine {
 
   private static final Duration HORIZON = Duration.ofHours(24);
 
-  private final LowerBodyClashRule lowerBodyClash = new LowerBodyClashRule();
+  /** Every shared rule, in the order their Adjustments are listed for one target. */
+  private static final List<Rule> RULES =
+      List.of(new LowerBodyClashRule(), new UpperBodyClashRule(), new SystemicRule());
 
   public Evaluation evaluate(
       Plan plan,
       List<LoggedSession> sessions,
       List<SkippedSession> skipped,
       RuleSettings settings,
+      DisciplinePriority priority,
       LocalDateTime now) {
     LocalDateTime windowStart = now.minus(settings.lookBackWindow());
     Map<String, PlannedSession> plannedById =
@@ -90,8 +94,6 @@ public final class AdjustmentEngine {
       return new Evaluation(List.of(), missingLogs);
     }
 
-    List<RecentSession> hard =
-        recent.stream().filter(s -> s.effort() >= settings.hardEffortThreshold()).toList();
     List<Adjustment> adjustments = new ArrayList<>();
     // Targets claim exchange partners in chronological order, so no partner is given twice.
     Set<SessionOccurrence> claimedPartners = new HashSet<>();
@@ -99,19 +101,46 @@ public final class AdjustmentEngine {
       if (target.planned() instanceof PrescribedSession
           && target.start().isAfter(now)
           && !target.start().isAfter(now.plus(HORIZON))) {
-        if (settings.activeRules().contains(AdjustmentRule.R1_LOWER_BODY_CLASH)) {
-          lowerBodyClash
-              .evaluate(target, hard, occurrences, claimedPartners, settings)
-              .ifPresent(adjustment -> {
-                adjustments.add(adjustment);
-                if (adjustment instanceof SessionExchange exchange) {
-                  claimedPartners.add(exchange.partner());
-                }
-              });
+        RuleContext context =
+            new RuleContext(
+                target,
+                hardFor(target, recent, settings, priority),
+                occurrences,
+                claimedPartners,
+                settings);
+        for (Rule rule : RULES) {
+          if (settings.activeRules().contains(rule.id())) {
+            rule.evaluate(context)
+                .ifPresent(adjustment -> {
+                  adjustments.add(adjustment);
+                  if (adjustment instanceof SessionExchange exchange) {
+                    claimedPartners.add(exchange.partner());
+                  }
+                });
+          }
         }
       }
     }
     return new Evaluation(adjustments, List.of());
+  }
+
+  /**
+   * The recent Sessions that are hard for {@code target}: their effort reaches the hard threshold,
+   * raised when the target's Discipline outranks theirs.
+   */
+  private static List<RecentSession> hardFor(
+      SessionOccurrence target,
+      List<RecentSession> recent,
+      RuleSettings settings,
+      DisciplinePriority priority) {
+    Discipline targetDiscipline = target.planned().discipline();
+    return recent.stream()
+        .filter(s ->
+            s.effort()
+                >= (priority.outranks(targetDiscipline, s.type().discipline())
+                    ? settings.priorityHardEffortThreshold()
+                    : settings.hardEffortThreshold()))
+        .toList();
   }
 
   /**

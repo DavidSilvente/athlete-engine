@@ -10,6 +10,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatIllegalArgumentException;
 import static org.assertj.core.api.Assertions.tuple;
 
+import com.athleteengine.engine.DemandProfile.Axis;
 import com.athleteengine.engine.DemandProfile.Level;
 import java.time.DayOfWeek;
 import java.time.Duration;
@@ -17,6 +18,7 @@ import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.LocalTime;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.OptionalInt;
 import java.util.Set;
@@ -28,6 +30,10 @@ class AdjustmentEngineTest {
 
   private static final Discipline BOXING = new Discipline("Boxing");
   private static final Discipline GYM = new Discipline("Gym");
+
+  private static final DisciplinePriority BOXING_FIRST =
+      new DisciplinePriority(List.of(BOXING, GYM));
+  private static final DisciplinePriority GYM_FIRST = new DisciplinePriority(List.of(GYM, BOXING));
 
   private static final SessionType SPARRING =
       new SessionType(BOXING, "Sparring", new DemandProfile(Level.HIGH, Level.MEDIUM, Level.HIGH));
@@ -52,6 +58,12 @@ class AdjustmentEngineTest {
               upper("Bench press", 3),
               upper("Pull-up", 3)));
 
+  private static final PrescribedSession TUE_UPPER =
+      gym(
+          "tue-upper",
+          TUESDAY,
+          UPPER_AESTHETIC,
+          new Prescription(List.of(upper("Lateral raise", 4))));
   private static final FixedSession THU_BOXING = boxing("thu-boxing", THURSDAY);
   private static final PrescribedSession THU_FULL_BODY =
       gym("thu-full-body", THURSDAY, FULL_BODY, FULL_BODY_PRESCRIPTION);
@@ -65,11 +77,7 @@ class AdjustmentEngineTest {
           List.of(
               boxing("mon-boxing", MONDAY),
               boxing("tue-boxing", TUESDAY),
-              gym(
-                  "tue-upper",
-                  TUESDAY,
-                  UPPER_AESTHETIC,
-                  new Prescription(List.of(upper("Lateral raise", 4)))),
+              TUE_UPPER,
               THU_BOXING,
               THU_FULL_BODY,
               boxing("fri-boxing", FRIDAY),
@@ -100,7 +108,8 @@ class AdjustmentEngineTest {
             FOUNDERS_WEEK,
             List.of(thursdayBoxingLogged(CONDITIONING, 8)),
             List.of(),
-            RuleSettings.founderDefaults(),
+            onlyLowerBodyClash(),
+            BOXING_FIRST,
             AFTER_THURSDAY_BOXING);
 
     assertThat(evaluation.missingLogs()).isEmpty();
@@ -125,7 +134,8 @@ class AdjustmentEngineTest {
             FOUNDERS_WEEK,
             List.of(thursdayBoxingLogged(SPARRING, 8)),
             List.of(),
-            RuleSettings.founderDefaults(),
+            onlyLowerBodyClash(),
+            BOXING_FIRST,
             AFTER_THURSDAY_BOXING);
 
     assertThat(evaluation.adjustments()).isEmpty();
@@ -140,6 +150,7 @@ class AdjustmentEngineTest {
             List.of(thursdayBoxingLogged(CONDITIONING, 6)),
             List.of(),
             RuleSettings.founderDefaults(),
+            BOXING_FIRST,
             AFTER_THURSDAY_BOXING);
 
     assertThat(evaluation.adjustments()).isEmpty();
@@ -159,7 +170,8 @@ class AdjustmentEngineTest {
             weekWithoutLaterUpper,
             List.of(thursdayBoxingLogged(CONDITIONING, 8)),
             List.of(),
-            RuleSettings.founderDefaults(),
+            onlyLowerBodyClash(),
+            BOXING_FIRST,
             AFTER_THURSDAY_BOXING);
 
     assertThat(evaluation.missingLogs()).isEmpty();
@@ -198,7 +210,8 @@ class AdjustmentEngineTest {
             weekWithoutLaterUpperAndThursdayFullBody(fullBody),
             List.of(thursdayBoxingLogged(CONDITIONING, 8)),
             List.of(),
-            RuleSettings.founderDefaults(),
+            onlyLowerBodyClash(),
+            BOXING_FIRST,
             AFTER_THURSDAY_BOXING);
 
     assertThat(evaluation.adjustments())
@@ -233,7 +246,8 @@ class AdjustmentEngineTest {
             weekWithoutLaterUpperAndThursdayFullBody(fullBody),
             List.of(thursdayBoxingLogged(CONDITIONING, 8)),
             List.of(),
-            RuleSettings.founderDefaults(),
+            onlyLowerBodyClash(),
+            BOXING_FIRST,
             AFTER_THURSDAY_BOXING);
 
     assertThat(evaluation.adjustments()).isEmpty();
@@ -254,7 +268,8 @@ class AdjustmentEngineTest {
             weekWithoutLaterUpperAndThursdayFullBody(fullBody),
             List.of(thursdayBoxingLogged(CONDITIONING, 8)),
             List.of(),
-            RuleSettings.founderDefaults(),
+            onlyLowerBodyClash(),
+            BOXING_FIRST,
             AFTER_THURSDAY_BOXING);
 
     assertThat(evaluation.adjustments()).isEmpty();
@@ -269,6 +284,7 @@ class AdjustmentEngineTest {
             List.of(),
             List.of(),
             RuleSettings.founderDefaults(),
+            BOXING_FIRST,
             AFTER_THURSDAY_BOXING);
 
     assertThat(evaluation.adjustments()).isEmpty();
@@ -296,6 +312,7 @@ class AdjustmentEngineTest {
             List.of(withoutEffort),
             List.of(),
             RuleSettings.founderDefaults(),
+            BOXING_FIRST,
             AFTER_THURSDAY_BOXING);
 
     assertThat(evaluation.adjustments()).isEmpty();
@@ -313,6 +330,7 @@ class AdjustmentEngineTest {
             List.of(thursdayBoxingLogged(CONDITIONING, 8)),
             List.of(new SkippedSession("tue-upper", TUESDAY_DATE)),
             twoDayWindow(),
+            BOXING_FIRST,
             AFTER_THURSDAY_BOXING);
 
     assertThat(evaluation.missingLogs()).isEmpty();
@@ -336,6 +354,7 @@ class AdjustmentEngineTest {
             List.of(thursdayBoxingLogged(CONDITIONING, 8)),
             List.of(),
             twoDayWindow(),
+            BOXING_FIRST,
             AFTER_THURSDAY_BOXING);
 
     assertThat(evaluation.adjustments()).isEmpty();
@@ -353,6 +372,7 @@ class AdjustmentEngineTest {
             List.of(),
             List.of(new SkippedSession(THU_BOXING.id(), THURSDAY_DATE)),
             RuleSettings.founderDefaults(),
+            BOXING_FIRST,
             AFTER_THURSDAY_BOXING);
 
     assertThat(evaluation.missingLogs()).isEmpty();
@@ -367,6 +387,7 @@ class AdjustmentEngineTest {
             List.of(thursdayBoxingLogged(CONDITIONING, 8)),
             List.of(new SkippedSession(THU_FULL_BODY.id(), THURSDAY_DATE)),
             RuleSettings.founderDefaults(),
+            BOXING_FIRST,
             AFTER_THURSDAY_BOXING);
 
     assertThat(evaluation.missingLogs()).isEmpty();
@@ -385,7 +406,8 @@ class AdjustmentEngineTest {
             weekWithTwoLaterUppers,
             List.of(thursdayBoxingLogged(CONDITIONING, 8)),
             List.of(new SkippedSession(friUpper.id(), THURSDAY_DATE.plusDays(1))),
-            RuleSettings.founderDefaults(),
+            onlyLowerBodyClash(),
+            BOXING_FIRST,
             AFTER_THURSDAY_BOXING);
 
     assertThat(evaluation.adjustments())
@@ -404,7 +426,8 @@ class AdjustmentEngineTest {
             FOUNDERS_WEEK,
             List.of(thursdayBoxingLogged(CONDITIONING, 8)),
             List.of(new SkippedSession(SAT_UPPER.id(), SATURDAY_DATE)),
-            RuleSettings.founderDefaults(),
+            onlyLowerBodyClash(),
+            BOXING_FIRST,
             AFTER_THURSDAY_BOXING);
 
     assertThat(evaluation.adjustments())
@@ -430,7 +453,8 @@ class AdjustmentEngineTest {
             week,
             List.of(thursdayBoxingLogged(CONDITIONING, 8)),
             List.of(),
-            RuleSettings.founderDefaults(),
+            onlyLowerBodyClash(),
+            BOXING_FIRST,
             AFTER_THURSDAY_BOXING);
 
     assertThat(evaluation.missingLogs()).isEmpty();
@@ -459,7 +483,8 @@ class AdjustmentEngineTest {
             week,
             List.of(thursdayBoxingLogged(CONDITIONING, 8)),
             List.of(),
-            RuleSettings.founderDefaults(),
+            onlyLowerBodyClash(),
+            BOXING_FIRST,
             AFTER_THURSDAY_BOXING);
 
     assertThat(evaluation.missingLogs()).isEmpty();
@@ -485,6 +510,252 @@ class AdjustmentEngineTest {
   }
 
   @Test
+  void tuesdaySparringAtSevenCutsUpperBodySetsOfTuesdayUpper() {
+    Evaluation evaluation =
+        engine.evaluate(
+            FOUNDERS_WEEK,
+            List.of(boxingLogged("tue-boxing", TUESDAY_DATE, SPARRING, 7)),
+            List.of(),
+            RuleSettings.founderDefaults(),
+            BOXING_FIRST,
+            TUESDAY_DATE.atTime(10, 30));
+
+    assertThat(evaluation.missingLogs()).isEmpty();
+    assertThat(evaluation.adjustments())
+        .singleElement()
+        .isInstanceOfSatisfying(
+            VolumeCut.class,
+            cut -> {
+              assertThat(cut.target()).isEqualTo(new SessionOccurrence(TUESDAY_DATE, TUE_UPPER));
+              assertThat(cut.rule()).isEqualTo(AdjustmentRule.R2_UPPER_BODY_CLASH);
+              assertThat(cut.adjusted())
+                  .isEqualTo(new Prescription(List.of(upper("Lateral raise", 2))));
+              assertThat(cut.reason()).contains("Boxing · Sparring at effort 7 on Tue 09:00");
+            });
+  }
+
+  @Test
+  void thursdaySparringAtEightOnlyCutsIntensityOfThursdayFullBody() {
+    Evaluation evaluation =
+        engine.evaluate(
+            FOUNDERS_WEEK,
+            List.of(thursdayBoxingLogged(SPARRING, 8)),
+            List.of(),
+            RuleSettings.founderDefaults(),
+            BOXING_FIRST,
+            AFTER_THURSDAY_BOXING);
+
+    assertThat(evaluation.missingLogs()).isEmpty();
+    assertThat(evaluation.adjustments())
+        .singleElement()
+        .isInstanceOfSatisfying(
+            IntensityCut.class,
+            cut -> {
+              assertThat(cut.target())
+                  .isEqualTo(new SessionOccurrence(THURSDAY_DATE, THU_FULL_BODY));
+              assertThat(cut.rule()).isEqualTo(AdjustmentRule.R3_SYSTEMIC);
+              assertThat(cut.lever()).isEqualTo(Lever.CUT_INTENSITY);
+              assertThat(cut.adjusted())
+                  .isEqualTo(
+                      new Prescription(
+                          List.of(
+                              lower("Back squat", 4, 4),
+                              lower("Romanian deadlift", 3, 4),
+                              upper("Bench press", 3, 4),
+                              upper("Pull-up", 3, 4))));
+              assertThat(cut.reason()).contains("Boxing · Sparring at effort 8 on Thu 09:00");
+            });
+  }
+
+  @Test
+  void thursdayConditioningAtEightExchangesAndCutsIntensityOfThursdayFullBody() {
+    Evaluation evaluation =
+        engine.evaluate(
+            FOUNDERS_WEEK,
+            List.of(thursdayBoxingLogged(CONDITIONING, 8)),
+            List.of(),
+            RuleSettings.founderDefaults(),
+            BOXING_FIRST,
+            AFTER_THURSDAY_BOXING);
+
+    SessionOccurrence thursdayFullBody = new SessionOccurrence(THURSDAY_DATE, THU_FULL_BODY);
+    assertThat(evaluation.missingLogs()).isEmpty();
+    assertThat(evaluation.adjustments())
+        .extracting(Adjustment::target, Adjustment::rule, Adjustment::lever)
+        .containsExactly(
+            tuple(thursdayFullBody, AdjustmentRule.R1_LOWER_BODY_CLASH, Lever.EXCHANGE),
+            tuple(thursdayFullBody, AdjustmentRule.R3_SYSTEMIC, Lever.CUT_INTENSITY));
+    assertThat(evaluation.adjustments())
+        .allSatisfy(adjustment ->
+            assertThat(adjustment.reason())
+                .contains("Boxing · Conditioning at effort 8 on Thu 09:00"));
+  }
+
+  @Test
+  void withLowerBodyClashDisabledThursdayFullBodyIsNeitherExchangedNorVolumeCut() {
+    RuleSettings withoutR1 =
+        RuleSettings.founderDefaults().toBuilder()
+            .activeRules(Set.of(AdjustmentRule.R2_UPPER_BODY_CLASH, AdjustmentRule.R3_SYSTEMIC))
+            .build();
+    Plan weekWithoutLaterUpper =
+        new Plan(
+            FOUNDERS_WEEK.sessions().stream()
+                .filter(session -> !session.equals(SAT_UPPER))
+                .toList());
+
+    Evaluation evaluation =
+        engine.evaluate(
+            weekWithoutLaterUpper,
+            List.of(thursdayBoxingLogged(CONDITIONING, 8)),
+            List.of(),
+            withoutR1,
+            BOXING_FIRST,
+            AFTER_THURSDAY_BOXING);
+
+    assertThat(evaluation.adjustments())
+        .singleElement()
+        .isInstanceOfSatisfying(
+            IntensityCut.class,
+            cut -> assertThat(cut.rule()).isEqualTo(AdjustmentRule.R3_SYSTEMIC));
+  }
+
+  @Test
+  void gymFirstThursdayConditioningAtSevenIsNotHardForThursdayFullBody() {
+    Evaluation evaluation =
+        engine.evaluate(
+            FOUNDERS_WEEK,
+            List.of(thursdayBoxingLogged(CONDITIONING, 7)),
+            List.of(),
+            RuleSettings.founderDefaults(),
+            GYM_FIRST,
+            AFTER_THURSDAY_BOXING);
+
+    assertThat(evaluation.missingLogs()).isEmpty();
+    assertThat(evaluation.adjustments()).isEmpty();
+  }
+
+  @Test
+  void gymFirstThursdayConditioningAtEightIsStillHardForThursdayFullBody() {
+    Evaluation evaluation =
+        engine.evaluate(
+            FOUNDERS_WEEK,
+            List.of(thursdayBoxingLogged(CONDITIONING, 8)),
+            List.of(),
+            onlyLowerBodyClash(),
+            GYM_FIRST,
+            AFTER_THURSDAY_BOXING);
+
+    assertThat(evaluation.adjustments()).singleElement().isInstanceOf(SessionExchange.class);
+  }
+
+  @Test
+  void intensityCutTakesTenPercentOffPercentBasedLoadsAndAddsTwoRepsInReserveElsewhere() {
+    PrescribedSession fullBody =
+        gym(
+            "thu-full-body",
+            THURSDAY,
+            FULL_BODY,
+            new Prescription(
+                List.of(
+                    new PrescribedExercise(
+                        "Back squat",
+                        BodyRegion.LOWER_BODY,
+                        4,
+                        new Intensity.PercentOfOneRepMax(80)),
+                    upper("Bench press", 3))));
+    Plan week =
+        new Plan(
+            FOUNDERS_WEEK.sessions().stream()
+                .map(session -> session.equals(THU_FULL_BODY) ? fullBody : session)
+                .toList());
+
+    Evaluation evaluation =
+        engine.evaluate(
+            week,
+            List.of(thursdayBoxingLogged(SPARRING, 8)),
+            List.of(),
+            RuleSettings.founderDefaults(),
+            BOXING_FIRST,
+            AFTER_THURSDAY_BOXING);
+
+    assertThat(evaluation.adjustments())
+        .singleElement()
+        .isInstanceOfSatisfying(
+            IntensityCut.class,
+            cut ->
+                assertThat(cut.adjusted())
+                    .isEqualTo(
+                        new Prescription(
+                            List.of(
+                                new PrescribedExercise(
+                                    "Back squat",
+                                    BodyRegion.LOWER_BODY,
+                                    4,
+                                    new Intensity.PercentOfOneRepMax(72)),
+                                upper("Bench press", 3, 4)))));
+  }
+
+  @Test
+  void lowerBodyAllowingOnlyVolumeCutsCutsSetsEvenWithALaterLowerBodyLightSession() {
+    RuleSettings noExchange =
+        onlyLowerBodyClash().toBuilder()
+            .leversByAxis(
+                Map.of(
+                    Axis.SYSTEMIC, Set.of(Lever.CUT_INTENSITY),
+                    Axis.LOWER_BODY, Set.of(Lever.CUT_VOLUME),
+                    Axis.UPPER_BODY_IMPACT, Set.of(Lever.CUT_VOLUME)))
+            .build();
+
+    Evaluation evaluation =
+        engine.evaluate(
+            FOUNDERS_WEEK,
+            List.of(thursdayBoxingLogged(CONDITIONING, 8)),
+            List.of(),
+            noExchange,
+            BOXING_FIRST,
+            AFTER_THURSDAY_BOXING);
+
+    assertThat(evaluation.adjustments()).singleElement().isInstanceOf(VolumeCut.class);
+  }
+
+  @Test
+  void aLowerHardThresholdMakesConditioningAtSixHard() {
+    Evaluation evaluation =
+        engine.evaluate(
+            FOUNDERS_WEEK,
+            List.of(thursdayBoxingLogged(CONDITIONING, 6)),
+            List.of(),
+            onlyLowerBodyClash().toBuilder().hardEffortThreshold(6).build(),
+            BOXING_FIRST,
+            AFTER_THURSDAY_BOXING);
+
+    assertThat(evaluation.adjustments()).singleElement().isInstanceOf(SessionExchange.class);
+  }
+
+  @Test
+  void intensityCutThatChangesNothingIsNotProposedWhenPrescriptionHasNoExercises() {
+    PrescribedSession emptyFullBody =
+        gym("thu-full-body", THURSDAY, FULL_BODY, new Prescription(List.of()));
+    Plan week =
+        new Plan(
+            FOUNDERS_WEEK.sessions().stream()
+                .map(session -> session.equals(THU_FULL_BODY) ? emptyFullBody : session)
+                .toList());
+
+    Evaluation evaluation =
+        engine.evaluate(
+            week,
+            List.of(thursdayBoxingLogged(SPARRING, 8)),
+            List.of(),
+            RuleSettings.founderDefaults(),
+            BOXING_FIRST,
+            AFTER_THURSDAY_BOXING);
+
+    assertThat(evaluation.adjustments()).isEmpty();
+    assertThat(evaluation.missingLogs()).isEmpty();
+  }
+
+  @Test
   void anOccurrenceBothLoggedAndSkippedIsRejected() {
     assertRejected(List.of(new SkippedSession(THU_BOXING.id(), THURSDAY_DATE)));
   }
@@ -507,17 +778,19 @@ class AdjustmentEngineTest {
                 List.of(thursdayBoxingLogged(CONDITIONING, 8)),
                 skipped,
                 RuleSettings.founderDefaults(),
+                BOXING_FIRST,
                 AFTER_THURSDAY_BOXING));
   }
 
   private static RuleSettings twoDayWindow() {
-    RuleSettings defaults = RuleSettings.founderDefaults();
-    return new RuleSettings(
-        defaults.activeRules(),
-        defaults.hardEffortThreshold(),
-        Duration.ofDays(2),
-        defaults.leversByAxis(),
-        defaults.volumeCut());
+    return onlyLowerBodyClash().toBuilder().lookBackWindow(Duration.ofDays(2)).build();
+  }
+
+  /** The founder's defaults with only R1 active, to observe R1 alone. */
+  private static RuleSettings onlyLowerBodyClash() {
+    return RuleSettings.founderDefaults().toBuilder()
+        .activeRules(Set.of(AdjustmentRule.R1_LOWER_BODY_CLASH))
+        .build();
   }
 
   /** The founder's week with no lower = low partner after Thursday, and the given Full Body. */
@@ -530,12 +803,13 @@ class AdjustmentEngineTest {
   }
 
   private static LoggedSession thursdayBoxingLogged(SessionType type, int effort) {
+    return boxingLogged(THU_BOXING.id(), THURSDAY_DATE, type, effort);
+  }
+
+  private static LoggedSession boxingLogged(
+      String boxingId, LocalDate date, SessionType type, int effort) {
     return new LoggedSession(
-        THURSDAY_DATE.atTime(9, 0),
-        60,
-        Optional.of(type),
-        OptionalInt.of(effort),
-        Optional.of(THU_BOXING.id()));
+        date.atTime(9, 0), 60, Optional.of(type), OptionalInt.of(effort), Optional.of(boxingId));
   }
 
   private static FixedSession boxing(String id, DayOfWeek day) {
@@ -549,10 +823,20 @@ class AdjustmentEngineTest {
   }
 
   private static PrescribedExercise lower(String name, int sets) {
-    return new PrescribedExercise(name, BodyRegion.LOWER_BODY, sets, 2);
+    return lower(name, sets, 2);
+  }
+
+  private static PrescribedExercise lower(String name, int sets, int repsInReserve) {
+    return new PrescribedExercise(
+        name, BodyRegion.LOWER_BODY, sets, new Intensity.RepsInReserve(repsInReserve));
   }
 
   private static PrescribedExercise upper(String name, int sets) {
-    return new PrescribedExercise(name, BodyRegion.UPPER_BODY, sets, 2);
+    return upper(name, sets, 2);
+  }
+
+  private static PrescribedExercise upper(String name, int sets, int repsInReserve) {
+    return new PrescribedExercise(
+        name, BodyRegion.UPPER_BODY, sets, new Intensity.RepsInReserve(repsInReserve));
   }
 }
