@@ -63,8 +63,12 @@ The week of Sessions (Monday to Sunday) the Athlete intends to do, repeated ever
 _Avoid_: Program, routine, schedule
 
 **Session occurrence**:
-One dated instance of a Session in the Plan, in a particular week (e.g. this week's Thursday Full Body). It starts with the Plan's Session type and Prescription; an accepted Adjustment changes them for that occurrence only, never the Plan.
+One dated instance of a Session in the Plan, in a particular week (e.g. this week's Thursday Full Body). It starts with the Plan's Session type and Prescription; an accepted Adjustment changes its Effective content, never the Plan.
 _Avoid_: Scheduled session, slot, instance
+
+**Effective content**:
+The Session type and Prescription a non-fixed Session occurrence will actually hold: the Plan's, then any accepted exchange, then accepted cuts applied in acceptance order. Adjustment rules evaluate Effective content, never the Plan's.
+_Avoid_: Current content, adjusted session
 
 **Prescription**:
 The exercises, sets and target intensity planned for a non-fixed Session. Fixed sessions have no Prescription, only a day, time and duration.
@@ -77,6 +81,10 @@ _Avoid_: Muscle group, body part
 **Adjustment**:
 A change the engine proposes, with its reason, to a planned, non-fixed Session in response to recent load. The Athlete accepts or rejects it.
 _Avoid_: Recommendation, suggestion, modification
+
+**Decided Adjustment**:
+An Adjustment the Athlete has accepted or rejected; a pending proposal is not one. The engine never proposes a decided Adjustment again, and only accepted ones change Effective content.
+_Avoid_: Resolved adjustment, answered adjustment
 
 **Adjustment rule**:
 An explicit, explainable condition that, given recent Sessions, produces an Adjustment and its reason.

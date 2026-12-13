@@ -6,9 +6,9 @@ import java.util.Map;
 import java.util.Optional;
 
 /**
- * The Session occurrences around "now" as the Athlete will actually do them, and the Adjustments
- * the Athlete decided on them, so that no Adjustment is repeated. Each non-fixed occurrence's
- * content is derived from the Plan, then accepted exchanges, then accepted cuts re-applied as
+ * The Session occurrences around "now" (last, this and next week, despite the name) with their
+ * Effective content, and the decided Adjustments on them, so that no Adjustment is repeated. Each
+ * non-fixed occurrence's Effective content is derived from the Plan, then accepted exchanges, then accepted cuts re-applied as
  * operations in acceptance order, so that two cuts on one occurrence compose.
  */
 final class EffectiveWeek {
