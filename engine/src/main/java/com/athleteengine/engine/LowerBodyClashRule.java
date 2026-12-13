@@ -7,11 +7,12 @@ import java.time.LocalDate;
 import java.time.temporal.TemporalAdjusters;
 import java.util.List;
 import java.util.Optional;
+import java.util.Set;
 
 /**
  * R1: a hard Session with lower = high, followed by a planned Session with lower = high, exchanges
  * the planned Session with a later one of the same week with lower = low; otherwise cuts the volume
- * of its lower-body exercises.
+ * of its lower-body exercises. A partner already claimed in the current Evaluation is not eligible.
  */
 final class LowerBodyClashRule {
 
@@ -19,6 +20,7 @@ final class LowerBodyClashRule {
       SessionOccurrence target,
       List<RecentSession> hard,
       List<SessionOccurrence> occurrences,
+      Set<SessionOccurrence> claimedPartners,
       RuleSettings settings) {
     PrescribedSession planned = (PrescribedSession) target.planned();
     if (planned.type().demandProfile().lowerBody() != Level.HIGH) {
@@ -36,7 +38,8 @@ final class LowerBodyClashRule {
             + " loads it too";
 
     if (settings.allows(Axis.LOWER_BODY, Lever.EXCHANGE)) {
-      Optional<SessionOccurrence> partner = laterLowerBodyLightSession(target, occurrences);
+      Optional<SessionOccurrence> partner =
+          laterLowerBodyLightSession(target, occurrences, claimedPartners);
       if (partner.isPresent()) {
         PrescribedSession partnerSession = (PrescribedSession) partner.get().planned();
         return Optional.of(
@@ -68,13 +71,16 @@ final class LowerBodyClashRule {
   }
 
   private static Optional<SessionOccurrence> laterLowerBodyLightSession(
-      SessionOccurrence target, List<SessionOccurrence> occurrences) {
+      SessionOccurrence target,
+      List<SessionOccurrence> occurrences,
+      Set<SessionOccurrence> claimedPartners) {
     LocalDate sunday = target.date().with(TemporalAdjusters.nextOrSame(DayOfWeek.SUNDAY));
     return occurrences.stream()
         .filter(s -> s.start().isAfter(target.start()) && !s.date().isAfter(sunday))
         .filter(s ->
             s.planned() instanceof PrescribedSession p
                 && p.type().demandProfile().lowerBody() == Level.LOW)
+        .filter(s -> !claimedPartners.contains(s))
         .findFirst();
   }
 
