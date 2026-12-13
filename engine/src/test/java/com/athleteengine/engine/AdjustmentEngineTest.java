@@ -733,6 +733,29 @@ class AdjustmentEngineTest {
   }
 
   @Test
+  void intensityCutThatChangesNothingIsNotProposedWhenPrescriptionHasNoExercises() {
+    PrescribedSession emptyFullBody =
+        gym("thu-full-body", THURSDAY, FULL_BODY, new Prescription(List.of()));
+    Plan week =
+        new Plan(
+            FOUNDERS_WEEK.sessions().stream()
+                .map(session -> session.equals(THU_FULL_BODY) ? emptyFullBody : session)
+                .toList());
+
+    Evaluation evaluation =
+        engine.evaluate(
+            week,
+            List.of(thursdayBoxingLogged(SPARRING, 8)),
+            List.of(),
+            RuleSettings.founderDefaults(),
+            BOXING_FIRST,
+            AFTER_THURSDAY_BOXING);
+
+    assertThat(evaluation.adjustments()).isEmpty();
+    assertThat(evaluation.missingLogs()).isEmpty();
+  }
+
+  @Test
   void anOccurrenceBothLoggedAndSkippedIsRejected() {
     assertRejected(List.of(new SkippedSession(THU_BOXING.id(), THURSDAY_DATE)));
   }

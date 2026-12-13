@@ -26,14 +26,17 @@ final class SystemicRule implements Rule {
         .filter(s -> s.effort() >= settings.systemicEffortThreshold())
         .filter(s -> s.type().demandProfile().level(Axis.SYSTEMIC) == Level.HIGH)
         .findFirst()
-        .map(trigger ->
-            new IntensityCut(
-                context.target(),
-                planned.prescription().withIntensityCut(settings.intensityCut()),
-                id(),
-                trigger.describe()
-                    + " was systemically hard: cut the intensity of "
-                    + planned.type().displayName()
-                    + "."));
+        .flatMap(trigger ->
+            context
+                .intensityCut()
+                .map(adjusted ->
+                    new IntensityCut(
+                        context.target(),
+                        adjusted,
+                        id(),
+                        trigger.describe()
+                            + " was systemically hard: cut the intensity of "
+                            + planned.type().displayName()
+                            + ".")));
   }
 }

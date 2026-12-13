@@ -60,4 +60,14 @@ record RuleContext(
     Prescription adjusted = prescription.withSetsCut(region, settings.volumeCut());
     return adjusted.equals(prescription) ? Optional.empty() : Optional.of(adjusted);
   }
+
+  /**
+   * The target's Prescription with every exercise's intensity cut by the intensity-cut size; empty
+   * when the cut changes nothing (no exercises), since that is no Adjustment at all.
+   */
+  Optional<Prescription> intensityCut() {
+    Prescription prescription = planned().prescription();
+    Prescription adjusted = prescription.withIntensityCut(settings.intensityCut());
+    return adjusted.equals(prescription) ? Optional.empty() : Optional.of(adjusted);
+  }
 }
