@@ -53,7 +53,7 @@ The internal load of one Session: the Athlete's post-session effort rating (CR-1
 _Avoid_: sRPE score, strain, training load (when meaning one Session)
 
 **Hard session**:
-A Session within the look-back window whose effort rating reaches the Athlete's threshold for hard.
+A Session within the look-back window whose effort rating reaches the Athlete's threshold for hard. Hardness is judged against each planned Session: the threshold is raised when the planned Session's Discipline outranks the recent Session's in the Discipline priority.
 _Avoid_: Intense session, heavy session, tough session
 
 ### Planning
@@ -83,7 +83,7 @@ An explicit, explainable condition that, given recent Sessions, produces an Adju
 _Avoid_: Heuristic, policy, algorithm
 
 **Rule settings**:
-An Athlete's own parameters for the shared Adjustment rules: which rules are active, the effort threshold for a hard Session, the look-back window, which Levers each demand axis allows, and how much each Lever cuts.
+An Athlete's own parameters for the shared Adjustment rules: which rules are active, the effort thresholds (for a hard Session, its raised value under Discipline priority, and for the systemic rule), the look-back window, which Levers each demand axis allows, and how much each Lever cuts.
 _Avoid_: Preferences, config, custom rules
 
 **Lever**:

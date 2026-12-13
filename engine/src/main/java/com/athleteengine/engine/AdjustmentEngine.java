@@ -18,22 +18,26 @@ import java.util.function.Function;
 import java.util.stream.Collectors;
 
 /**
- * Entry point of the engine: given a Plan, logged and Skipped sessions, Rule settings and "now",
- * proposes Adjustments for the non-fixed Sessions starting in the next 24 h. If any Session in the
- * look-back window lacks its effort or Session type, it proposes nothing and reports the missing
- * logs instead. Skipped sessions are left out entirely: no Missing log, no target, no partner.
+ * Entry point of the engine: given a Plan, logged and Skipped sessions, Rule settings, Discipline
+ * priority and "now", proposes Adjustments for the non-fixed Sessions starting in the next 24 h. If
+ * any Session in the look-back window lacks its effort or Session type, it proposes nothing and
+ * reports the missing logs instead. Skipped sessions are left out entirely: no Missing log, no
+ * target, no partner.
  */
 public final class AdjustmentEngine {
 
   private static final Duration HORIZON = Duration.ofHours(24);
 
   private final LowerBodyClashRule lowerBodyClash = new LowerBodyClashRule();
+  private final UpperBodyClashRule upperBodyClash = new UpperBodyClashRule();
+  private final SystemicRule systemic = new SystemicRule();
 
   public Evaluation evaluate(
       Plan plan,
       List<LoggedSession> sessions,
       List<SkippedSession> skipped,
       RuleSettings settings,
+      DisciplinePriority priority,
       LocalDateTime now) {
     LocalDateTime windowStart = now.minus(settings.lookBackWindow());
     Map<String, PlannedSession> plannedById =
@@ -90,8 +94,6 @@ public final class AdjustmentEngine {
       return new Evaluation(List.of(), missingLogs);
     }
 
-    List<RecentSession> hard =
-        recent.stream().filter(s -> s.effort() >= settings.hardEffortThreshold()).toList();
     List<Adjustment> adjustments = new ArrayList<>();
     // Targets claim exchange partners in chronological order, so no partner is given twice.
     Set<SessionOccurrence> claimedPartners = new HashSet<>();
@@ -99,6 +101,7 @@ public final class AdjustmentEngine {
       if (target.planned() instanceof PrescribedSession
           && target.start().isAfter(now)
           && !target.start().isAfter(now.plus(HORIZON))) {
+        List<RecentSession> hard = hardFor(target, recent, settings, priority);
         if (settings.activeRules().contains(AdjustmentRule.R1_LOWER_BODY_CLASH)) {
           lowerBodyClash
               .evaluate(target, hard, occurrences, claimedPartners, settings)
@@ -109,9 +112,34 @@ public final class AdjustmentEngine {
                 }
               });
         }
+        if (settings.activeRules().contains(AdjustmentRule.R2_UPPER_BODY_CLASH)) {
+          upperBodyClash.evaluate(target, hard, settings).ifPresent(adjustments::add);
+        }
+        if (settings.activeRules().contains(AdjustmentRule.R3_SYSTEMIC)) {
+          systemic.evaluate(target, hard, settings).ifPresent(adjustments::add);
+        }
       }
     }
     return new Evaluation(adjustments, List.of());
+  }
+
+  /**
+   * The recent Sessions that are hard for {@code target}: their effort reaches the hard threshold,
+   * raised when the target's Discipline outranks theirs.
+   */
+  private static List<RecentSession> hardFor(
+      SessionOccurrence target,
+      List<RecentSession> recent,
+      RuleSettings settings,
+      DisciplinePriority priority) {
+    Discipline targetDiscipline = target.planned().discipline();
+    return recent.stream()
+        .filter(s ->
+            s.effort()
+                >= (priority.outranks(targetDiscipline, s.type().discipline())
+                    ? settings.priorityHardEffortThreshold()
+                    : settings.hardEffortThreshold()))
+        .toList();
   }
 
   /**

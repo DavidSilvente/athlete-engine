@@ -56,7 +56,8 @@ final class LowerBodyClashRule {
       }
     }
     if (settings.allows(Axis.LOWER_BODY, Lever.CUT_VOLUME)) {
-      Prescription adjusted = cutLowerBodySets(planned.prescription(), settings.volumeCut());
+      Prescription adjusted =
+          planned.prescription().withSetsCut(BodyRegion.LOWER_BODY, settings.volumeCut());
       // A cut that changes no exercise's sets is no Adjustment at all.
       if (!adjusted.equals(planned.prescription())) {
         return Optional.of(
@@ -82,24 +83,5 @@ final class LowerBodyClashRule {
                 && p.type().demandProfile().lowerBody() == Level.LOW)
         .filter(s -> !claimedPartners.contains(s))
         .findFirst();
-  }
-
-  /**
-   * Each lower-body exercise keeps {@code max(1, ⌊sets × (1 − cut)⌋)} sets; with a ⅓ cut, 4 → 2 and
-   * 2 → 1.
-   */
-  private static Prescription cutLowerBodySets(Prescription prescription, Fraction cut) {
-    return new Prescription(
-        prescription.exercises().stream()
-            .map(exercise ->
-                exercise.region() == BodyRegion.LOWER_BODY
-                    ? exercise.withSets(
-                        Math.max(
-                            1,
-                            exercise.sets()
-                                * (cut.denominator() - cut.numerator())
-                                / cut.denominator()))
-                    : exercise)
-            .toList());
   }
 }
