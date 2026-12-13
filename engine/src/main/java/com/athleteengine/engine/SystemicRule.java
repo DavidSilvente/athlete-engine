@@ -2,37 +2,38 @@ package com.athleteengine.engine;
 
 import com.athleteengine.engine.DemandProfile.Axis;
 import com.athleteengine.engine.DemandProfile.Level;
-import java.util.List;
 import java.util.Optional;
 
 /**
  * R3: a hard Session with systemic = high and effort at or above the systemic threshold cuts the
  * intensity of the whole planned Session, whatever its own Demand profile.
  */
-final class SystemicRule {
+final class SystemicRule implements Rule {
 
-  Optional<Adjustment> evaluate(
-      SessionOccurrence target, List<RecentSession> hard, RuleSettings settings) {
+  @Override
+  public AdjustmentRule id() {
+    return AdjustmentRule.R3_SYSTEMIC;
+  }
+
+  @Override
+  public Optional<Adjustment> evaluate(RuleContext context) {
+    RuleSettings settings = context.settings();
     if (!settings.allows(Axis.SYSTEMIC, Lever.CUT_INTENSITY)) {
       return Optional.empty();
     }
-    Optional<RecentSession> trigger =
-        hard.stream()
-            .filter(s -> s.type().demandProfile().systemic() == Level.HIGH)
-            .filter(s -> s.effort() >= settings.systemicEffortThreshold())
-            .findFirst();
-    if (trigger.isEmpty()) {
-      return Optional.empty();
-    }
-    PrescribedSession planned = (PrescribedSession) target.planned();
-    return Optional.of(
-        new IntensityCut(
-            target,
-            planned.prescription().withIntensityCut(settings.intensityCut()),
-            AdjustmentRule.R3_SYSTEMIC,
-            trigger.get().describe()
-                + " was systemically hard: cut the intensity of "
-                + planned.type().displayName()
-                + "."));
+    PrescribedSession planned = context.planned();
+    return context.hard().stream()
+        .filter(s -> s.effort() >= settings.systemicEffortThreshold())
+        .filter(s -> s.type().demandProfile().level(Axis.SYSTEMIC) == Level.HIGH)
+        .findFirst()
+        .map(trigger ->
+            new IntensityCut(
+                context.target(),
+                planned.prescription().withIntensityCut(settings.intensityCut()),
+                id(),
+                trigger.describe()
+                    + " was systemically hard: cut the intensity of "
+                    + planned.type().displayName()
+                    + "."));
   }
 }

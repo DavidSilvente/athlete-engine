@@ -28,9 +28,9 @@ public final class AdjustmentEngine {
 
   private static final Duration HORIZON = Duration.ofHours(24);
 
-  private final LowerBodyClashRule lowerBodyClash = new LowerBodyClashRule();
-  private final UpperBodyClashRule upperBodyClash = new UpperBodyClashRule();
-  private final SystemicRule systemic = new SystemicRule();
+  /** Every shared rule, in the order their Adjustments are listed for one target. */
+  private static final List<Rule> RULES =
+      List.of(new LowerBodyClashRule(), new UpperBodyClashRule(), new SystemicRule());
 
   public Evaluation evaluate(
       Plan plan,
@@ -101,22 +101,23 @@ public final class AdjustmentEngine {
       if (target.planned() instanceof PrescribedSession
           && target.start().isAfter(now)
           && !target.start().isAfter(now.plus(HORIZON))) {
-        List<RecentSession> hard = hardFor(target, recent, settings, priority);
-        if (settings.activeRules().contains(AdjustmentRule.R1_LOWER_BODY_CLASH)) {
-          lowerBodyClash
-              .evaluate(target, hard, occurrences, claimedPartners, settings)
-              .ifPresent(adjustment -> {
-                adjustments.add(adjustment);
-                if (adjustment instanceof SessionExchange exchange) {
-                  claimedPartners.add(exchange.partner());
-                }
-              });
-        }
-        if (settings.activeRules().contains(AdjustmentRule.R2_UPPER_BODY_CLASH)) {
-          upperBodyClash.evaluate(target, hard, settings).ifPresent(adjustments::add);
-        }
-        if (settings.activeRules().contains(AdjustmentRule.R3_SYSTEMIC)) {
-          systemic.evaluate(target, hard, settings).ifPresent(adjustments::add);
+        RuleContext context =
+            new RuleContext(
+                target,
+                hardFor(target, recent, settings, priority),
+                occurrences,
+                claimedPartners,
+                settings);
+        for (Rule rule : RULES) {
+          if (settings.activeRules().contains(rule.id())) {
+            rule.evaluate(context)
+                .ifPresent(adjustment -> {
+                  adjustments.add(adjustment);
+                  if (adjustment instanceof SessionExchange exchange) {
+                    claimedPartners.add(exchange.partner());
+                  }
+                });
+          }
         }
       }
     }
