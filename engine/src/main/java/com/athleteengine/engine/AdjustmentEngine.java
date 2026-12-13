@@ -187,14 +187,21 @@ public final class AdjustmentEngine {
   }
 
   /**
-   * Each decided Adjustment must involve only non-fixed occurrences of the Plan, and no occurrence
-   * may be in two accepted exchanges.
+   * Each decided Adjustment must involve only non-fixed occurrences of the Plan, no occurrence may
+   * be in two accepted exchanges, and no rule may have two accepted Adjustments on one occurrence
+   * (the engine proposes nothing more once one is accepted).
    */
   private static void validateDecided(
       List<DecidedAdjustment> decided, Map<String, PlannedSession> plannedById) {
     Set<SessionOccurrence> exchanged = new HashSet<>();
+    Set<Map.Entry<SessionOccurrence, AdjustmentRule>> acceptedByRule = new HashSet<>();
     for (DecidedAdjustment decision : decided) {
       Adjustment adjustment = decision.adjustment();
+      if (decision.status() == DecidedAdjustment.Status.ACCEPTED
+          && !acceptedByRule.add(Map.entry(adjustment.target(), adjustment.rule()))) {
+        throw new IllegalArgumentException(
+            adjustment.rule() + " has two accepted adjustments on " + adjustment.target());
+      }
       List<SessionOccurrence> involved =
           adjustment instanceof SessionExchange exchange
               ? List.of(exchange.target(), exchange.partner())

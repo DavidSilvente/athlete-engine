@@ -1118,6 +1118,14 @@ class AdjustmentEngineTest {
             DecidedAdjustment.accepted(exchange(SATURDAY_UPPER, sundayLower))));
   }
 
+  @Test
+  void twoAcceptedAdjustmentsOfOneRuleOnOneOccurrenceAreRejected() {
+    VolumeCut cut = volumeCut(THURSDAY_FULL_BODY, BodyRegion.LOWER_BODY, R1);
+
+    assertDecidedRejected(
+        List.of(DecidedAdjustment.accepted(cut), DecidedAdjustment.accepted(cut)));
+  }
+
   private void assertRejected(List<SkippedSession> skipped) {
     assertRejected(skipped, List.of());
   }
