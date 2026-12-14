@@ -20,7 +20,7 @@ import java.util.Set;
  * @param systemicEffortThreshold minimum CR-10 effort of a hard Session for R3 to fire
  * @param lookBackWindow how far back a Session counts as recent
  * @param leversByAxis Levers each demand axis allows; each rule decides which it tries first
- * @param volumeCut share of sets removed by the cut-volume Lever
+ * @param volumeCut how much the cut-volume Lever removes from each exercise
  * @param intensityCut how much the cut-intensity Lever eases each exercise
  */
 public record RuleSettings(
@@ -30,7 +30,7 @@ public record RuleSettings(
     int systemicEffortThreshold,
     Duration lookBackWindow,
     Map<Axis, Set<Lever>> leversByAxis,
-    Fraction volumeCut,
+    VolumeCutSize volumeCut,
     IntensityCutSize intensityCut) {
 
   public RuleSettings {
@@ -60,7 +60,7 @@ public record RuleSettings(
             Axis.SYSTEMIC, EnumSet.of(Lever.CUT_INTENSITY),
             Axis.LOWER_BODY, EnumSet.of(Lever.EXCHANGE, Lever.CUT_VOLUME),
             Axis.UPPER_BODY_IMPACT, EnumSet.of(Lever.CUT_VOLUME)),
-        new Fraction(1, 3),
+        new VolumeCutSize(new Fraction(1, 3)),
         new IntensityCutSize(2, new Fraction(1, 10)));
   }
 
@@ -81,7 +81,7 @@ public record RuleSettings(
     private int systemicEffortThreshold;
     private Duration lookBackWindow;
     private Map<Axis, Set<Lever>> leversByAxis;
-    private Fraction volumeCut;
+    private VolumeCutSize volumeCut;
     private IntensityCutSize intensityCut;
 
     private Builder(RuleSettings from) {
@@ -125,7 +125,7 @@ public record RuleSettings(
       return this;
     }
 
-    public Builder volumeCut(Fraction value) {
+    public Builder volumeCut(VolumeCutSize value) {
       volumeCut = value;
       return this;
     }
