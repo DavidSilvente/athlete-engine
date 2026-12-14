@@ -20,12 +20,13 @@ public record Prescription(List<PrescribedExercise> exercises) {
    * Each exercise of {@code region} keeps {@code max(1, ⌊sets × (1 − cut)⌋)} sets; with a ⅓ cut, 4
    * → 2 and 2 → 1. Other exercises are unchanged.
    */
-  Prescription withSetsCut(BodyRegion region, Fraction cut) {
+  Prescription withSetsCut(BodyRegion region, VolumeCutSize cut) {
     return new Prescription(
         exercises.stream()
             .map(exercise ->
                 exercise.region() == region
-                    ? exercise.withSets(Math.max(1, cut.flooredRemainderOf(exercise.sets())))
+                    ? exercise.withSets(
+                        Math.max(1, cut.setsCut().flooredRemainderOf(exercise.sets())))
                     : exercise)
             .toList());
   }

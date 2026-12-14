@@ -8,12 +8,12 @@ import static java.util.Objects.requireNonNull;
  * the occurrence's current content; {@code adjusted} is the proposed Prescription, for display
  * only.
  *
- * @param size share of sets removed from each exercise of {@code region}
+ * @param size how much the cut removes from each exercise of {@code region}
  */
 public record VolumeCut(
     SessionOccurrence target,
     BodyRegion region,
-    Fraction size,
+    VolumeCutSize size,
     Prescription adjusted,
     AdjustmentRule rule,
     String reason)

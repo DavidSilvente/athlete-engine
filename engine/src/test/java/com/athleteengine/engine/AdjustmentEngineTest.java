@@ -1156,7 +1156,12 @@ class AdjustmentEngineTest {
   private static VolumeCut volumeCut(
       SessionOccurrence target, BodyRegion region, AdjustmentRule rule) {
     return new VolumeCut(
-        target, region, new Fraction(1, 3), new Prescription(List.of()), rule, "decided");
+        target,
+        region,
+        RuleSettings.founderDefaults().volumeCut(),
+        new Prescription(List.of()),
+        rule,
+        "decided");
   }
 
   private static IntensityCut intensityCut(SessionOccurrence target) {
