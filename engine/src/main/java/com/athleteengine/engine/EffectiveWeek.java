@@ -24,9 +24,10 @@ final class EffectiveWeek {
    * @param occurrences the Plan's occurrences around "now", ordered by start, Skipped ones included
    * @param skipped the Skipped sessions, left out of {@link #occurrences()} but not undoing an
    *     exchange with them
-   * @param decided the Adjustments the Athlete decided, accepted ones in acceptance order, each
-   *     involving only non-fixed occurrences among {@code occurrences} (matched by planned Session
-   *     id and date), and no occurrence in two accepted exchanges
+   * @param decided the Adjustments the Athlete decided, accepted ones in acceptance order; each
+   *     accepted one involving only non-fixed occurrences among {@code occurrences} (matched by
+   *     planned Session id and date), each rejected one targeting one, and no occurrence in two
+   *     accepted exchanges
    */
   EffectiveWeek(
       List<SessionOccurrence> occurrences,

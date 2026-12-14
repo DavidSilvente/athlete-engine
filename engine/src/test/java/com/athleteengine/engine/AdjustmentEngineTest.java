@@ -1311,6 +1311,36 @@ class AdjustmentEngineTest {
   }
 
   @Test
+  void rejectedExchangeStillEndsExchangesForThatOccurrenceAfterItsPartnerIsRemoved() {
+    PrescribedSession friUpper =
+        gym("fri-upper", FRIDAY, UPPER, new Prescription(List.of(upper("Row", 4))));
+    Plan week =
+        new Plan(
+            Stream.concat(weekWithoutLaterUpper().sessions().stream(), Stream.of(friUpper))
+                .toList());
+
+    Evaluation evaluation =
+        engine.evaluate(
+            week,
+            List.of(thursdayBoxingLogged(CONDITIONING, 8)),
+            List.of(),
+            List.of(DecidedAdjustment.rejected(exchange(THURSDAY_FULL_BODY, SATURDAY_UPPER))),
+            onlyLowerBodyClash(),
+            BOXING_FIRST,
+            AFTER_THURSDAY_BOXING);
+
+    assertThat(evaluation.missingLogs()).isEmpty();
+    assertThat(evaluation.adjustments())
+        .singleElement()
+        .isInstanceOfSatisfying(
+            VolumeCut.class,
+            cut -> {
+              assertThat(cut.target()).isEqualTo(THURSDAY_FULL_BODY);
+              assertThat(cut.rule()).isEqualTo(R1);
+            });
+  }
+
+  @Test
   void aDecidedAdjustmentOnARemovedSessionIsIgnored() {
     Evaluation evaluation =
         engine.evaluate(

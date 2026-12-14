@@ -42,12 +42,14 @@ public final class AdjustmentEngine {
    * @param decided the Adjustments the Athlete accepted or rejected, accepted ones in acceptance
    *     order; never pending proposals. Every stored decision may be passed unfiltered: a decision
    *     matches its occurrences by planned Session id and date, never by the snapshot content it
-   *     carries, so it survives Plan edits (ADR 0005). A decision is ignored (it changes no
-   *     Effective content and blocks nothing) when any occurrence it involves is not a non-fixed
-   *     occurrence of the Plan in last, this or next week: its Session was removed, moved to
-   *     another day or became Fixed, or its date is outside that span. Among the decisions not
-   *     ignored, two accepted exchanges involving one occurrence, or two accepted Adjustments of
-   *     one rule on one occurrence, are invalid input.
+   *     carries, so it survives Plan edits (ADR 0005). An occurrence lapses when it is not a
+   *     non-fixed occurrence of the Plan in last, this or next week: its Session was removed, moved
+   *     to another day or became Fixed, or its date is outside that span. An accepted Adjustment is
+   *     ignored (it changes no Effective content and blocks nothing) when any occurrence it
+   *     involves lapses; a rejected one only when its target lapses, so a rejected exchange keeps
+   *     ending exchanges of its target after its partner lapses. Among the decisions not ignored,
+   *     two accepted exchanges involving one occurrence, or two accepted Adjustments of one rule on
+   *     one occurrence, are invalid input.
    * @throws IllegalArgumentException on invalid input, including the decisions described above
    */
   public Evaluation evaluate(
@@ -196,8 +198,10 @@ public final class AdjustmentEngine {
   }
 
   /**
-   * The decided Adjustments whose every occurrence, matched by planned Session id and date, is a
-   * non-fixed occurrence in {@code occurrences}; the others lapse and are ignored.
+   * The decided Adjustments still in force, matching occurrences by planned Session id and date: an
+   * accepted one needs every occurrence it involves to be a non-fixed occurrence in {@code
+   * occurrences}; a rejected one only its target, since what it blocks is decided on the target.
+   * The others lapse and are ignored.
    */
   private static List<DecidedAdjustment> inForce(
       List<DecidedAdjustment> decided, List<SessionOccurrence> occurrences) {
@@ -208,8 +212,10 @@ public final class AdjustmentEngine {
             .collect(Collectors.toSet());
     return decided.stream()
         .filter(decision ->
-            involved(decision.adjustment()).stream()
-                .allMatch(occurrence -> nonFixed.contains(occurrence.key())))
+            (decision.status() == DecidedAdjustment.Status.ACCEPTED
+                    ? involved(decision.adjustment())
+                    : List.of(decision.adjustment().target()))
+                .stream().allMatch(occurrence -> nonFixed.contains(occurrence.key())))
         .toList();
   }
 
