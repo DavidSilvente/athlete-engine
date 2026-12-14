@@ -43,7 +43,7 @@ A recent Session whose effort rating or Session type the Athlete has not yet log
 _Avoid_: Incomplete session, pending session
 
 **Skipped session**:
-A Session occurrence the Athlete marks as not done, before or after its time. It adds no load, is never a Missing log, and the engine neither adjusts it nor exchanges with it. A Session occurrence is either logged or skipped, never both.
+A Session occurrence the Athlete marks as not done, before or after its time. It adds no load, is never a Missing log, and the engine neither adjusts it nor exchanges with it. A Session occurrence is either logged or skipped, never both. Like a Decided Adjustment, it stays with its Session occurrence through Plan edits and lapses if that occurrence leaves the Plan.
 _Avoid_: Missed session, cancelled session
 
 ### Load
@@ -59,15 +59,15 @@ _Avoid_: Intense session, heavy session, tough session
 ### Planning
 
 **Plan**:
-The week of Sessions (Monday to Sunday) the Athlete intends to do, repeated every week until the Athlete edits it. Authored by the Athlete or their coach, never by the engine. Editing a Session, even its day or Session type, keeps it the same Session; only removing it ends it.
+The week of Sessions (Monday to Sunday) the Athlete intends to do, repeated every week until the Athlete edits it. Authored by the Athlete or their coach, never by the engine. Editing a Session, even its day or Session type, keeps it the same Session; only removing it ends it. An edit applies from the moment it is made and never rewrites the past: a Session occurrence that starts before the edit keeps the Plan as it was then, and the Athlete corrects past occurrences only by logging or skipping them.
 _Avoid_: Program, routine, schedule
 
 **Session occurrence**:
-One dated instance of a Session in the Plan, in a particular week (e.g. this week's Thursday Full Body), identified by that Session and its date, whatever the Session's current content. It starts with the Plan's Session type and Prescription; an accepted Adjustment changes its Effective content, never the Plan.
+One dated instance of a Session in the Plan, in a particular week (e.g. this week's Thursday Full Body), identified by that Session and its date, whatever the Session's current content. It starts with the Session type and Prescription of the Plan as it was at its start; an accepted Adjustment changes its Effective content, never the Plan.
 _Avoid_: Scheduled session, slot, instance
 
 **Effective content**:
-The Session type and Prescription a non-fixed Session occurrence will actually hold: the Plan's, then any accepted exchange, then accepted cuts applied in acceptance order. Adjustment rules evaluate Effective content, never the Plan's.
+The Session type and Prescription a non-fixed Session occurrence will actually hold: the Plan's as it was at the occurrence's start, then any accepted exchange (taking the partner's content from that same Plan), then accepted cuts applied in acceptance order. Adjustment rules evaluate Effective content, never the Plan's.
 _Avoid_: Current content, adjusted session
 
 **Prescription**:

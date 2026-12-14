@@ -11,4 +11,4 @@ A Decided Adjustment identifies its Session occurrence by the Session's id and t
 
 - Persistence stores, per decision, the Session id, the date, the rule, the Lever, the operation (and the partner's Session id and date for an exchange) and acceptance order. The proposal as shown (reason, proposed Prescription) is stored as history only; the engine never derives Effective content from it.
 - A Session in the Plan keeps its id through every edit; only removing it ends its identity. The Plan editor must preserve ids.
-- Whether a Plan edit should also rewrite past weeks is a separate decision (#31).
+- Plan edits never rewrite past weeks (ADR 0006), so a removed or moved Session leaves the Plan only for occurrences after the edit; earlier occurrences keep their decisions.
