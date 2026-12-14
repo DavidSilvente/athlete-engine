@@ -10,7 +10,9 @@ import java.util.Optional;
 /**
  * R1: a hard Session with lower = high, followed by a planned Session with lower = high, exchanges
  * the planned Session with a later one of the same week with lower = low; otherwise cuts the volume
- * of its lower-body exercises. A partner already claimed in the current Evaluation is not eligible.
+ * of its lower-body exercises. Neither the target nor a partner may already be changed by an
+ * accepted Adjustment, and a partner already claimed in the current Evaluation is not eligible. A
+ * rejected exchange frees its partner; a rejected volume cut ends R1 for that occurrence.
  */
 final class LowerBodyClashRule implements Rule {
 
@@ -21,7 +23,8 @@ final class LowerBodyClashRule implements Rule {
 
   @Override
   public Optional<Adjustment> evaluate(RuleContext context) {
-    if (!context.targetLoadsHigh(Axis.LOWER_BODY)) {
+    // A rejected volume cut ends R1 for this occurrence: it is R1's last resort.
+    if (!context.targetLoadsHigh(Axis.LOWER_BODY) || context.rejected(id(), Lever.CUT_VOLUME)) {
       return Optional.empty();
     }
     Optional<RecentSession> trigger = context.firstHardHighOn(Axis.LOWER_BODY);
@@ -31,44 +34,60 @@ final class LowerBodyClashRule implements Rule {
     String cause =
         trigger.get().describe()
             + " loaded the lower body, and "
-            + context.planned().type().displayName()
+            + context.content().type().displayName()
             + " loads it too";
 
-    if (context.settings().allows(Axis.LOWER_BODY, Lever.EXCHANGE)) {
-      Optional<SessionOccurrence> partner = laterLowerBodyLightSession(context);
-      if (partner.isPresent()) {
-        PrescribedSession partnerSession = (PrescribedSession) partner.get().planned();
-        return Optional.of(
-            new SessionExchange(
-                context.target(),
-                partner.get(),
-                id(),
-                cause
-                    + ": exchange it with "
-                    + partnerSession.type().displayName()
-                    + " on "
-                    + RecentSession.dayName(partner.get().date())
-                    + "."));
+    if (context.settings().allows(Axis.LOWER_BODY, Lever.EXCHANGE)
+        && context.exchangeable(context.target())) {
+      Optional<SessionExchange> exchange = exchangeWithLaterLowerBodyLightSession(context, cause);
+      if (exchange.isPresent()) {
+        return Optional.of(exchange.get());
       }
     }
     if (context.settings().allows(Axis.LOWER_BODY, Lever.CUT_VOLUME)) {
       return context
           .setsCut(BodyRegion.LOWER_BODY)
           .map(adjusted ->
-              new VolumeCut(context.target(), adjusted, id(), cause + ": cut lower-body sets."));
+              new VolumeCut(
+                  context.target(),
+                  BodyRegion.LOWER_BODY,
+                  context.settings().volumeCut(),
+                  adjusted,
+                  id(),
+                  cause + ": cut lower-body sets."));
     }
     return Optional.empty();
   }
 
-  private static Optional<SessionOccurrence> laterLowerBodyLightSession(RuleContext context) {
+  /**
+   * An exchange with the first later lower = low occurrence of the same week, skipping partners
+   * that are not exchangeable and exchanges the Athlete already rejected.
+   */
+  private Optional<SessionExchange> exchangeWithLaterLowerBodyLightSession(
+      RuleContext context, String cause) {
     SessionOccurrence target = context.target();
     LocalDate sunday = target.date().with(TemporalAdjusters.nextOrSame(DayOfWeek.SUNDAY));
-    return context.occurrences().stream()
+    return context.week().occurrences().stream()
         .filter(s -> s.start().isAfter(target.start()) && !s.date().isAfter(sunday))
         .filter(s ->
-            s.planned() instanceof PrescribedSession p
-                && p.type().demandProfile().lowerBody() == Level.LOW)
-        .filter(s -> !context.claimedPartners().contains(s))
+            context
+                .week()
+                .content(s)
+                .map(content -> content.type().demandProfile().lowerBody() == Level.LOW)
+                .orElse(false))
+        .filter(context::exchangeable)
+        .map(partner ->
+            new SessionExchange(
+                target,
+                partner,
+                id(),
+                cause
+                    + ": exchange it with "
+                    + context.week().content(partner).orElseThrow().type().displayName()
+                    + " on "
+                    + RecentSession.dayName(partner.date())
+                    + "."))
+        .filter(exchange -> !context.rejected(exchange))
         .findFirst();
   }
 }

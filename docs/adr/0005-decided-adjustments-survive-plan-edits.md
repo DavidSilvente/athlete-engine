@@ -1,0 +1,14 @@
+# Decided Adjustments survive Plan edits and lapse when their occurrence leaves the Plan
+
+A Decided Adjustment identifies its Session occurrence by the Session's id and the date, never by a snapshot of the planned Session, and it outlives any edit of the Plan. The engine re-applies accepted Adjustments over the occurrence's current content: cuts as operations (Body region and size, or intensity size) on the current Prescription, exchanges by swapping the two occurrences' current Plan content, whatever their Session types have become. Rejections keep blocking the same Adjustment on that occurrence. A decision whose occurrence is no longer a non-fixed occurrence of the Plan (the Session was removed, moved to another day, or became Fixed), or lies outside the evaluated span, is ignored rather than rejected as invalid input, so the caller can pass every stored decision without filtering or cleaning up after Plan edits.
+
+## Considered options
+
+- **The caller clears affected decisions on every Plan edit**: simpler for the engine, but a cleared rejection would be proposed again, an accepted cut would vanish without the Athlete deciding so, and acceptance statistics would lose data.
+- **Invalidate an accepted Adjustment when its Session changes**: rejected because the engine never second-guesses the Athlete's decisions, and it would need to know when each Session was edited.
+
+## Consequences
+
+- Persistence stores, per decision, the Session id, the date, the rule, the Lever, the operation (and the partner's Session id and date for an exchange) and acceptance order. The proposal as shown (reason, proposed Prescription) is stored as history only; the engine never derives Effective content from it.
+- A Session in the Plan keeps its id through every edit; only removing it ends its identity. The Plan editor must preserve ids.
+- Plan edits never rewrite past weeks (ADR 0006), so a removed or moved Session leaves the Plan only for occurrences after the edit; earlier occurrences keep their decisions.

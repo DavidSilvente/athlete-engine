@@ -21,7 +21,6 @@ final class SystemicRule implements Rule {
     if (!settings.allows(Axis.SYSTEMIC, Lever.CUT_INTENSITY)) {
       return Optional.empty();
     }
-    PrescribedSession planned = context.planned();
     return context.hard().stream()
         .filter(s -> s.effort() >= settings.systemicEffortThreshold())
         .filter(s -> s.type().demandProfile().level(Axis.SYSTEMIC) == Level.HIGH)
@@ -32,11 +31,12 @@ final class SystemicRule implements Rule {
                 .map(adjusted ->
                     new IntensityCut(
                         context.target(),
+                        settings.intensityCut(),
                         adjusted,
                         id(),
                         trigger.describe()
                             + " was systemically hard: cut the intensity of "
-                            + planned.type().displayName()
+                            + context.content().type().displayName()
                             + ".")));
   }
 }
