@@ -59,11 +59,11 @@ _Avoid_: Intense session, heavy session, tough session
 ### Planning
 
 **Plan**:
-The week of Sessions (Monday to Sunday) the Athlete intends to do, repeated every week until the Athlete edits it. Authored by the Athlete or their coach, never by the engine.
+The week of Sessions (Monday to Sunday) the Athlete intends to do, repeated every week until the Athlete edits it. Authored by the Athlete or their coach, never by the engine. Editing a Session, even its day or Session type, keeps it the same Session; only removing it ends it.
 _Avoid_: Program, routine, schedule
 
 **Session occurrence**:
-One dated instance of a Session in the Plan, in a particular week (e.g. this week's Thursday Full Body). It starts with the Plan's Session type and Prescription; an accepted Adjustment changes its Effective content, never the Plan.
+One dated instance of a Session in the Plan, in a particular week (e.g. this week's Thursday Full Body), identified by that Session and its date, whatever the Session's current content. It starts with the Plan's Session type and Prescription; an accepted Adjustment changes its Effective content, never the Plan.
 _Avoid_: Scheduled session, slot, instance
 
 **Effective content**:
@@ -83,7 +83,7 @@ A change the engine proposes, with its reason, to a planned, non-fixed Session i
 _Avoid_: Recommendation, suggestion, modification
 
 **Decided Adjustment**:
-An Adjustment the Athlete has accepted or rejected; a pending proposal is not one. The engine never proposes a decided Adjustment again, and only accepted ones change Effective content.
+An Adjustment the Athlete has accepted or rejected; a pending proposal is not one. The engine never proposes a decided Adjustment again, and only accepted ones change Effective content. It stays with its Session occurrence through Plan edits, and lapses if that occurrence leaves the Plan.
 _Avoid_: Resolved adjustment, answered adjustment
 
 **Adjustment rule**:
