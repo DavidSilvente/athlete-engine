@@ -53,11 +53,6 @@ record RuleContext(
     return !week.isAdjusted(occurrence) && !claimedPartners.contains(occurrence);
   }
 
-  /** Whether the Athlete already rejected the same Adjustment as {@code proposal}. */
-  boolean rejected(Adjustment proposal) {
-    return week.wasRejected(proposal);
-  }
-
   /** Whether the target's own Demand profile is high on {@code axis}. */
   boolean targetLoadsHigh(Axis axis) {
     return content().type().demandProfile().level(axis) == Level.HIGH;

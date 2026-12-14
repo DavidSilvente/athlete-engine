@@ -12,7 +12,8 @@ import java.util.Optional;
  * the planned Session with a later one of the same week with lower = low; otherwise cuts the volume
  * of its lower-body exercises. Neither the target nor a partner may already be changed by an
  * accepted Adjustment, and a partner already claimed in the current Evaluation is not eligible. A
- * rejected exchange frees its partner; a rejected volume cut ends R1 for that occurrence.
+ * rejected exchange ends exchanges for that occurrence, with any partner, and frees its partner for
+ * other targets; a rejected volume cut ends R1 for that occurrence.
  */
 final class LowerBodyClashRule implements Rule {
 
@@ -37,7 +38,9 @@ final class LowerBodyClashRule implements Rule {
             + context.content().type().displayName()
             + " loads it too";
 
+    // A rejected exchange means the Athlete does not want this occurrence exchanged at all.
     if (context.settings().allows(Axis.LOWER_BODY, Lever.EXCHANGE)
+        && !context.rejected(id(), Lever.EXCHANGE)
         && context.exchangeable(context.target())) {
       Optional<SessionExchange> exchange = exchangeWithLaterLowerBodyLightSession(context, cause);
       if (exchange.isPresent()) {
@@ -61,7 +64,7 @@ final class LowerBodyClashRule implements Rule {
 
   /**
    * An exchange with the first later lower = low occurrence of the same week, skipping partners
-   * that are not exchangeable and exchanges the Athlete already rejected.
+   * that are not exchangeable.
    */
   private Optional<SessionExchange> exchangeWithLaterLowerBodyLightSession(
       RuleContext context, String cause) {
@@ -87,7 +90,6 @@ final class LowerBodyClashRule implements Rule {
                     + " on "
                     + RecentSession.dayName(partner.date())
                     + "."))
-        .filter(exchange -> !context.rejected(exchange))
         .findFirst();
   }
 }
