@@ -39,8 +39,16 @@ public final class AdjustmentEngine {
   /**
    * Evaluates the week around {@code now}.
    *
-   * @param decided the Adjustments the Athlete accepted or rejected on occurrences of last, this
-   *     and next week, accepted ones in acceptance order; never pending proposals
+   * @param decided the Adjustments the Athlete accepted or rejected, accepted ones in acceptance
+   *     order; never pending proposals. Every stored decision may be passed unfiltered: a decision
+   *     matches its occurrences by planned Session id and date, never by the snapshot content it
+   *     carries, so it survives Plan edits (ADR 0005). A decision is ignored (it changes no
+   *     Effective content and blocks nothing) when any occurrence it involves is not a non-fixed
+   *     occurrence of the Plan in last, this or next week: its Session was removed, moved to
+   *     another day or became Fixed, or its date is outside that span. Among the decisions not
+   *     ignored, two accepted exchanges involving one occurrence, or two accepted Adjustments of
+   *     one rule on one occurrence, are invalid input.
+   * @throws IllegalArgumentException on invalid input, including the decisions described above
    */
   public Evaluation evaluate(
       Plan plan,
@@ -54,9 +62,10 @@ public final class AdjustmentEngine {
     Map<String, PlannedSession> plannedById =
         plan.sessions().stream().collect(Collectors.toMap(PlannedSession::id, Function.identity()));
     validateSkipped(skipped, sessions, plannedById);
-    validateDecided(decided, plannedById);
     List<SessionOccurrence> allOccurrences = occurrences(plan, now);
-    EffectiveWeek week = new EffectiveWeek(allOccurrences, skipped, decided);
+    List<DecidedAdjustment> inForce = inForce(decided, allOccurrences);
+    validateDecided(inForce);
+    EffectiveWeek week = new EffectiveWeek(allOccurrences, skipped, inForce);
     List<SessionOccurrence> occurrences = week.occurrences();
     List<LoggedSession> inWindow =
         sessions.stream().filter(s -> isRecent(s.start(), windowStart, now)).toList();
@@ -187,43 +196,61 @@ public final class AdjustmentEngine {
   }
 
   /**
-   * Each decided Adjustment must involve only non-fixed occurrences of the Plan, no occurrence may
-   * be in two accepted exchanges, and no rule may have two accepted Adjustments on one occurrence
-   * (the engine proposes nothing more once one is accepted).
+   * The decided Adjustments whose every occurrence, matched by planned Session id and date, is a
+   * non-fixed occurrence in {@code occurrences}; the others lapse and are ignored.
    */
-  private static void validateDecided(
-      List<DecidedAdjustment> decided, Map<String, PlannedSession> plannedById) {
-    Set<SessionOccurrence> exchanged = new HashSet<>();
-    Set<Map.Entry<SessionOccurrence, AdjustmentRule>> acceptedByRule = new HashSet<>();
+  private static List<DecidedAdjustment> inForce(
+      List<DecidedAdjustment> decided, List<SessionOccurrence> occurrences) {
+    Set<OccurrenceKey> nonFixed =
+        occurrences.stream()
+            .filter(occurrence -> occurrence.planned() instanceof PrescribedSession)
+            .map(SessionOccurrence::key)
+            .collect(Collectors.toSet());
+    return decided.stream()
+        .filter(decision ->
+            involved(decision.adjustment()).stream()
+                .allMatch(occurrence -> nonFixed.contains(occurrence.key())))
+        .toList();
+  }
+
+  /**
+   * No occurrence may be in two accepted exchanges, and no rule may have two accepted Adjustments
+   * on one occurrence (the engine proposes nothing more once one is accepted); occurrences are
+   * matched by planned Session id and date.
+   */
+  private static void validateDecided(List<DecidedAdjustment> decided) {
+    Set<OccurrenceKey> exchanged = new HashSet<>();
+    Set<Map.Entry<OccurrenceKey, AdjustmentRule>> acceptedByRule = new HashSet<>();
     for (DecidedAdjustment decision : decided) {
-      Adjustment adjustment = decision.adjustment();
-      if (decision.status() == DecidedAdjustment.Status.ACCEPTED
-          && !acceptedByRule.add(Map.entry(adjustment.target(), adjustment.rule()))) {
-        throw new IllegalArgumentException(
-            adjustment.rule() + " has two accepted adjustments on " + adjustment.target());
+      if (decision.status() != DecidedAdjustment.Status.ACCEPTED) {
+        continue;
       }
-      List<SessionOccurrence> involved =
-          adjustment instanceof SessionExchange exchange
-              ? List.of(exchange.target(), exchange.partner())
-              : List.of(adjustment.target());
-      for (SessionOccurrence occurrence : involved) {
-        PlannedSession planned = occurrence.planned();
-        if (!planned.equals(plannedById.get(planned.id()))) {
-          throw new IllegalArgumentException(
-              "decided adjustment refers to an occurrence not in the plan: " + occurrence);
-        }
-        if (!(planned instanceof PrescribedSession)) {
-          throw new IllegalArgumentException(
-              "decided adjustment refers to a fixed session: " + occurrence);
-        }
-        if (decision.status() == DecidedAdjustment.Status.ACCEPTED
-            && adjustment instanceof SessionExchange
-            && !exchanged.add(occurrence)) {
-          throw new IllegalArgumentException(
-              planned.id() + " on " + occurrence.date() + " is in two accepted exchanges");
+      Adjustment adjustment = decision.adjustment();
+      OccurrenceKey target = adjustment.target().key();
+      if (!acceptedByRule.add(Map.entry(target, adjustment.rule()))) {
+        throw new IllegalArgumentException(
+            adjustment.rule() + " has two accepted adjustments on " + describe(target));
+      }
+      if (adjustment instanceof SessionExchange) {
+        for (SessionOccurrence occurrence : involved(adjustment)) {
+          if (!exchanged.add(occurrence.key())) {
+            throw new IllegalArgumentException(
+                describe(occurrence.key()) + " is in two accepted exchanges");
+          }
         }
       }
     }
+  }
+
+  /** The occurrences {@code adjustment} changes: its target and, for an exchange, its partner. */
+  private static List<SessionOccurrence> involved(Adjustment adjustment) {
+    return adjustment instanceof SessionExchange exchange
+        ? List.of(exchange.target(), exchange.partner())
+        : List.of(adjustment.target());
+  }
+
+  private static String describe(OccurrenceKey key) {
+    return key.plannedSessionId() + " on " + key.date();
   }
 
   private static Optional<SessionType> prescribedType(PlannedSession planned) {
