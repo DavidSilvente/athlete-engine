@@ -833,7 +833,7 @@ class AdjustmentEngineTest {
   }
 
   @Test
-  void rejectedExchangeIsNotReproposedSoLowerBodySetsAreCutAndThePartnerGoesToTheNextTarget() {
+  void rejectedExchangeLeavesItsPartnerFreeForTheNextTarget() {
     Plan week =
         new Plan(
             Stream.concat(FOUNDERS_WEEK.sessions().stream(), Stream.of(THU_EVENING_LOWER))
