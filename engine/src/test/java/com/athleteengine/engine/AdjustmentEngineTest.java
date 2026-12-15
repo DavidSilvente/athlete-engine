@@ -797,10 +797,11 @@ class AdjustmentEngineTest {
   }
 
   @Test
-  void acceptedLowerBodyVolumeCutIsNotFollowedByAnotherLowerBodyClashAdjustment() {
+  void acceptedLowerBodyVolumeCutIsNotFollowedByAnExchangeEvenWithALaterLowerBodyLightSession() {
+    // Saturday's Upper (lower = low) would otherwise be Thursday Full Body's exchange partner.
     Evaluation evaluation =
         engine.evaluate(
-            weekWithoutLaterUpper(),
+            FOUNDERS_WEEK,
             List.of(thursdayBoxingLogged(CONDITIONING, 8)),
             List.of(),
             List.of(
@@ -897,7 +898,63 @@ class AdjustmentEngineTest {
   }
 
   @Test
-  void afterAcceptedExchangeAndThursdayIntensityCutSaturdayIsEvaluatedAsAnUncutFullBody() {
+  void afterAcceptedExchangeSaturdayIsEvaluatedAsFullBodySoLowerBodyClashFiresOnIt() {
+    Evaluation evaluation =
+        engine.evaluate(
+            FOUNDERS_WEEK,
+            List.of(boxingLogged("fri-boxing", FRIDAY_DATE, CONDITIONING, 8)),
+            List.of(),
+            List.of(DecidedAdjustment.accepted(exchange(THURSDAY_FULL_BODY, SATURDAY_UPPER))),
+            onlyLowerBodyClash(),
+            BOXING_FIRST,
+            FRIDAY_EVENING);
+
+    assertThat(evaluation.missingLogs()).isEmpty();
+    assertThat(evaluation.adjustments())
+        .singleElement()
+        .isInstanceOfSatisfying(
+            VolumeCut.class,
+            cut -> {
+              assertThat(cut.target()).isEqualTo(SATURDAY_UPPER);
+              assertThat(cut.rule()).isEqualTo(R1);
+              assertThat(cut.reason()).contains("Gym · Full Body loads it too");
+            });
+  }
+
+  @Test
+  void afterAcceptedExchangeSaturdayIsNoExchangePartnerThoughPlannedAsLowerBodyLight() {
+    PrescribedSession friEveningLower =
+        new PrescribedSession(
+            "fri-evening-lower",
+            LOWER,
+            FRIDAY,
+            LocalTime.of(19, 0),
+            Duration.ofMinutes(60),
+            new Prescription(List.of(lower("Front squat", 3))));
+    Plan week =
+        new Plan(
+            Stream.concat(FOUNDERS_WEEK.sessions().stream(), Stream.of(friEveningLower)).toList());
+
+    Evaluation evaluation =
+        engine.evaluate(
+            week,
+            List.of(boxingLogged("fri-boxing", FRIDAY_DATE, CONDITIONING, 8)),
+            List.of(),
+            List.of(DecidedAdjustment.accepted(exchange(THURSDAY_FULL_BODY, SATURDAY_UPPER))),
+            onlyLowerBodyClash(),
+            BOXING_FIRST,
+            FRIDAY_EVENING);
+
+    assertThat(evaluation.missingLogs()).isEmpty();
+    assertThat(evaluation.adjustments())
+        .extracting(Adjustment::lever, Adjustment::target)
+        .containsExactly(
+            tuple(Lever.CUT_VOLUME, new SessionOccurrence(FRIDAY_DATE, friEveningLower)),
+            tuple(Lever.CUT_VOLUME, SATURDAY_UPPER));
+  }
+
+  @Test
+  void afterAcceptedExchangeAndThursdayIntensityCutSaturdayIsAnUncutFullBody() {
     Evaluation evaluation =
         engine.evaluate(
             FOUNDERS_WEEK,
@@ -910,6 +967,7 @@ class AdjustmentEngineTest {
             BOXING_FIRST,
             FRIDAY_EVENING);
 
+    // Full Body's exercises at their planned reps in reserve: only R1's own cut of lower-body sets.
     assertThat(evaluation.missingLogs()).isEmpty();
     assertThat(evaluation.adjustments())
         .singleElement()
@@ -925,7 +983,6 @@ class AdjustmentEngineTest {
                               lower("Romanian deadlift", 2),
                               upper("Bench press", 3),
                               upper("Pull-up", 3))));
-              assertThat(cut.reason()).contains("Gym · Full Body loads it too");
             });
   }
 
