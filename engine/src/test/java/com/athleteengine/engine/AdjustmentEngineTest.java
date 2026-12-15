@@ -1159,6 +1159,366 @@ class AdjustmentEngineTest {
   }
 
   @Test
+  void acceptedVolumeCutIsReappliedOverTheEditedPrescription() {
+    Evaluation evaluation =
+        engine.evaluate(
+            weekWithoutLaterUpperAndThursdayFullBody(thursdayFullBodyWithFiveSquatSets()),
+            List.of(thursdayBoxingLogged(CONDITIONING, 8)),
+            List.of(),
+            List.of(
+                DecidedAdjustment.accepted(
+                    volumeCut(THURSDAY_FULL_BODY, BodyRegion.LOWER_BODY, R1))),
+            RuleSettings.founderDefaults(),
+            BOXING_FIRST,
+            AFTER_THURSDAY_BOXING);
+
+    assertThat(evaluation.adjustments())
+        .singleElement()
+        .isInstanceOfSatisfying(
+            IntensityCut.class,
+            cut ->
+                assertThat(cut.adjusted())
+                    .isEqualTo(
+                        new Prescription(
+                            List.of(
+                                lower("Back squat", 3, 4),
+                                lower("Romanian deadlift", 2, 4),
+                                upper("Bench press", 3, 4),
+                                upper("Pull-up", 3, 4)))));
+  }
+
+  @Test
+  void acceptedIntensityCutIsReappliedOverTheEditedPrescription() {
+    Evaluation evaluation =
+        engine.evaluate(
+            weekWithoutLaterUpperAndThursdayFullBody(thursdayFullBodyWithFiveSquatSets()),
+            List.of(thursdayBoxingLogged(CONDITIONING, 8)),
+            List.of(),
+            List.of(DecidedAdjustment.accepted(intensityCut(THURSDAY_FULL_BODY))),
+            RuleSettings.founderDefaults(),
+            BOXING_FIRST,
+            AFTER_THURSDAY_BOXING);
+
+    assertThat(evaluation.adjustments())
+        .singleElement()
+        .isInstanceOfSatisfying(
+            VolumeCut.class,
+            cut -> {
+              assertThat(cut.rule()).isEqualTo(R1);
+              assertThat(cut.adjusted())
+                  .isEqualTo(
+                      new Prescription(
+                          List.of(
+                              lower("Back squat", 3, 4),
+                              lower("Romanian deadlift", 2, 4),
+                              upper("Bench press", 3, 4),
+                              upper("Pull-up", 3, 4))));
+            });
+  }
+
+  @Test
+  void acceptedVolumeCutOfABodyRegionNoLongerPrescribedChangesNothingButStillEndsItsRule() {
+    PrescribedSession upperOnlyFullBody =
+        gym(
+            "thu-full-body",
+            THURSDAY,
+            FULL_BODY,
+            new Prescription(List.of(upper("Bench press", 3), upper("Pull-up", 3))));
+
+    // Without the accepted cut, R1 would exchange Thursday with Saturday's Upper.
+    Evaluation evaluation =
+        engine.evaluate(
+            withSession(FOUNDERS_WEEK, upperOnlyFullBody),
+            List.of(thursdayBoxingLogged(CONDITIONING, 8)),
+            List.of(),
+            List.of(
+                DecidedAdjustment.accepted(
+                    volumeCut(THURSDAY_FULL_BODY, BodyRegion.LOWER_BODY, R1))),
+            RuleSettings.founderDefaults(),
+            BOXING_FIRST,
+            AFTER_THURSDAY_BOXING);
+
+    assertThat(evaluation.adjustments())
+        .singleElement()
+        .isInstanceOfSatisfying(
+            IntensityCut.class,
+            cut ->
+                assertThat(cut.adjusted())
+                    .isEqualTo(
+                        new Prescription(
+                            List.of(upper("Bench press", 3, 4), upper("Pull-up", 3, 4)))));
+  }
+
+  @Test
+  void acceptedExchangeSwapsThePlanContentAfterSaturdaysSessionTypeChanges() {
+    PrescribedSession aestheticSaturday =
+        gym(
+            "sat-upper",
+            SATURDAY,
+            UPPER_AESTHETIC,
+            new Prescription(List.of(upper("Lateral raise", 5))));
+    Plan edited =
+        withSession(
+            withSession(FOUNDERS_WEEK, aestheticSaturday), thursdayFullBodyWithFiveSquatSets());
+    List<DecidedAdjustment> decided =
+        List.of(DecidedAdjustment.accepted(exchange(THURSDAY_FULL_BODY, SATURDAY_UPPER)));
+
+    Evaluation onThursday =
+        engine.evaluate(
+            edited,
+            List.of(thursdayBoxingLogged(CONDITIONING, 8)),
+            List.of(),
+            decided,
+            RuleSettings.founderDefaults(),
+            BOXING_FIRST,
+            AFTER_THURSDAY_BOXING);
+    Evaluation onSaturday =
+        engine.evaluate(
+            edited,
+            List.of(boxingLogged("fri-boxing", FRIDAY_DATE, CONDITIONING, 8)),
+            List.of(),
+            decided,
+            onlyLowerBodyClash(),
+            BOXING_FIRST,
+            FRIDAY_EVENING);
+
+    assertThat(onThursday.adjustments())
+        .singleElement()
+        .isInstanceOfSatisfying(
+            IntensityCut.class,
+            cut -> {
+              assertThat(cut.target().key()).isEqualTo(THURSDAY_FULL_BODY.key());
+              assertThat(cut.adjusted())
+                  .isEqualTo(new Prescription(List.of(upper("Lateral raise", 5, 4))));
+              assertThat(cut.reason()).contains("cut the intensity of Gym · Upper (aesthetic)");
+            });
+    assertThat(onSaturday.adjustments())
+        .singleElement()
+        .isInstanceOfSatisfying(
+            VolumeCut.class,
+            cut -> {
+              assertThat(cut.target().key()).isEqualTo(SATURDAY_UPPER.key());
+              assertThat(cut.adjusted())
+                  .isEqualTo(
+                      new Prescription(
+                          List.of(
+                              lower("Back squat", 3),
+                              lower("Romanian deadlift", 2),
+                              upper("Bench press", 3),
+                              upper("Pull-up", 3))));
+              assertThat(cut.reason()).contains("Gym · Full Body loads it too");
+            });
+  }
+
+  @Test
+  void rejectedIntensityCutIsNotProposedAgainAfterThePrescriptionIsEdited() {
+    Evaluation evaluation =
+        engine.evaluate(
+            withSession(FOUNDERS_WEEK, thursdayFullBodyWithFiveSquatSets()),
+            List.of(thursdayBoxingLogged(CONDITIONING, 8)),
+            List.of(),
+            List.of(DecidedAdjustment.rejected(intensityCut(THURSDAY_FULL_BODY))),
+            RuleSettings.founderDefaults().toBuilder().activeRules(Set.of(R3)).build(),
+            BOXING_FIRST,
+            AFTER_THURSDAY_BOXING);
+
+    assertThat(evaluation.missingLogs()).isEmpty();
+    assertThat(evaluation.adjustments()).isEmpty();
+  }
+
+  @Test
+  void rejectedVolumeCutStillEndsTheLowerBodyClashAfterThePrescriptionIsEdited() {
+    Evaluation evaluation =
+        engine.evaluate(
+            weekWithoutLaterUpperAndThursdayFullBody(thursdayFullBodyWithFiveSquatSets()),
+            List.of(thursdayBoxingLogged(CONDITIONING, 8)),
+            List.of(),
+            List.of(
+                DecidedAdjustment.rejected(
+                    volumeCut(THURSDAY_FULL_BODY, BodyRegion.LOWER_BODY, R1))),
+            onlyLowerBodyClash(),
+            BOXING_FIRST,
+            AFTER_THURSDAY_BOXING);
+
+    assertThat(evaluation.missingLogs()).isEmpty();
+    assertThat(evaluation.adjustments()).isEmpty();
+  }
+
+  @Test
+  void rejectedExchangeIsNotProposedAgainAfterBothSessionsAreEdited() {
+    PrescribedSession editedSaturday =
+        gym("sat-upper", SATURDAY, UPPER, new Prescription(List.of(upper("Overhead press", 5))));
+
+    Evaluation evaluation =
+        engine.evaluate(
+            withSession(
+                withSession(FOUNDERS_WEEK, editedSaturday), thursdayFullBodyWithFiveSquatSets()),
+            List.of(thursdayBoxingLogged(CONDITIONING, 8)),
+            List.of(),
+            List.of(DecidedAdjustment.rejected(exchange(THURSDAY_FULL_BODY, SATURDAY_UPPER))),
+            onlyLowerBodyClash(),
+            BOXING_FIRST,
+            AFTER_THURSDAY_BOXING);
+
+    assertThat(evaluation.adjustments())
+        .singleElement()
+        .isInstanceOfSatisfying(
+            VolumeCut.class,
+            cut -> assertThat(cut.target().key()).isEqualTo(THURSDAY_FULL_BODY.key()));
+  }
+
+  @Test
+  void rejectedExchangeStillEndsExchangesForThatOccurrenceAfterItsPartnerIsRemoved() {
+    PrescribedSession friUpper =
+        gym("fri-upper", FRIDAY, UPPER, new Prescription(List.of(upper("Row", 4))));
+    Plan week =
+        new Plan(
+            Stream.concat(weekWithoutLaterUpper().sessions().stream(), Stream.of(friUpper))
+                .toList());
+
+    Evaluation evaluation =
+        engine.evaluate(
+            week,
+            List.of(thursdayBoxingLogged(CONDITIONING, 8)),
+            List.of(),
+            List.of(DecidedAdjustment.rejected(exchange(THURSDAY_FULL_BODY, SATURDAY_UPPER))),
+            onlyLowerBodyClash(),
+            BOXING_FIRST,
+            AFTER_THURSDAY_BOXING);
+
+    assertThat(evaluation.missingLogs()).isEmpty();
+    assertThat(evaluation.adjustments())
+        .singleElement()
+        .isInstanceOfSatisfying(
+            VolumeCut.class,
+            cut -> {
+              assertThat(cut.target()).isEqualTo(THURSDAY_FULL_BODY);
+              assertThat(cut.rule()).isEqualTo(R1);
+            });
+  }
+
+  @Test
+  void aDecidedAdjustmentOnARemovedSessionIsIgnored() {
+    Evaluation evaluation =
+        engine.evaluate(
+            weekWithoutLaterUpper(),
+            List.of(thursdayBoxingLogged(CONDITIONING, 8)),
+            List.of(),
+            List.of(
+                DecidedAdjustment.accepted(volumeCut(SATURDAY_UPPER, BodyRegion.UPPER_BODY, R2))),
+            onlyLowerBodyClash(),
+            BOXING_FIRST,
+            AFTER_THURSDAY_BOXING);
+
+    assertThat(evaluation.adjustments())
+        .singleElement()
+        .isInstanceOfSatisfying(
+            VolumeCut.class, cut -> assertThat(cut.target()).isEqualTo(THURSDAY_FULL_BODY));
+  }
+
+  @Test
+  void aDecidedAdjustmentOnASessionMovedToAnotherDayIsIgnored() {
+    PrescribedSession movedToFriday =
+        gym("thu-full-body", FRIDAY, FULL_BODY, FULL_BODY_PRESCRIPTION);
+
+    // The cut was accepted on Thursday; Friday's occurrence of the moved Session is a new one.
+    Evaluation evaluation =
+        engine.evaluate(
+            withSession(FOUNDERS_WEEK, movedToFriday),
+            List.of(thursdayBoxingLogged(CONDITIONING, 8)),
+            List.of(),
+            List.of(
+                DecidedAdjustment.accepted(
+                    volumeCut(THURSDAY_FULL_BODY, BodyRegion.LOWER_BODY, R1))),
+            onlyLowerBodyClash(),
+            BOXING_FIRST,
+            THURSDAY_DATE.atTime(18, 0));
+
+    assertThat(evaluation.missingLogs()).isEmpty();
+    assertThat(evaluation.adjustments())
+        .singleElement()
+        .isInstanceOfSatisfying(
+            SessionExchange.class,
+            exchange -> {
+              assertThat(exchange.target())
+                  .isEqualTo(new SessionOccurrence(FRIDAY_DATE, movedToFriday));
+              assertThat(exchange.partner()).isEqualTo(SATURDAY_UPPER);
+            });
+  }
+
+  @Test
+  void aDecidedAdjustmentOnASessionThatBecameFixedIsIgnored() {
+    FixedSession fixedFullBody =
+        new FixedSession("thu-full-body", GYM, THURSDAY, LocalTime.of(17, 0), Duration.ofHours(1));
+
+    Evaluation evaluation =
+        engine.evaluate(
+            withSession(FOUNDERS_WEEK, fixedFullBody),
+            List.of(thursdayBoxingLogged(CONDITIONING, 8)),
+            List.of(),
+            List.of(
+                DecidedAdjustment.accepted(
+                    volumeCut(THURSDAY_FULL_BODY, BodyRegion.LOWER_BODY, R1))),
+            RuleSettings.founderDefaults(),
+            BOXING_FIRST,
+            AFTER_THURSDAY_BOXING);
+
+    assertThat(evaluation.missingLogs()).isEmpty();
+    assertThat(evaluation.adjustments()).isEmpty();
+  }
+
+  @Test
+  void anAcceptedExchangeWithARemovedPartnerIsIgnoredAndThursdayKeepsItsOwnContent() {
+    Evaluation evaluation =
+        engine.evaluate(
+            weekWithoutLaterUpper(),
+            List.of(thursdayBoxingLogged(CONDITIONING, 8)),
+            List.of(),
+            List.of(DecidedAdjustment.accepted(exchange(THURSDAY_FULL_BODY, SATURDAY_UPPER))),
+            onlyLowerBodyClash(),
+            BOXING_FIRST,
+            AFTER_THURSDAY_BOXING);
+
+    // Still a Full Body, and changed by no accepted Adjustment, so R1 cuts its lower-body sets.
+    assertThat(evaluation.adjustments())
+        .singleElement()
+        .isInstanceOfSatisfying(
+            VolumeCut.class,
+            cut -> {
+              assertThat(cut.target()).isEqualTo(THURSDAY_FULL_BODY);
+              assertThat(cut.reason()).contains("Gym · Full Body loads it too");
+            });
+  }
+
+  @Test
+  void decidedAdjustmentsOutsideLastThisAndNextWeekAreIgnored() {
+    SessionOccurrence longAgo = new SessionOccurrence(THURSDAY_DATE.minusWeeks(2), THU_FULL_BODY);
+    SessionOccurrence farAhead = new SessionOccurrence(THURSDAY_DATE.plusWeeks(2), THU_FULL_BODY);
+
+    Evaluation evaluation =
+        engine.evaluate(
+            FOUNDERS_WEEK,
+            List.of(thursdayBoxingLogged(CONDITIONING, 8)),
+            List.of(),
+            List.of(
+                DecidedAdjustment.accepted(volumeCut(longAgo, BodyRegion.LOWER_BODY, R1)),
+                DecidedAdjustment.accepted(volumeCut(longAgo, BodyRegion.LOWER_BODY, R1)),
+                DecidedAdjustment.rejected(exchange(farAhead, SATURDAY_UPPER))),
+            onlyLowerBodyClash(),
+            BOXING_FIRST,
+            AFTER_THURSDAY_BOXING);
+
+    assertThat(evaluation.adjustments())
+        .singleElement()
+        .isInstanceOfSatisfying(
+            SessionExchange.class,
+            exchange -> {
+              assertThat(exchange.target()).isEqualTo(THURSDAY_FULL_BODY);
+              assertThat(exchange.partner()).isEqualTo(SATURDAY_UPPER);
+            });
+  }
+
+  @Test
   void anOccurrenceBothLoggedAndSkippedIsRejected() {
     assertRejected(List.of(new SkippedSession(THU_BOXING.id(), THURSDAY_DATE)));
   }
@@ -1171,26 +1531,6 @@ class AdjustmentEngineTest {
   @Test
   void aSkippedSessionOnAnotherDayThanItsPlannedSessionIsRejected() {
     assertRejected(List.of(new SkippedSession(SAT_UPPER.id(), THURSDAY_DATE)));
-  }
-
-  @Test
-  void aDecidedAdjustmentOnAnOccurrenceNotInThePlanIsRejected() {
-    PrescribedSession wedYoga =
-        gym("wed-yoga", DayOfWeek.WEDNESDAY, UPPER, new Prescription(List.of()));
-    SessionOccurrence wednesdayYoga = new SessionOccurrence(THURSDAY_DATE.minusDays(1), wedYoga);
-
-    assertDecidedRejected(
-        List.of(DecidedAdjustment.rejected(volumeCut(wednesdayYoga, BodyRegion.UPPER_BODY, R2))));
-  }
-
-  @Test
-  void aDecidedExchangeWithAPartnerNotInThePlanIsRejected() {
-    PrescribedSession friYoga = gym("fri-yoga", FRIDAY, UPPER, new Prescription(List.of()));
-
-    assertDecidedRejected(
-        List.of(
-            DecidedAdjustment.accepted(
-                exchange(THURSDAY_FULL_BODY, new SessionOccurrence(FRIDAY_DATE, friYoga)))));
   }
 
   @Test
@@ -1209,6 +1549,57 @@ class AdjustmentEngineTest {
 
     assertDecidedRejected(
         List.of(DecidedAdjustment.accepted(cut), DecidedAdjustment.accepted(cut)));
+  }
+
+  @Test
+  void twoAcceptedExchangesSharingAnOccurrenceAreValidWhenOneHasLapsed() {
+    SessionOccurrence sundayLower = new SessionOccurrence(SATURDAY_DATE.plusDays(1), SUN_LOWER);
+    Plan withoutSunday =
+        new Plan(
+            FOUNDERS_WEEK.sessions().stream()
+                .filter(session -> !session.equals(SUN_LOWER))
+                .toList());
+
+    // Thursday is exchanged with Saturday, so it is an Upper and R1 has nothing to say.
+    Evaluation evaluation =
+        engine.evaluate(
+            withoutSunday,
+            List.of(thursdayBoxingLogged(CONDITIONING, 8)),
+            List.of(),
+            List.of(
+                DecidedAdjustment.accepted(exchange(THURSDAY_FULL_BODY, SATURDAY_UPPER)),
+                DecidedAdjustment.accepted(exchange(SATURDAY_UPPER, sundayLower))),
+            onlyLowerBodyClash(),
+            BOXING_FIRST,
+            AFTER_THURSDAY_BOXING);
+
+    assertThat(evaluation.missingLogs()).isEmpty();
+    assertThat(evaluation.adjustments()).isEmpty();
+  }
+
+  @Test
+  void twoAcceptedExchangesSharingAnOccurrenceAreRejectedEvenWithDifferentSnapshots() {
+    SessionOccurrence sundayLower = new SessionOccurrence(SATURDAY_DATE.plusDays(1), SUN_LOWER);
+    SessionOccurrence staleSaturday =
+        new SessionOccurrence(
+            SATURDAY_DATE,
+            gym("sat-upper", SATURDAY, UPPER, new Prescription(List.of(upper("Row", 3)))));
+
+    assertDecidedRejected(
+        List.of(
+            DecidedAdjustment.accepted(exchange(THURSDAY_FULL_BODY, SATURDAY_UPPER)),
+            DecidedAdjustment.accepted(exchange(staleSaturday, sundayLower))));
+  }
+
+  @Test
+  void twoAcceptedAdjustmentsOfOneRuleOnOneOccurrenceAreRejectedEvenWithDifferentSnapshots() {
+    SessionOccurrence staleThursday =
+        new SessionOccurrence(THURSDAY_DATE, thursdayFullBodyWithFiveSquatSets());
+
+    assertDecidedRejected(
+        List.of(
+            DecidedAdjustment.accepted(volumeCut(THURSDAY_FULL_BODY, BodyRegion.LOWER_BODY, R1)),
+            DecidedAdjustment.accepted(volumeCut(staleThursday, BodyRegion.LOWER_BODY, R1))));
   }
 
   private void assertRejected(List<SkippedSession> skipped) {
@@ -1230,6 +1621,33 @@ class AdjustmentEngineTest {
                 RuleSettings.founderDefaults(),
                 BOXING_FIRST,
                 AFTER_THURSDAY_BOXING));
+  }
+
+  private static Plan weekWithoutLaterUpper() {
+    return new Plan(
+        FOUNDERS_WEEK.sessions().stream().filter(session -> !session.equals(SAT_UPPER)).toList());
+  }
+
+  /** {@code plan} with the Session of the same id as {@code edited} replaced by it. */
+  private static Plan withSession(Plan plan, PlannedSession edited) {
+    return new Plan(
+        plan.sessions().stream()
+            .map(session -> session.id().equals(edited.id()) ? edited : session)
+            .toList());
+  }
+
+  /** Thursday's Full Body edited after a decision: 5 sets of back squat instead of 4. */
+  private static PrescribedSession thursdayFullBodyWithFiveSquatSets() {
+    return gym(
+        "thu-full-body",
+        THURSDAY,
+        FULL_BODY,
+        new Prescription(
+            List.of(
+                lower("Back squat", 5),
+                lower("Romanian deadlift", 3),
+                upper("Bench press", 3),
+                upper("Pull-up", 3))));
   }
 
   /** A volume cut as the Athlete decided it; its displayed Prescription is irrelevant here. */

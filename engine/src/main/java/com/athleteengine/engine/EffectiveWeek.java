@@ -10,12 +10,13 @@ import java.util.Optional;
  * Effective content, and the decided Adjustments on them, so that no Adjustment is repeated. Each
  * non-fixed occurrence's Effective content is derived from the Plan, then accepted exchanges, then
  * accepted cuts re-applied as operations in acceptance order, so that two cuts on one occurrence
- * compose.
+ * compose. Decided Adjustments match occurrences by planned Session id and date, and take content
+ * only from the Plan, never from the snapshots they carry (ADR 0005).
  */
 final class EffectiveWeek {
 
   private final List<SessionOccurrence> occurrences;
-  private final Map<SessionOccurrence, SessionContent> contents;
+  private final Map<OccurrenceKey, SessionContent> contents;
   private final List<Adjustment> accepted;
   private final List<Adjustment> rejected;
 
@@ -23,7 +24,10 @@ final class EffectiveWeek {
    * @param occurrences the Plan's occurrences around "now", ordered by start, Skipped ones included
    * @param skipped the Skipped sessions, left out of {@link #occurrences()} but not undoing an
    *     exchange with them
-   * @param decided the Adjustments the Athlete decided, accepted ones in acceptance order
+   * @param decided the Adjustments the Athlete decided, accepted ones in acceptance order; each
+   *     accepted one involving only non-fixed occurrences among {@code occurrences} (matched by
+   *     planned Session id and date), each rejected one targeting one, and no occurrence in two
+   *     accepted exchanges
    */
   EffectiveWeek(
       List<SessionOccurrence> occurrences,
@@ -47,27 +51,29 @@ final class EffectiveWeek {
    * The effective Session type and Prescription of a non-fixed occurrence; empty for a fixed one.
    */
   Optional<SessionContent> content(SessionOccurrence occurrence) {
-    return Optional.ofNullable(contents.get(occurrence));
+    return Optional.ofNullable(contents.get(occurrence.key()));
   }
 
   /** Whether an accepted Adjustment changed {@code occurrence}: an exchange with it, or a cut. */
   boolean isAdjusted(SessionOccurrence occurrence) {
+    OccurrenceKey key = occurrence.key();
     return accepted.stream()
         .anyMatch(a ->
-            a.target().equals(occurrence)
-                || (a instanceof SessionExchange exchange
-                    && exchange.partner().equals(occurrence)));
+            a.target().key().equals(key)
+                || (a instanceof SessionExchange exchange && exchange.partner().key().equals(key)));
   }
 
   /** Whether {@code rule} already has an accepted Adjustment targeting {@code occurrence}. */
   boolean hasAccepted(SessionOccurrence occurrence, AdjustmentRule rule) {
-    return accepted.stream().anyMatch(a -> a.target().equals(occurrence) && a.rule() == rule);
+    return accepted.stream()
+        .anyMatch(a -> a.target().key().equals(occurrence.key()) && a.rule() == rule);
   }
 
   /** Whether the Athlete rejected an Adjustment of {@code rule} pulling {@code lever} on it. */
   boolean hasRejected(SessionOccurrence occurrence, AdjustmentRule rule, Lever lever) {
     return rejected.stream()
-        .anyMatch(r -> r.target().equals(occurrence) && r.rule() == rule && r.lever() == lever);
+        .anyMatch(r ->
+            r.target().key().equals(occurrence.key()) && r.rule() == rule && r.lever() == lever);
   }
 
   /** Whether the Athlete already rejected the same Adjustment as {@code proposal}. */
@@ -75,28 +81,33 @@ final class EffectiveWeek {
     return rejected.stream().anyMatch(proposal::isSameAs);
   }
 
-  private static Map<SessionOccurrence, SessionContent> contents(
+  private static Map<OccurrenceKey, SessionContent> contents(
       List<SessionOccurrence> occurrences, List<Adjustment> accepted) {
-    Map<SessionOccurrence, SessionContent> contents = new HashMap<>();
+    Map<OccurrenceKey, SessionContent> planned = new HashMap<>();
     for (SessionOccurrence occurrence : occurrences) {
-      if (occurrence.planned() instanceof PrescribedSession planned) {
-        contents.put(occurrence, SessionContent.planned(planned));
+      if (occurrence.planned() instanceof PrescribedSession session) {
+        planned.put(occurrence.key(), SessionContent.planned(session));
       }
     }
+    Map<OccurrenceKey, SessionContent> contents = new HashMap<>(planned);
     for (Adjustment adjustment : accepted) {
       if (adjustment instanceof SessionExchange exchange) {
-        swapIfPresent(contents, exchange.target(), exchange.partner());
+        // Each side takes the other's Plan content, whatever its Session type became.
+        OccurrenceKey target = exchange.target().key();
+        OccurrenceKey partner = exchange.partner().key();
+        contents.put(target, planned.get(partner));
+        contents.put(partner, planned.get(target));
       }
     }
     for (Adjustment adjustment : accepted) {
       switch (adjustment) {
         case VolumeCut cut ->
             contents.computeIfPresent(
-                cut.target(),
+                cut.target().key(),
                 (k, content) -> content.withPrescription(cut.applyTo(content.prescription())));
         case IntensityCut cut ->
             contents.computeIfPresent(
-                cut.target(),
+                cut.target().key(),
                 (k, content) -> content.withPrescription(cut.applyTo(content.prescription())));
         case SessionExchange exchange -> {
           // Already applied: exchanges come before cuts.
@@ -104,17 +115,6 @@ final class EffectiveWeek {
       }
     }
     return contents;
-  }
-
-  /** Each occurrence takes the other's planned content; one outside the span is left out. */
-  private static void swapIfPresent(
-      Map<SessionOccurrence, SessionContent> contents,
-      SessionOccurrence target,
-      SessionOccurrence partner) {
-    SessionContent targetContent = SessionContent.planned((PrescribedSession) target.planned());
-    SessionContent partnerContent = SessionContent.planned((PrescribedSession) partner.planned());
-    contents.replace(target, partnerContent);
-    contents.replace(partner, targetContent);
   }
 
   private static List<Adjustment> withStatus(

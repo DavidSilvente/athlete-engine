@@ -83,7 +83,7 @@ A change the engine proposes, with its reason, to a planned, non-fixed Session i
 _Avoid_: Recommendation, suggestion, modification
 
 **Decided Adjustment**:
-An Adjustment the Athlete has accepted or rejected; a pending proposal is not one. The engine never proposes a decided Adjustment again, and only accepted ones change Effective content. A rejected exchange blocks more than its own pairing: the engine proposes no other exchange of that Session occurrence, with any partner, and the partner stays free for other occurrences. It stays with its Session occurrence through Plan edits, and lapses if that occurrence leaves the Plan.
+An Adjustment the Athlete has accepted or rejected; a pending proposal is not one. The engine never proposes a decided Adjustment again, and only accepted ones change Effective content. A rejected exchange blocks more than its own pairing: the engine proposes no other exchange of that Session occurrence, with any partner, and the partner stays free for other occurrences. It stays with its Session occurrence through Plan edits, and lapses if that occurrence leaves the Plan. A rejected exchange lapses only with the occurrence it targeted: its partner leaving the Plan does not reopen exchanges of that occurrence.
 _Avoid_: Resolved adjustment, answered adjustment
 
 **Adjustment rule**:
