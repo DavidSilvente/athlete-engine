@@ -21,8 +21,7 @@ import java.util.Set;
  * @param lookBackWindow how far back a Session counts as recent; positive and at most 7 days, so
  *     that it always fits inside the span the engine evaluates (last, this and next week): even
  *     evaluating on a Monday at 00:00, the window starts no earlier than last week's Monday, so
- *     every recent Session's occurrence is known and its effective Session type and missing logs
- *     are seen
+ *     every recent Session occurrence is built, with its Effective content and any Missing log
  * @param leversByAxis Levers each demand axis allows; each rule decides which it tries first
  * @param volumeCut how much the cut-volume Lever removes from each exercise
  * @param intensityCut how much the cut-intensity Lever eases each exercise
