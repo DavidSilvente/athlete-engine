@@ -1,7 +1,6 @@
 package com.athleteengine.engine;
 
 import com.athleteengine.engine.DemandProfile.Axis;
-import com.athleteengine.engine.DemandProfile.Level;
 import java.util.Optional;
 
 /**
@@ -23,7 +22,7 @@ final class SystemicRule implements Rule {
     }
     return context.hard().stream()
         .filter(s -> s.effort() >= settings.systemicEffortThreshold())
-        .filter(s -> s.type().demandProfile().level(Axis.SYSTEMIC) == Level.HIGH)
+        .filter(s -> s.type().isHighOn(Axis.SYSTEMIC))
         .findFirst()
         .flatMap(trigger ->
             context

@@ -32,4 +32,12 @@ public record DemandProfile(Level systemic, Level lowerBody, Level upperBodyImpa
       case UPPER_BODY_IMPACT -> upperBodyImpact;
     };
   }
+
+  public boolean isHighOn(Axis axis) {
+    return level(axis) == Level.HIGH;
+  }
+
+  public boolean isLowOn(Axis axis) {
+    return level(axis) == Level.LOW;
+  }
 }
