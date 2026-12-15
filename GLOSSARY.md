@@ -59,7 +59,7 @@ _Avoid_: Intense session, heavy session, tough session
 ### Planning
 
 **Plan**:
-The week of Sessions (Monday to Sunday) the Athlete intends to do, repeated every week until the Athlete edits it. Authored by the Athlete or their coach, never by the engine. Editing a Session, even its day or Session type, keeps it the same Session; only removing it ends it. An edit applies from the moment it is made and never rewrites the past: a Session occurrence that starts before the edit keeps the Plan as it was then, and the Athlete corrects past occurrences only by logging or skipping them.
+The week of Sessions (Monday to Sunday) the Athlete intends to do, repeated every week until the Athlete edits it. Authored by the Athlete or their coach, never by the engine. Editing a Session, even its day or Session type, keeps it the same Session; only removing it ends it. An edit applies from the moment it is made and never rewrites the past: a Session occurrence that starts before the edit keeps the Plan as it was then, and the Athlete corrects past occurrences only by logging or skipping them. Each edit makes a new Plan version, in force from that moment until the next edit; before the first one nothing was planned.
 _Avoid_: Program, routine, schedule
 
 **Session occurrence**:
@@ -83,7 +83,7 @@ A change the engine proposes, with its reason, to a planned, non-fixed Session i
 _Avoid_: Recommendation, suggestion, modification
 
 **Decided Adjustment**:
-An Adjustment the Athlete has accepted or rejected; a pending proposal is not one. The engine never proposes a decided Adjustment again, and only accepted ones change Effective content. A rejected exchange blocks more than its own pairing: the engine proposes no other exchange of that Session occurrence, with any partner, and the partner stays free for other occurrences. It stays with its Session occurrence through Plan edits, and lapses if that occurrence leaves the Plan. A rejected exchange lapses only with the occurrence it targeted: its partner leaving the Plan does not reopen exchanges of that occurrence.
+An Adjustment the Athlete has accepted or rejected; a pending proposal is not one. The engine never proposes a decided Adjustment again, and only accepted ones change Effective content. A rejected exchange blocks more than its own pairing: the engine proposes no other exchange of that Session occurrence, with any partner, and the partner stays free for other occurrences. It stays with its Session occurrence through Plan edits, and lapses if that occurrence leaves the Plan. An accepted exchange stays with each of its two occurrences on its own: an occurrence keeps it while the Plan as it was at that occurrence's start still has the partner, not Fixed, on the partner's day. A rejected exchange lapses only with the occurrence it targeted: its partner leaving the Plan does not reopen exchanges of that occurrence.
 _Avoid_: Resolved adjustment, answered adjustment
 
 **Adjustment rule**:
