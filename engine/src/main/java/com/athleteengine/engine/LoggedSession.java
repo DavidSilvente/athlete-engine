@@ -33,6 +33,14 @@ public record LoggedSession(
   }
 
   /**
+   * The key of the Session occurrence this is a log of: its planned Session and the day it started;
+   * empty for an Unplanned session.
+   */
+  Optional<OccurrenceKey> occurrenceKey() {
+    return plannedSessionId.map(id -> new OccurrenceKey(id, start.toLocalDate()));
+  }
+
+  /**
    * The Session load: effort (CR-10) × minutes, in arbitrary units. Empty (not 0) when no effort
    * was logged; effort 0 gives a real load of 0. Per ADR 0001 it feeds load trends only; no
    * Adjustment reads it.

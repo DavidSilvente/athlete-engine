@@ -1,10 +1,6 @@
 package com.athleteengine.engine;
 
 import com.athleteengine.engine.DemandProfile.Axis;
-import com.athleteengine.engine.DemandProfile.Level;
-import java.time.DayOfWeek;
-import java.time.LocalDate;
-import java.time.temporal.TemporalAdjusters;
 import java.util.Optional;
 
 /**
@@ -69,25 +65,16 @@ final class LowerBodyClashRule implements Rule {
    */
   private Optional<SessionExchange> exchangeWithLaterLowerBodyLightSession(
       RuleContext context, String cause) {
-    SessionOccurrence target = context.target();
-    LocalDate sunday = target.date().with(TemporalAdjusters.nextOrSame(DayOfWeek.SUNDAY));
-    return context.week().occurrences().stream()
-        .filter(s -> s.start().isAfter(target.start()) && !s.date().isAfter(sunday))
-        .filter(s ->
-            context
-                .week()
-                .content(s)
-                .map(content -> content.type().demandProfile().lowerBody() == Level.LOW)
-                .orElse(false))
+    return context.laterInWeekLowOn(Axis.LOWER_BODY).stream()
         .filter(context::exchangeable)
         .map(partner ->
             new SessionExchange(
-                target,
+                context.target(),
                 partner,
                 id(),
                 cause
                     + ": exchange it with "
-                    + context.week().content(partner).orElseThrow().type().displayName()
+                    + context.contentOf(partner).type().displayName()
                     + " on "
                     + RecentSession.dayName(partner.date())
                     + "."))

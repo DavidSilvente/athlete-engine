@@ -84,12 +84,7 @@ public final class AdjustmentEngine {
       Optional<SessionType> type =
           logged
               .type()
-              .or(() ->
-                  allOccurrences.stream()
-                      .filter(occurrence -> isLogOf(logged, occurrence))
-                      .findFirst()
-                      .flatMap(week::content)
-                      .map(SessionContent::type))
+              .or(() -> week.effectiveTypeOf(logged))
               .or(() -> planned.flatMap(AdjustmentEngine::prescribedType));
       Set<Field> missing = EnumSet.noneOf(Field.class);
       if (logged.effort().isEmpty()) {
@@ -265,8 +260,7 @@ public final class AdjustmentEngine {
   }
 
   private static boolean isLogOf(LoggedSession logged, SessionOccurrence occurrence) {
-    return logged.plannedSessionId().equals(Optional.of(occurrence.planned().id()))
-        && logged.start().toLocalDate().equals(occurrence.date());
+    return logged.occurrenceKey().equals(Optional.of(occurrence.key()));
   }
 
   /** Occurrences of the Plan in last, this and next week, ordered by start. */
