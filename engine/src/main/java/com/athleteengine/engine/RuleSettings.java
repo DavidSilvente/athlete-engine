@@ -18,7 +18,10 @@ import java.util.Set;
  * @param priorityHardEffortThreshold the hard threshold instead, when the planned Session's
  *     Discipline outranks the recent Session's in the Discipline priority
  * @param systemicEffortThreshold minimum CR-10 effort of a hard Session for R3 to fire
- * @param lookBackWindow how far back a Session counts as recent
+ * @param lookBackWindow how far back a Session counts as recent; positive and at most 7 days, so
+ *     that it always fits inside the span the engine evaluates (last, this and next week): even
+ *     evaluating on a Monday at 00:00, the window starts no earlier than last week's Monday, so
+ *     every recent Session occurrence is built, with its Effective content and any Missing log
  * @param leversByAxis Levers each demand axis allows; each rule decides which it tries first
  * @param volumeCut how much the cut-volume Lever removes from each exercise
  * @param intensityCut how much the cut-intensity Lever eases each exercise
@@ -33,10 +36,16 @@ public record RuleSettings(
     VolumeCutSize volumeCut,
     IntensityCutSize intensityCut) {
 
+  private static final Duration MAX_LOOK_BACK_WINDOW = Duration.ofDays(7);
+
   public RuleSettings {
     activeRules = Set.copyOf(activeRules);
     leversByAxis = Map.copyOf(leversByAxis);
     requireNonNull(lookBackWindow);
+    if (!lookBackWindow.isPositive() || lookBackWindow.compareTo(MAX_LOOK_BACK_WINDOW) > 0) {
+      throw new IllegalArgumentException(
+          "look-back window must be positive and at most 7 days: " + lookBackWindow);
+    }
     requireNonNull(volumeCut);
     requireNonNull(intensityCut);
     for (int threshold :
