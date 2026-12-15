@@ -25,7 +25,8 @@ final class LowerBodyClashRule implements Rule {
   @Override
   public Optional<Adjustment> evaluate(RuleContext context) {
     // A rejected volume cut ends R1 for this occurrence: it is R1's last resort.
-    if (!context.targetLoadsHigh(Axis.LOWER_BODY) || context.rejected(id(), Lever.CUT_VOLUME)) {
+    if (!context.targetLoadsHigh(Axis.LOWER_BODY)
+        || context.hasRejectedPulling(id(), Lever.CUT_VOLUME)) {
       return Optional.empty();
     }
     Optional<RecentSession> trigger = context.firstHardHighOn(Axis.LOWER_BODY);
@@ -40,7 +41,7 @@ final class LowerBodyClashRule implements Rule {
 
     // A rejected exchange means the Athlete does not want this occurrence exchanged at all.
     if (context.settings().allows(Axis.LOWER_BODY, Lever.EXCHANGE)
-        && !context.rejected(id(), Lever.EXCHANGE)
+        && !context.hasRejectedPulling(id(), Lever.EXCHANGE)
         && context.exchangeable(context.target())) {
       Optional<SessionExchange> exchange = exchangeWithLaterLowerBodyLightSession(context, cause);
       if (exchange.isPresent()) {

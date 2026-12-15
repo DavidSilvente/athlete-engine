@@ -1519,35 +1519,35 @@ class AdjustmentEngineTest {
   }
 
   @Test
-  void anOccurrenceBothLoggedAndSkippedIsRejected() {
-    assertRejected(List.of(new SkippedSession(THU_BOXING.id(), THURSDAY_DATE)));
+  void anOccurrenceBothLoggedAndSkippedIsInvalidInput() {
+    assertInvalidInput(List.of(new SkippedSession(THU_BOXING.id(), THURSDAY_DATE)));
   }
 
   @Test
-  void aSkippedSessionOfAnUnknownPlannedSessionIsRejected() {
-    assertRejected(List.of(new SkippedSession("wed-yoga", THURSDAY_DATE.minusDays(1))));
+  void aSkippedSessionOfAnUnknownPlannedSessionIsInvalidInput() {
+    assertInvalidInput(List.of(new SkippedSession("wed-yoga", THURSDAY_DATE.minusDays(1))));
   }
 
   @Test
-  void aSkippedSessionOnAnotherDayThanItsPlannedSessionIsRejected() {
-    assertRejected(List.of(new SkippedSession(SAT_UPPER.id(), THURSDAY_DATE)));
+  void aSkippedSessionOnAnotherDayThanItsPlannedSessionIsInvalidInput() {
+    assertInvalidInput(List.of(new SkippedSession(SAT_UPPER.id(), THURSDAY_DATE)));
   }
 
   @Test
-  void twoAcceptedExchangesSharingAnOccurrenceAreRejected() {
+  void twoAcceptedExchangesSharingAnOccurrenceAreInvalidInput() {
     SessionOccurrence sundayLower = new SessionOccurrence(SATURDAY_DATE.plusDays(1), SUN_LOWER);
 
-    assertDecidedRejected(
+    assertDecidedInvalidInput(
         List.of(
             DecidedAdjustment.accepted(exchange(THURSDAY_FULL_BODY, SATURDAY_UPPER)),
             DecidedAdjustment.accepted(exchange(SATURDAY_UPPER, sundayLower))));
   }
 
   @Test
-  void twoAcceptedAdjustmentsOfOneRuleOnOneOccurrenceAreRejected() {
+  void twoAcceptedAdjustmentsOfOneRuleOnOneOccurrenceAreInvalidInput() {
     VolumeCut cut = volumeCut(THURSDAY_FULL_BODY, BodyRegion.LOWER_BODY, R1);
 
-    assertDecidedRejected(
+    assertDecidedInvalidInput(
         List.of(DecidedAdjustment.accepted(cut), DecidedAdjustment.accepted(cut)));
   }
 
@@ -1578,39 +1578,39 @@ class AdjustmentEngineTest {
   }
 
   @Test
-  void twoAcceptedExchangesSharingAnOccurrenceAreRejectedEvenWithDifferentSnapshots() {
+  void twoAcceptedExchangesSharingAnOccurrenceAreInvalidInputEvenWithDifferentSnapshots() {
     SessionOccurrence sundayLower = new SessionOccurrence(SATURDAY_DATE.plusDays(1), SUN_LOWER);
     SessionOccurrence staleSaturday =
         new SessionOccurrence(
             SATURDAY_DATE,
             gym("sat-upper", SATURDAY, UPPER, new Prescription(List.of(upper("Row", 3)))));
 
-    assertDecidedRejected(
+    assertDecidedInvalidInput(
         List.of(
             DecidedAdjustment.accepted(exchange(THURSDAY_FULL_BODY, SATURDAY_UPPER)),
             DecidedAdjustment.accepted(exchange(staleSaturday, sundayLower))));
   }
 
   @Test
-  void twoAcceptedAdjustmentsOfOneRuleOnOneOccurrenceAreRejectedEvenWithDifferentSnapshots() {
+  void twoAcceptedAdjustmentsOfOneRuleOnOneOccurrenceAreInvalidInputEvenWithDifferentSnapshots() {
     SessionOccurrence staleThursday =
         new SessionOccurrence(THURSDAY_DATE, thursdayFullBodyWithFiveSquatSets());
 
-    assertDecidedRejected(
+    assertDecidedInvalidInput(
         List.of(
             DecidedAdjustment.accepted(volumeCut(THURSDAY_FULL_BODY, BodyRegion.LOWER_BODY, R1)),
             DecidedAdjustment.accepted(volumeCut(staleThursday, BodyRegion.LOWER_BODY, R1))));
   }
 
-  private void assertRejected(List<SkippedSession> skipped) {
-    assertRejected(skipped, List.of());
+  private void assertInvalidInput(List<SkippedSession> skipped) {
+    assertInvalidInput(skipped, List.of());
   }
 
-  private void assertDecidedRejected(List<DecidedAdjustment> decided) {
-    assertRejected(List.of(), decided);
+  private void assertDecidedInvalidInput(List<DecidedAdjustment> decided) {
+    assertInvalidInput(List.of(), decided);
   }
 
-  private void assertRejected(List<SkippedSession> skipped, List<DecidedAdjustment> decided) {
+  private void assertInvalidInput(List<SkippedSession> skipped, List<DecidedAdjustment> decided) {
     assertThatIllegalArgumentException()
         .isThrownBy(() ->
             engine.evaluate(

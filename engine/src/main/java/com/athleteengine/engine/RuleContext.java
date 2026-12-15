@@ -41,8 +41,8 @@ record RuleContext(
   }
 
   /** Whether the Athlete rejected an Adjustment of {@code rule} pulling {@code lever} on target. */
-  boolean rejected(AdjustmentRule rule, Lever lever) {
-    return week.hasRejected(target, rule, lever);
+  boolean hasRejectedPulling(AdjustmentRule rule, Lever lever) {
+    return week.hasRejectedPulling(target, rule, lever);
   }
 
   /**

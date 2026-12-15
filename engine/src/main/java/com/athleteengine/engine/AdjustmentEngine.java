@@ -142,7 +142,7 @@ public final class AdjustmentEngine {
         for (Rule rule : RULES) {
           if (settings.activeRules().contains(rule.id()) && !week.hasAccepted(target, rule.id())) {
             rule.evaluate(context)
-                .filter(proposal -> !week.wasRejected(proposal))
+                .filter(proposal -> !week.alreadyRejected(proposal))
                 .ifPresent(adjustment -> {
                   adjustments.add(adjustment);
                   if (adjustment instanceof SessionExchange exchange) {
