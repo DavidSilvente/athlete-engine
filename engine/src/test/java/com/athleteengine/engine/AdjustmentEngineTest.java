@@ -834,7 +834,7 @@ class AdjustmentEngineTest {
   }
 
   @Test
-  void rejectedExchangeIsNotReproposedSoLowerBodySetsAreCutAndThePartnerGoesToTheNextTarget() {
+  void rejectedExchangeLeavesItsPartnerFreeForTheNextTarget() {
     Plan week =
         new Plan(
             Stream.concat(FOUNDERS_WEEK.sessions().stream(), Stream.of(THU_EVENING_LOWER))
@@ -866,6 +866,34 @@ class AdjustmentEngineTest {
               assertThat(exchange.target())
                   .isEqualTo(new SessionOccurrence(THURSDAY_DATE, THU_EVENING_LOWER));
               assertThat(exchange.partner()).isEqualTo(SATURDAY_UPPER);
+            });
+  }
+
+  @Test
+  void rejectedExchangeEndsExchangesForThatOccurrenceSoAnotherPartnerIsNotProposed() {
+    PrescribedSession friUpper =
+        gym("fri-upper", FRIDAY, UPPER, new Prescription(List.of(upper("Row", 4))));
+    Plan week =
+        new Plan(Stream.concat(FOUNDERS_WEEK.sessions().stream(), Stream.of(friUpper)).toList());
+
+    Evaluation evaluation =
+        engine.evaluate(
+            week,
+            List.of(thursdayBoxingLogged(CONDITIONING, 8)),
+            List.of(),
+            List.of(DecidedAdjustment.rejected(exchange(THURSDAY_FULL_BODY, SATURDAY_UPPER))),
+            onlyLowerBodyClash(),
+            BOXING_FIRST,
+            AFTER_THURSDAY_BOXING);
+
+    assertThat(evaluation.missingLogs()).isEmpty();
+    assertThat(evaluation.adjustments())
+        .singleElement()
+        .isInstanceOfSatisfying(
+            VolumeCut.class,
+            cut -> {
+              assertThat(cut.target()).isEqualTo(THURSDAY_FULL_BODY);
+              assertThat(cut.rule()).isEqualTo(R1);
             });
   }
 
