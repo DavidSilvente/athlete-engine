@@ -8,12 +8,12 @@ import org.junit.jupiter.api.Test;
 class VolumeCutSizeTest {
 
   @Test
-  void aCutRemovingNoSetsIsRejected() {
+  void aCutRemovingNoSetsIsInvalidInput() {
     assertThatIllegalArgumentException().isThrownBy(() -> new VolumeCutSize(new Fraction(0, 3)));
   }
 
   @Test
-  void aCutRemovingEverySetIsRejected() {
+  void aCutRemovingEverySetIsInvalidInput() {
     assertThatIllegalArgumentException().isThrownBy(() -> new VolumeCutSize(new Fraction(3, 3)));
   }
 

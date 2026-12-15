@@ -67,14 +67,14 @@ final class EffectiveWeek {
   }
 
   /** Whether the Athlete rejected an Adjustment of {@code rule} pulling {@code lever} on it. */
-  boolean hasRejected(SessionOccurrence occurrence, AdjustmentRule rule, Lever lever) {
+  boolean hasRejectedPulling(SessionOccurrence occurrence, AdjustmentRule rule, Lever lever) {
     return rejected.stream()
         .anyMatch(r ->
             r.target().key().equals(occurrence.key()) && r.rule() == rule && r.lever() == lever);
   }
 
   /** Whether the Athlete already rejected the same Adjustment as {@code proposal}. */
-  boolean wasRejected(Adjustment proposal) {
+  boolean alreadyRejected(Adjustment proposal) {
     return rejected.stream().anyMatch(proposal::isSameAs);
   }
 

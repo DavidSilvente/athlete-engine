@@ -79,7 +79,7 @@ The part of the body an exercise in a Prescription mainly loads: lower body or u
 _Avoid_: Muscle group, body part
 
 **Adjustment**:
-A change the engine proposes, with its reason, to a planned, non-fixed Session in response to recent load. The Athlete accepts or rejects it.
+A change the engine proposes, with its reason, to a planned, non-fixed Session in response to recent load. The Athlete accepts or rejects it. "Reject" means only this decision of the Athlete; input the engine refuses is invalid input, not rejected.
 _Avoid_: Recommendation, suggestion, modification
 
 **Decided Adjustment**:
