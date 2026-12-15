@@ -1,5 +1,10 @@
 package com.athleteengine.engine;
 
+import com.athleteengine.engine.DemandProfile.Axis;
+import com.athleteengine.engine.DemandProfile.Level;
+import java.time.DayOfWeek;
+import java.time.LocalDate;
+import java.time.temporal.TemporalAdjusters;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -52,6 +57,32 @@ final class EffectiveWeek {
    */
   Optional<SessionContent> content(SessionOccurrence occurrence) {
     return Optional.ofNullable(contents.get(occurrence.key()));
+  }
+
+  /**
+   * The occurrences after {@code target} in its own week (through Sunday), in order, whose
+   * Effective content is low on {@code axis}; occurrences of Fixed or Skipped sessions never
+   * qualify.
+   */
+  List<SessionOccurrence> laterInWeekLowOn(SessionOccurrence target, Axis axis) {
+    LocalDate sunday = target.date().with(TemporalAdjusters.nextOrSame(DayOfWeek.SUNDAY));
+    return occurrences.stream()
+        .filter(occurrence ->
+            occurrence.start().isAfter(target.start()) && !occurrence.date().isAfter(sunday))
+        .filter(occurrence ->
+            content(occurrence)
+                .map(content -> content.type().demandProfile().level(axis) == Level.LOW)
+                .orElse(false))
+        .toList();
+  }
+
+  /**
+   * The Session type of the Effective content of the non-fixed occurrence {@code logged} is a log
+   * of; empty for an Unplanned session, or a log of a Fixed session or of no occurrence around
+   * "now".
+   */
+  Optional<SessionType> effectiveTypeOf(LoggedSession logged) {
+    return logged.occurrenceKey().map(contents::get).map(SessionContent::type);
   }
 
   /** Whether an accepted Adjustment changed {@code occurrence}: an exchange with it, or a cut. */

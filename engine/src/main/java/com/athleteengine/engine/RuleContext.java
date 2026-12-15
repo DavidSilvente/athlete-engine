@@ -9,35 +9,72 @@ import java.util.Optional;
 import java.util.Set;
 
 /**
- * What a Rule sees when it evaluates one target.
- *
- * @param target the non-fixed Session occurrence the Rule may adjust
- * @param hard the recent Sessions that are hard for this target, in chronological order
- * @param week the occurrences around "now" and the Adjustments the Athlete decided on them
- * @param claimedPartners exchange partners already given to an earlier target in this Evaluation
- * @param settings the Athlete's Rule settings
+ * What a Rule sees when it evaluates one target. Rules ask it questions; the week around "now"
+ * stays behind it.
  */
-record RuleContext(
-    SessionOccurrence target,
-    List<RecentSession> hard,
-    EffectiveWeek week,
-    Set<SessionOccurrence> claimedPartners,
-    RuleSettings settings) {
+final class RuleContext {
 
-  RuleContext {
+  private final SessionOccurrence target;
+  private final List<RecentSession> hard;
+  private final EffectiveWeek week;
+  private final Set<SessionOccurrence> claimedPartners;
+  private final RuleSettings settings;
+
+  /**
+   * @param target the non-fixed Session occurrence the Rule may adjust
+   * @param hard the recent Sessions that are hard for this target, in chronological order
+   * @param week the occurrences around "now" and the Adjustments the Athlete decided on them
+   * @param claimedPartners exchange partners already given to an earlier target in this Evaluation
+   * @param settings the Athlete's Rule settings
+   */
+  RuleContext(
+      SessionOccurrence target,
+      List<RecentSession> hard,
+      EffectiveWeek week,
+      Set<SessionOccurrence> claimedPartners,
+      RuleSettings settings) {
     requireNonNull(target);
     if (!(target.planned() instanceof PrescribedSession)) {
       throw new IllegalArgumentException("only a non-fixed Session can be a target: " + target);
     }
-    hard = List.copyOf(hard);
-    requireNonNull(week);
-    claimedPartners = Set.copyOf(claimedPartners);
-    requireNonNull(settings);
+    this.target = target;
+    this.hard = List.copyOf(hard);
+    this.week = requireNonNull(week);
+    this.claimedPartners = Set.copyOf(claimedPartners);
+    this.settings = requireNonNull(settings);
+  }
+
+  /** The non-fixed Session occurrence the Rule may adjust. */
+  SessionOccurrence target() {
+    return target;
+  }
+
+  /** The recent Sessions that are hard for this target, in chronological order. */
+  List<RecentSession> hard() {
+    return hard;
+  }
+
+  /** The Athlete's Rule settings. */
+  RuleSettings settings() {
+    return settings;
   }
 
   /** The target's effective Session type and Prescription. */
   SessionContent content() {
-    return week.content(target).orElseThrow();
+    return contentOf(target);
+  }
+
+  /** The Effective content of a non-fixed {@code occurrence}. */
+  SessionContent contentOf(SessionOccurrence occurrence) {
+    return week.content(occurrence).orElseThrow();
+  }
+
+  /**
+   * The occurrences after the target in its own week (through Sunday), in order, whose Effective
+   * content is low on {@code axis}; occurrences of Fixed or Skipped sessions never qualify.
+   */
+  List<SessionOccurrence> laterInWeekLowOn(Axis axis) {
+    return week.laterInWeekLowOn(target, axis);
   }
 
   /** Whether the Athlete rejected an Adjustment of {@code rule} pulling {@code lever} on target. */
