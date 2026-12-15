@@ -9,20 +9,20 @@ import java.time.temporal.TemporalAdjusters;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.EnumSet;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
-import java.util.function.Function;
 import java.util.stream.Collectors;
 
 /**
- * Entry point of the engine: given a Plan, logged and Skipped sessions, the Adjustments the Athlete
- * decided, Rule settings, Discipline priority and "now", proposes Adjustments for the non-fixed
- * Sessions starting in the next 24 h. If any Session in the look-back window lacks its effort or
- * Session type, it proposes nothing and reports the missing logs instead. Skipped sessions are left
- * out entirely: no Missing log, no target, no partner.
+ * Entry point of the engine: given the Plan's history, logged and Skipped sessions, the Adjustments
+ * the Athlete decided, Rule settings, Discipline priority and "now", proposes Adjustments for the
+ * non-fixed Sessions starting in the next 24 h. If any Session in the look-back window lacks its
+ * effort or Session type, it proposes nothing and reports the missing logs instead. Skipped
+ * sessions are left out entirely: no Missing log, no target, no partner.
  *
  * <p>Rules see each occurrence's effective content (see {@link EffectiveWeek}), not the Plan's. A
  * rule with an accepted Adjustment on an occurrence proposes nothing more for it, and a rejected
@@ -39,6 +39,12 @@ public final class AdjustmentEngine {
   /**
    * Evaluates the week around {@code now}.
    *
+   * @param history the Plan's versions; each occurrence in last, this and next week is built from
+   *     the version in force at its start (ADR 0006), and every reference to a planned Session (by
+   *     a log, a Skipped session or a decision) is resolved against the occurrence of that Session
+   *     on that date
+   * @param skipped the Skipped sessions, each of a Session some version planned; one whose
+   *     occurrence does not exist is ignored
    * @param decided the Adjustments the Athlete accepted or rejected, accepted ones in acceptance
    *     order; never pending proposals. Every stored decision may be passed unfiltered: a decision
    *     matches its occurrences by planned Session id and date, never by the snapshot content it
@@ -53,7 +59,7 @@ public final class AdjustmentEngine {
    * @throws IllegalArgumentException on invalid input, including the decisions described above
    */
   public Evaluation evaluate(
-      Plan plan,
+      PlanHistory history,
       List<LoggedSession> sessions,
       List<SkippedSession> skipped,
       List<DecidedAdjustment> decided,
@@ -61,13 +67,14 @@ public final class AdjustmentEngine {
       DisciplinePriority priority,
       LocalDateTime now) {
     LocalDateTime windowStart = now.minus(settings.lookBackWindow());
-    Map<String, PlannedSession> plannedById =
-        plan.sessions().stream().collect(Collectors.toMap(PlannedSession::id, Function.identity()));
-    validateSkipped(skipped, sessions, plannedById);
-    List<SessionOccurrence> allOccurrences = occurrences(plan, now);
+    List<SessionOccurrence> allOccurrences = occurrences(history, now);
+    Map<OccurrenceKey, PlannedSession> plannedByKey =
+        allOccurrences.stream()
+            .collect(Collectors.toMap(SessionOccurrence::key, SessionOccurrence::planned));
+    validateSkipped(skipped, sessions, plannedByKey, history);
     List<DecidedAdjustment> inForce = inForce(decided, allOccurrences);
     validateDecided(inForce);
-    EffectiveWeek week = new EffectiveWeek(allOccurrences, skipped, inForce);
+    EffectiveWeek week = new EffectiveWeek(allOccurrences, skipped, inForce, history);
     List<SessionOccurrence> occurrences = week.occurrences();
     List<LoggedSession> inWindow =
         sessions.stream().filter(s -> isRecent(s.start(), windowStart, now)).toList();
@@ -75,11 +82,20 @@ public final class AdjustmentEngine {
     List<RecentSession> recent = new ArrayList<>();
     List<MissingLog> missingLogs = new ArrayList<>();
     for (LoggedSession logged : inWindow) {
-      Optional<PlannedSession> planned = logged.plannedSessionId().map(plannedById::get);
-      if (logged.plannedSessionId().isPresent() && planned.isEmpty()) {
-        throw new IllegalArgumentException(
-            "logged session refers to unknown planned session " + logged.plannedSessionId().get());
-      }
+      logged
+          .plannedSessionId()
+          .filter(id -> !history.everPlanned(id))
+          .ifPresent(id -> {
+            throw new IllegalArgumentException(
+                "logged session refers to unknown planned session " + id);
+          });
+      // A log on a day its Session has no occurrence still takes that Session as then planned.
+      Optional<PlannedSession> planned =
+          logged
+              .occurrenceKey()
+              .map(plannedByKey::get)
+              .or(() ->
+                  logged.plannedSessionId().flatMap(id -> history.sessionAt(id, logged.start())));
       // Without a Session type, a log takes its occurrence's effective one (after any exchange).
       Optional<SessionType> type =
           logged
@@ -171,23 +187,26 @@ public final class AdjustmentEngine {
   }
 
   /**
-   * Each Skipped session must name a known planned Session on that Session's day, and its
-   * occurrence must not also be logged.
+   * Each Skipped session must name a Session some Plan version planned, and no occurrence may be
+   * both logged and skipped. A Skipped session whose occurrence does not exist (its Session was
+   * removed or moved to another day before that date, or the date is outside last, this and next
+   * week) is ignored, like a lapsed decision (ADR 0006).
    */
   private static void validateSkipped(
       List<SkippedSession> skipped,
       List<LoggedSession> sessions,
-      Map<String, PlannedSession> plannedById) {
+      Map<OccurrenceKey, PlannedSession> plannedByKey,
+      PlanHistory history) {
     for (SkippedSession skip : skipped) {
-      PlannedSession planned = plannedById.get(skip.plannedSessionId());
-      if (planned == null) {
+      if (!history.everPlanned(skip.plannedSessionId())) {
         throw new IllegalArgumentException(
             "skipped session refers to unknown planned session " + skip.plannedSessionId());
       }
-      SessionOccurrence occurrence = new SessionOccurrence(skip.date(), planned);
-      if (sessions.stream().anyMatch(logged -> isLogOf(logged, occurrence))) {
-        throw new IllegalArgumentException(
-            planned.id() + " on " + skip.date() + " is both logged and skipped");
+      OccurrenceKey key = new OccurrenceKey(skip.plannedSessionId(), skip.date());
+      if (plannedByKey.containsKey(key)
+          && sessions.stream()
+              .anyMatch(logged -> logged.occurrenceKey().equals(Optional.of(key)))) {
+        throw new IllegalArgumentException(describe(key) + " is both logged and skipped");
       }
     }
   }
@@ -263,18 +282,30 @@ public final class AdjustmentEngine {
     return logged.occurrenceKey().equals(Optional.of(occurrence.key()));
   }
 
-  /** Occurrences of the Plan in last, this and next week, ordered by start. */
-  private static List<SessionOccurrence> occurrences(Plan plan, LocalDateTime now) {
+  /**
+   * Occurrences in last, this and next week, ordered by start, each built from the Plan version in
+   * force at its start (ADR 0006). A Session whose time moved on the day of the edit could occur
+   * twice that day; only the earlier occurrence exists, so that the past is not rewritten.
+   */
+  private static List<SessionOccurrence> occurrences(PlanHistory history, LocalDateTime now) {
     LocalDate monday = now.toLocalDate().with(TemporalAdjusters.previousOrSame(DayOfWeek.MONDAY));
-    List<SessionOccurrence> occurrences = new ArrayList<>();
-    for (int week = -1; week <= 1; week++) {
-      LocalDate weekStart = monday.plusWeeks(week);
-      for (PlannedSession planned : plan.sessions()) {
-        occurrences.add(
-            new SessionOccurrence(weekStart.plusDays(planned.day().getValue() - 1L), planned));
+    Map<OccurrenceKey, SessionOccurrence> byKey = new HashMap<>();
+    for (LocalDate date = monday.minusWeeks(1);
+        date.isBefore(monday.plusWeeks(2));
+        date = date.plusDays(1)) {
+      for (PlanVersion version : history.versions()) {
+        for (PlannedSession planned : version.plan().sessions()) {
+          if (planned.day() != date.getDayOfWeek()) {
+            continue;
+          }
+          SessionOccurrence occurrence = new SessionOccurrence(date, planned);
+          if (history.inForceAt(occurrence.start()).equals(Optional.of(version))) {
+            byKey.merge(
+                occurrence.key(), occurrence, (a, b) -> a.start().isAfter(b.start()) ? b : a);
+          }
+        }
       }
     }
-    occurrences.sort(Comparator.comparing(SessionOccurrence::start));
-    return occurrences;
+    return byKey.values().stream().sorted(Comparator.comparing(SessionOccurrence::start)).toList();
   }
 }

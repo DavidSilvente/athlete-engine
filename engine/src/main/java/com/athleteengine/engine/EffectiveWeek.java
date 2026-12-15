@@ -4,6 +4,7 @@ import com.athleteengine.engine.DemandProfile.Axis;
 import com.athleteengine.engine.DemandProfile.Level;
 import java.time.DayOfWeek;
 import java.time.LocalDate;
+import java.time.LocalDateTime;
 import java.time.temporal.TemporalAdjusters;
 import java.util.HashMap;
 import java.util.List;
@@ -13,10 +14,11 @@ import java.util.Optional;
 /**
  * The Session occurrences around "now" (last, this and next week, despite the name) with their
  * Effective content, and the decided Adjustments on them, so that no Adjustment is repeated. Each
- * non-fixed occurrence's Effective content is derived from the Plan, then accepted exchanges, then
- * accepted cuts re-applied as operations in acceptance order, so that two cuts on one occurrence
- * compose. Decided Adjustments match occurrences by planned Session id and date, and take content
- * only from the Plan, never from the snapshots they carry (ADR 0005).
+ * non-fixed occurrence's Effective content is derived from the Plan version in force at its start
+ * (ADR 0006), then accepted exchanges, then accepted cuts re-applied as operations in acceptance
+ * order, so that two cuts on one occurrence compose. Decided Adjustments match occurrences by
+ * planned Session id and date, and take content only from the Plan, never from the snapshots they
+ * carry (ADR 0005).
  */
 final class EffectiveWeek {
 
@@ -26,25 +28,29 @@ final class EffectiveWeek {
   private final List<Adjustment> rejected;
 
   /**
-   * @param occurrences the Plan's occurrences around "now", ordered by start, Skipped ones included
+   * @param occurrences the Plan's occurrences around "now", ordered by start, Skipped ones
+   *     included, each built from the version of {@code history} in force at its start
    * @param skipped the Skipped sessions, left out of {@link #occurrences()} but not undoing an
    *     exchange with them
    * @param decided the Adjustments the Athlete decided, accepted ones in acceptance order; each
    *     accepted one involving only non-fixed occurrences among {@code occurrences} (matched by
    *     planned Session id and date), each rejected one targeting one, and no occurrence in two
    *     accepted exchanges
+   * @param history the Plan's versions, from which an exchanged occurrence takes its partner's
+   *     content
    */
   EffectiveWeek(
       List<SessionOccurrence> occurrences,
       List<SkippedSession> skipped,
-      List<DecidedAdjustment> decided) {
+      List<DecidedAdjustment> decided,
+      PlanHistory history) {
     this.occurrences =
         occurrences.stream()
             .filter(occurrence -> skipped.stream().noneMatch(skip -> skip.isOf(occurrence)))
             .toList();
     this.accepted = withStatus(decided, DecidedAdjustment.Status.ACCEPTED);
     this.rejected = withStatus(decided, DecidedAdjustment.Status.REJECTED);
-    this.contents = contents(occurrences, accepted);
+    this.contents = contents(occurrences, accepted, history);
   }
 
   /** The occurrences, ordered by start, without Skipped ones. */
@@ -110,9 +116,11 @@ final class EffectiveWeek {
   }
 
   private static Map<OccurrenceKey, SessionContent> contents(
-      List<SessionOccurrence> occurrences, List<Adjustment> accepted) {
+      List<SessionOccurrence> occurrences, List<Adjustment> accepted, PlanHistory history) {
+    Map<OccurrenceKey, SessionOccurrence> byKey = new HashMap<>();
     Map<OccurrenceKey, SessionContent> planned = new HashMap<>();
     for (SessionOccurrence occurrence : occurrences) {
+      byKey.put(occurrence.key(), occurrence);
       if (occurrence.planned() instanceof PrescribedSession session) {
         planned.put(occurrence.key(), SessionContent.planned(session));
       }
@@ -121,10 +129,10 @@ final class EffectiveWeek {
     for (Adjustment adjustment : accepted) {
       if (adjustment instanceof SessionExchange exchange) {
         // Each side takes the other's Plan content, whatever its Session type became.
-        OccurrenceKey target = exchange.target().key();
-        OccurrenceKey partner = exchange.partner().key();
-        contents.put(target, planned.get(partner));
-        contents.put(partner, planned.get(target));
+        SessionOccurrence target = byKey.get(exchange.target().key());
+        SessionOccurrence partner = byKey.get(exchange.partner().key());
+        contents.put(target.key(), takenFrom(partner, target.start(), history, planned));
+        contents.put(partner.key(), takenFrom(target, partner.start(), history, planned));
       }
     }
     for (Adjustment adjustment : accepted) {
@@ -139,6 +147,24 @@ final class EffectiveWeek {
       }
     }
     return contents;
+  }
+
+  /**
+   * The content an occurrence starting at {@code start} takes from its exchange partner {@code
+   * from}: that Session as planned in the version in force at {@code start}, so that a later edit
+   * of the partner does not rewrite it (ADR 0006); the partner occurrence's own content when that
+   * version plans no such non-fixed Session.
+   */
+  private static SessionContent takenFrom(
+      SessionOccurrence from,
+      LocalDateTime start,
+      PlanHistory history,
+      Map<OccurrenceKey, SessionContent> planned) {
+    return history
+        .sessionAt(from.planned().id(), start)
+        .filter(PrescribedSession.class::isInstance)
+        .map(session -> SessionContent.planned((PrescribedSession) session))
+        .orElse(planned.get(from.key()));
   }
 
   private static List<Adjustment> withStatus(
