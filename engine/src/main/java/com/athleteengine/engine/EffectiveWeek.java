@@ -1,7 +1,6 @@
 package com.athleteengine.engine;
 
 import com.athleteengine.engine.DemandProfile.Axis;
-import com.athleteengine.engine.DemandProfile.Level;
 import java.time.DayOfWeek;
 import java.time.LocalDate;
 import java.time.temporal.TemporalAdjusters;
@@ -76,9 +75,7 @@ final class EffectiveWeek {
         .filter(occurrence ->
             occurrence.start().isAfter(target.start()) && !occurrence.date().isAfter(sunday))
         .filter(occurrence ->
-            content(occurrence)
-                .map(content -> content.type().demandProfile().level(axis) == Level.LOW)
-                .orElse(false))
+            content(occurrence).map(content -> content.type().isLowOn(axis)).orElse(false))
         .toList();
   }
 

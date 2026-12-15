@@ -3,7 +3,6 @@ package com.athleteengine.engine;
 import static java.util.Objects.requireNonNull;
 
 import com.athleteengine.engine.DemandProfile.Axis;
-import com.athleteengine.engine.DemandProfile.Level;
 import java.util.List;
 import java.util.Optional;
 import java.util.Set;
@@ -92,14 +91,12 @@ final class RuleContext {
 
   /** Whether the target's own Demand profile is high on {@code axis}. */
   boolean targetLoadsHigh(Axis axis) {
-    return content().type().demandProfile().level(axis) == Level.HIGH;
+    return content().type().isHighOn(axis);
   }
 
   /** The earliest hard Session that was high on {@code axis}. */
   Optional<RecentSession> firstHardHighOn(Axis axis) {
-    return hard.stream()
-        .filter(s -> s.type().demandProfile().level(axis) == Level.HIGH)
-        .findFirst();
+    return hard.stream().filter(s -> s.type().isHighOn(axis)).findFirst();
   }
 
   /**
