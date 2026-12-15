@@ -1,6 +1,6 @@
 package com.athleteengine.engine;
 
-import java.util.Optional;
+import java.util.List;
 
 /**
  * A change the engine proposes, with its reason, to a planned non-fixed Session. Once decided, its
@@ -8,7 +8,7 @@ import java.util.Optional;
  * and the occurrences' snapshot content describe the proposal as shown, for the caller's history
  * only, and the engine never derives Effective content or identity from them (ADR 0005).
  */
-public sealed interface Adjustment permits SessionExchange, VolumeCut, IntensityCut {
+public sealed interface Adjustment permits SessionExchange, Cut {
   SessionOccurrence target();
 
   AdjustmentRule rule();
@@ -18,21 +18,22 @@ public sealed interface Adjustment permits SessionExchange, VolumeCut, Intensity
   String reason();
 
   /**
+   * The occurrences this Adjustment changes, target first: the target and, for an exchange, its
+   * partner.
+   */
+  List<SessionOccurrence> occurrences();
+
+  /**
    * Whether {@code other} is the same Adjustment as this one, as far as not repeating a decided
    * Adjustment goes: same target, rule, Lever and, for an exchange, partner, occurrences matched by
    * planned Session id and date. Prescriptions, reasons and the occurrences' snapshot content may
    * differ.
    */
   default boolean isSameAs(Adjustment other) {
-    return target().key().equals(other.target().key())
-        && rule() == other.rule()
-        && lever() == other.lever()
-        && partnerOf(this).equals(partnerOf(other));
+    return rule() == other.rule() && lever() == other.lever() && keys(this).equals(keys(other));
   }
 
-  private static Optional<OccurrenceKey> partnerOf(Adjustment adjustment) {
-    return adjustment instanceof SessionExchange exchange
-        ? Optional.of(exchange.partner().key())
-        : Optional.empty();
+  private static List<OccurrenceKey> keys(Adjustment adjustment) {
+    return adjustment.occurrences().stream().map(SessionOccurrence::key).toList();
   }
 }

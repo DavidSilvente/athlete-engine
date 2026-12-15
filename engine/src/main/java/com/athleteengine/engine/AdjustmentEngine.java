@@ -213,7 +213,7 @@ public final class AdjustmentEngine {
     return decided.stream()
         .filter(decision ->
             (decision.status() == DecidedAdjustment.Status.ACCEPTED
-                    ? involved(decision.adjustment())
+                    ? decision.adjustment().occurrences()
                     : List.of(decision.adjustment().target()))
                 .stream().allMatch(occurrence -> nonFixed.contains(occurrence.key())))
         .toList();
@@ -238,7 +238,7 @@ public final class AdjustmentEngine {
             adjustment.rule() + " has two accepted adjustments on " + describe(target));
       }
       if (adjustment instanceof SessionExchange) {
-        for (SessionOccurrence occurrence : involved(adjustment)) {
+        for (SessionOccurrence occurrence : adjustment.occurrences()) {
           if (!exchanged.add(occurrence.key())) {
             throw new IllegalArgumentException(
                 describe(occurrence.key()) + " is in two accepted exchanges");
@@ -246,13 +246,6 @@ public final class AdjustmentEngine {
         }
       }
     }
-  }
-
-  /** The occurrences {@code adjustment} changes: its target and, for an exchange, its partner. */
-  private static List<SessionOccurrence> involved(Adjustment adjustment) {
-    return adjustment instanceof SessionExchange exchange
-        ? List.of(exchange.target(), exchange.partner())
-        : List.of(adjustment.target());
   }
 
   private static String describe(OccurrenceKey key) {

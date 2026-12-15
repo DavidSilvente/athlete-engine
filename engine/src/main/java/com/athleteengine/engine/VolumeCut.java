@@ -17,7 +17,7 @@ public record VolumeCut(
     Prescription adjusted,
     AdjustmentRule rule,
     String reason)
-    implements Adjustment {
+    implements Cut {
   public VolumeCut {
     requireNonNull(target);
     requireNonNull(region);
@@ -32,8 +32,8 @@ public record VolumeCut(
     return Lever.CUT_VOLUME;
   }
 
-  /** {@code prescription} with this cut applied. */
-  Prescription applyTo(Prescription prescription) {
+  @Override
+  public Prescription applyTo(Prescription prescription) {
     return prescription.withSetsCut(region, size);
   }
 }

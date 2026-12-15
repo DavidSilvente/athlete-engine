@@ -15,7 +15,7 @@ public record IntensityCut(
     Prescription adjusted,
     AdjustmentRule rule,
     String reason)
-    implements Adjustment {
+    implements Cut {
   public IntensityCut {
     requireNonNull(target);
     requireNonNull(size);
@@ -29,8 +29,8 @@ public record IntensityCut(
     return Lever.CUT_INTENSITY;
   }
 
-  /** {@code prescription} with this cut applied. */
-  Prescription applyTo(Prescription prescription) {
+  @Override
+  public Prescription applyTo(Prescription prescription) {
     return prescription.withIntensityCut(size);
   }
 }
