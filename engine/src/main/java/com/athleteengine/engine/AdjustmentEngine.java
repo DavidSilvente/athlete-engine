@@ -15,7 +15,9 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
+import java.util.function.Function;
 import java.util.stream.Collectors;
+import java.util.stream.Stream;
 
 /**
  * Entry point of the engine: given the Plan's history, logged and Skipped sessions, the Adjustments
@@ -49,13 +51,17 @@ public final class AdjustmentEngine {
    *     order; never pending proposals. Every stored decision may be passed unfiltered: a decision
    *     matches its occurrences by planned Session id and date, never by the snapshot content it
    *     carries, so it survives Plan edits (ADR 0005). An occurrence lapses when it is not a
-   *     non-fixed occurrence of the Plan in last, this or next week: its Session was removed, moved
-   *     to another day or became Fixed, or its date is outside that span. An accepted Adjustment is
-   *     ignored (it changes no Effective content and blocks nothing) when any occurrence it
-   *     involves lapses; a rejected one only when its target lapses, so a rejected exchange keeps
-   *     ending exchanges of its target after its partner lapses. Among the decisions not ignored,
-   *     two accepted exchanges involving one occurrence, or two accepted Adjustments of one rule on
-   *     one occurrence, are invalid input.
+   *     non-fixed occurrence in last, this or next week: its Session was removed, moved to another
+   *     day or became Fixed before it started, or its date is outside that span. An accepted cut is
+   *     ignored (it changes no Effective content and blocks nothing) when its target lapses. An
+   *     accepted exchange applies to each side on its own: to a side that has not lapsed and whose
+   *     Plan version, the one in force at its start, plans the partner as a non-fixed Session on
+   *     the partner's day (ADR 0006). So a side that started before its partner was removed, moved
+   *     or made Fixed keeps the content it took, while a side that had not started gets its own
+   *     back. A rejected Adjustment is ignored only when its target lapses, so a rejected exchange
+   *     keeps ending exchanges of its target after its partner lapses. Among the decisions not
+   *     ignored, an occurrence in two accepted exchanges, or two accepted Adjustments of one rule
+   *     still applying to one target, are invalid input.
    * @throws IllegalArgumentException on invalid input, including the decisions described above
    */
   public Evaluation evaluate(
@@ -72,9 +78,15 @@ public final class AdjustmentEngine {
         allOccurrences.stream()
             .collect(Collectors.toMap(SessionOccurrence::key, SessionOccurrence::planned));
     validateSkipped(skipped, sessions, plannedByKey, history);
-    List<DecidedAdjustment> inForce = inForce(decided, allOccurrences);
-    validateDecided(inForce);
-    EffectiveWeek week = new EffectiveWeek(allOccurrences, skipped, inForce, history);
+    Map<OccurrenceKey, SessionOccurrence> nonFixed =
+        allOccurrences.stream()
+            .filter(occurrence -> occurrence.planned() instanceof PrescribedSession)
+            .collect(Collectors.toMap(SessionOccurrence::key, Function.identity()));
+    List<AcceptedAdjustment> accepted = stillApplying(decided, nonFixed, history);
+    validateAccepted(accepted);
+    EffectiveWeek week =
+        new EffectiveWeek(
+            allOccurrences, skipped, accepted, stillBlocking(decided, nonFixed), history);
     List<SessionOccurrence> occurrences = week.occurrences();
     List<LoggedSession> inWindow =
         sessions.stream().filter(s -> isRecent(s.start(), windowStart, now)).toList();
@@ -212,47 +224,86 @@ public final class AdjustmentEngine {
   }
 
   /**
-   * The decided Adjustments still in force, matching occurrences by planned Session id and date: an
-   * accepted one needs every occurrence it involves to be a non-fixed occurrence in {@code
-   * occurrences}; a rejected one only its target, since what it blocks is decided on the target.
-   * The others lapse and are ignored.
+   * The accepted Adjustments, in acceptance order, with the occurrences each still applies to among
+   * {@code nonFixed}, matched by planned Session id and date; those applying to none have lapsed
+   * and are left out. A cut applies to its target; an exchange to each side whose own Plan version
+   * plans the partner as a non-fixed Session on the partner's day.
    */
-  private static List<DecidedAdjustment> inForce(
-      List<DecidedAdjustment> decided, List<SessionOccurrence> occurrences) {
-    Set<OccurrenceKey> nonFixed =
-        occurrences.stream()
-            .filter(occurrence -> occurrence.planned() instanceof PrescribedSession)
-            .map(SessionOccurrence::key)
-            .collect(Collectors.toSet());
-    return decided.stream()
-        .filter(decision ->
-            (decision.status() == DecidedAdjustment.Status.ACCEPTED
-                    ? decision.adjustment().occurrences()
-                    : List.of(decision.adjustment().target()))
-                .stream().allMatch(occurrence -> nonFixed.contains(occurrence.key())))
-        .toList();
-  }
-
-  /**
-   * No occurrence may be in two accepted exchanges, and no rule may have two accepted Adjustments
-   * on one occurrence (the engine proposes nothing more once one is accepted); occurrences are
-   * matched by planned Session id and date.
-   */
-  private static void validateDecided(List<DecidedAdjustment> decided) {
-    Set<OccurrenceKey> exchanged = new HashSet<>();
-    Set<Map.Entry<OccurrenceKey, AdjustmentRule>> acceptedByRule = new HashSet<>();
+  private static List<AcceptedAdjustment> stillApplying(
+      List<DecidedAdjustment> decided,
+      Map<OccurrenceKey, SessionOccurrence> nonFixed,
+      PlanHistory history) {
+    List<AcceptedAdjustment> accepted = new ArrayList<>();
     for (DecidedAdjustment decision : decided) {
       if (decision.status() != DecidedAdjustment.Status.ACCEPTED) {
         continue;
       }
+      List<SessionOccurrence> appliesTo =
+          switch (decision.adjustment()) {
+            case Cut cut -> Optional.ofNullable(nonFixed.get(cut.target().key())).stream().toList();
+            case SessionExchange exchange ->
+                Stream.concat(
+                        side(exchange.target(), exchange.partner(), nonFixed, history).stream(),
+                        side(exchange.partner(), exchange.target(), nonFixed, history).stream())
+                    .toList();
+          };
+      if (!appliesTo.isEmpty()) {
+        accepted.add(new AcceptedAdjustment(decision.adjustment(), appliesTo));
+      }
+    }
+    return accepted;
+  }
+
+  /**
+   * The existing non-fixed occurrence of {@code side}, if an exchange with {@code partner} still
+   * applies to it: the Plan version in force at its start plans the partner's Session, non-fixed,
+   * on the partner's day.
+   */
+  private static Optional<SessionOccurrence> side(
+      SessionOccurrence side,
+      SessionOccurrence partner,
+      Map<OccurrenceKey, SessionOccurrence> nonFixed,
+      PlanHistory history) {
+    return Optional.ofNullable(nonFixed.get(side.key()))
+        .filter(occurrence ->
+            history
+                .sessionAt(partner.planned().id(), occurrence.start())
+                .filter(planned ->
+                    planned instanceof PrescribedSession
+                        && planned.day() == partner.date().getDayOfWeek())
+                .isPresent());
+  }
+
+  /**
+   * The rejected Adjustments whose target is among {@code nonFixed}, matched by planned Session id
+   * and date: what a rejection blocks is decided on its target. The others lapse and are ignored.
+   */
+  private static List<Adjustment> stillBlocking(
+      List<DecidedAdjustment> decided, Map<OccurrenceKey, SessionOccurrence> nonFixed) {
+    return decided.stream()
+        .filter(decision -> decision.status() == DecidedAdjustment.Status.REJECTED)
+        .map(DecidedAdjustment::adjustment)
+        .filter(adjustment -> nonFixed.containsKey(adjustment.target().key()))
+        .toList();
+  }
+
+  /**
+   * No occurrence may be in two accepted exchanges applying to it, and no rule may have two
+   * accepted Adjustments still applying to one target (the engine proposes nothing more once one is
+   * accepted); occurrences are matched by planned Session id and date.
+   */
+  private static void validateAccepted(List<AcceptedAdjustment> accepted) {
+    Set<OccurrenceKey> exchanged = new HashSet<>();
+    Set<Map.Entry<OccurrenceKey, AdjustmentRule>> acceptedByRule = new HashSet<>();
+    for (AcceptedAdjustment decision : accepted) {
       Adjustment adjustment = decision.adjustment();
       OccurrenceKey target = adjustment.target().key();
-      if (!acceptedByRule.add(Map.entry(target, adjustment.rule()))) {
+      if (decision.appliesToTarget() && !acceptedByRule.add(Map.entry(target, adjustment.rule()))) {
         throw new IllegalArgumentException(
             adjustment.rule() + " has two accepted adjustments on " + describe(target));
       }
       if (adjustment instanceof SessionExchange) {
-        for (SessionOccurrence occurrence : adjustment.occurrences()) {
+        for (SessionOccurrence occurrence : decision.appliesTo()) {
           if (!exchanged.add(occurrence.key())) {
             throw new IllegalArgumentException(
                 describe(occurrence.key()) + " is in two accepted exchanges");

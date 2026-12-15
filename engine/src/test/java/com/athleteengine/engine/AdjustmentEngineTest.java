@@ -278,6 +278,110 @@ class AdjustmentEngineTest {
   }
 
   @Test
+  void removingTheFutureSideOfAnAcceptedExchangeLeavesThePastSideWithTheContentItTook() {
+    // Exchanged on Monday; Thursday's Full Body was removed on Wednesday.
+    assertThat(
+            tuesdaySparringExchangedWithThursdayFullBodyThen(
+                WEDNESDAY_DATE.atTime(12, 0),
+                tuesdaySparringWeek().sessions().stream()
+                    .filter(session -> !session.equals(THU_FULL_BODY))
+                    .toList()))
+        .containsExactly(Optional.of(GYM));
+  }
+
+  @Test
+  void makingTheFutureSideOfAnAcceptedExchangeFixedLeavesThePastSideWithTheContentItTook() {
+    FixedSession fixedFullBody =
+        new FixedSession("thu-full-body", GYM, THURSDAY, LocalTime.of(17, 0), Duration.ofHours(1));
+
+    assertThat(
+            tuesdaySparringExchangedWithThursdayFullBodyThen(
+                WEDNESDAY_DATE.atTime(12, 0),
+                withSession(tuesdaySparringWeek(), fixedFullBody).sessions()))
+        .containsExactly(Optional.of(GYM));
+  }
+
+  @Test
+  void removingAPartnerBeforeBothSidesOfAnAcceptedExchangeStartGivesTheOtherItsOwnContentBack() {
+    // Thursday's Full Body was removed on Monday, before Tuesday started: Tuesday stays Sparring.
+    assertThat(
+            tuesdaySparringExchangedWithThursdayFullBodyThen(
+                MONDAY_DATE.atTime(12, 0),
+                tuesdaySparringWeek().sessions().stream()
+                    .filter(session -> !session.equals(THU_FULL_BODY))
+                    .toList()))
+        .containsExactly(Optional.of(BOXING));
+  }
+
+  @Test
+  void removingThePastSideOfAnAcceptedExchangeGivesTheFutureSideItsOwnContentBack() {
+    SessionOccurrence tuesdayUpper = new SessionOccurrence(TUESDAY_DATE, TUE_UPPER);
+
+    // Exchanged on Monday; Tuesday's Upper, already done, was removed on Wednesday.
+    Evaluation evaluation =
+        engine.evaluate(
+            history(FOUNDERS_WEEK, WEDNESDAY_DATE.atTime(12, 0), withoutSession(TUE_UPPER)),
+            List.of(thursdayBoxingLogged(CONDITIONING, 8)),
+            List.of(),
+            List.of(DecidedAdjustment.accepted(exchange(tuesdayUpper, THURSDAY_FULL_BODY))),
+            onlyLowerBodyClash(),
+            BOXING_FIRST,
+            AFTER_THURSDAY_BOXING);
+
+    // Thursday is a Full Body again, changed by no Adjustment, so R1 exchanges it with Saturday.
+    assertThat(evaluation.adjustments())
+        .singleElement()
+        .isInstanceOfSatisfying(
+            SessionExchange.class,
+            exchange -> {
+              assertThat(exchange.target()).isEqualTo(THURSDAY_FULL_BODY);
+              assertThat(exchange.partner()).isEqualTo(SATURDAY_UPPER);
+            });
+  }
+
+  /**
+   * The disciplines of the Missing logs on Thursday morning, two days back, when Tuesday's Sparring
+   * was exchanged with Thursday's Full Body on Monday and the Plan became {@code edited} at {@code
+   * editedAt}: Tuesday's log, without Session type, has the discipline of its Effective content.
+   */
+  private List<Optional<Discipline>> tuesdaySparringExchangedWithThursdayFullBodyThen(
+      LocalDateTime editedAt, List<PlannedSession> edited) {
+    PrescribedSession tuesdaySparring = tuesdaySparring();
+    LoggedSession tuesdayWithoutTypeOrEffort =
+        new LoggedSession(
+            TUESDAY_DATE.atTime(17, 0),
+            75,
+            Optional.empty(),
+            OptionalInt.empty(),
+            Optional.of(tuesdaySparring.id()));
+    return engine
+        .evaluate(
+            history(tuesdaySparringWeek(), editedAt, new Plan(edited)),
+            List.of(thursdayBoxingLogged(CONDITIONING, 8), tuesdayWithoutTypeOrEffort),
+            List.of(),
+            List.of(
+                DecidedAdjustment.accepted(
+                    exchange(
+                        new SessionOccurrence(TUESDAY_DATE, tuesdaySparring), THURSDAY_FULL_BODY))),
+            twoDayWindow(),
+            BOXING_FIRST,
+            THURSDAY_DATE.atTime(10, 30))
+        .missingLogs()
+        .stream()
+        .map(MissingLog::discipline)
+        .toList();
+  }
+
+  /** The founder's week with Tuesday's Upper replaced by a prescribed Sparring Session. */
+  private static Plan tuesdaySparringWeek() {
+    return withSession(FOUNDERS_WEEK, tuesdaySparring());
+  }
+
+  private static PrescribedSession tuesdaySparring() {
+    return gym("tue-upper", TUESDAY, SPARRING, new Prescription(List.of()));
+  }
+
+  @Test
   void editingTheFutureSideOfAnAcceptedExchangeLeavesThePastSidesContentUnchanged() {
     PrescribedSession thursdayNowSparring =
         gym("thu-full-body", THURSDAY, SPARRING, FULL_BODY_PRESCRIPTION);
