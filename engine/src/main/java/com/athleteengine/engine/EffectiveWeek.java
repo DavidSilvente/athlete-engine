@@ -56,11 +56,8 @@ final class EffectiveWeek {
 
   /** Whether an accepted Adjustment changed {@code occurrence}: an exchange with it, or a cut. */
   boolean isAdjusted(SessionOccurrence occurrence) {
-    OccurrenceKey key = occurrence.key();
     return accepted.stream()
-        .anyMatch(a ->
-            a.target().key().equals(key)
-                || (a instanceof SessionExchange exchange && exchange.partner().key().equals(key)));
+        .anyMatch(a -> a.occurrences().stream().anyMatch(o -> o.key().equals(occurrence.key())));
   }
 
   /** Whether {@code rule} already has an accepted Adjustment targeting {@code occurrence}. */
@@ -101,11 +98,7 @@ final class EffectiveWeek {
     }
     for (Adjustment adjustment : accepted) {
       switch (adjustment) {
-        case VolumeCut cut ->
-            contents.computeIfPresent(
-                cut.target().key(),
-                (k, content) -> content.withPrescription(cut.applyTo(content.prescription())));
-        case IntensityCut cut ->
+        case Cut cut ->
             contents.computeIfPresent(
                 cut.target().key(),
                 (k, content) -> content.withPrescription(cut.applyTo(content.prescription())));
