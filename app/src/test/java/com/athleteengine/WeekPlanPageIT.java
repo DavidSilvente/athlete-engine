@@ -19,7 +19,11 @@ import org.springframework.test.web.servlet.assertj.MockMvcTester;
 
 /** The read-only page of this week's Plan, over the founder's seeded data. */
 @SpringBootTest(
-    properties = {"APP_USERNAME=athlete", "APP_PASSWORD=s3cret", "APP_REMEMBER_ME_KEY=test-key"})
+    properties = {
+      "APP_USERNAME=athlete",
+      "APP_PASSWORD=${random.uuid}",
+      "APP_REMEMBER_ME_KEY=${random.uuid}"
+    })
 @AutoConfigureMockMvc
 @Import({TestcontainersConfiguration.class, WeekPlanPageIT.Wednesday.class})
 class WeekPlanPageIT {
