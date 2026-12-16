@@ -3,7 +3,7 @@ package com.athleteengine.web;
 import org.springframework.stereotype.Controller;
 import org.springframework.web.bind.annotation.GetMapping;
 
-/** Placeholder home page of the PWA until the first real slice lands. */
+/** Home page of the PWA, linking to this week's Plan. */
 @Controller
 class HomeController {
 

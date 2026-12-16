@@ -1,9 +1,12 @@
 package com.athleteengine.engine;
 
+import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.Comparator;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 
 /**
@@ -42,5 +45,30 @@ public record PlanHistory(List<PlanVersion> versions) {
   /** Whether some version plans a Session with {@code id}. */
   boolean everPlanned(String id) {
     return versions.stream().anyMatch(version -> version.plan().session(id).isPresent());
+  }
+
+  /**
+   * The occurrences dated from {@code from} (inclusive) to {@code to} (exclusive), ordered by
+   * start, each built from the version in force at its start (ADR 0006). A Session whose time moved
+   * on the day of the edit could occur twice that day; only the earlier occurrence exists, so that
+   * the past is not rewritten.
+   */
+  public List<SessionOccurrence> occurrencesBetween(LocalDate from, LocalDate to) {
+    Map<OccurrenceKey, SessionOccurrence> byKey = new HashMap<>();
+    for (LocalDate date = from; date.isBefore(to); date = date.plusDays(1)) {
+      for (PlanVersion version : versions) {
+        for (PlannedSession planned : version.plan().sessions()) {
+          if (planned.day() != date.getDayOfWeek()) {
+            continue;
+          }
+          SessionOccurrence occurrence = new SessionOccurrence(date, planned);
+          if (inForceAt(occurrence.start()).equals(Optional.of(version))) {
+            byKey.merge(
+                occurrence.key(), occurrence, (a, b) -> a.start().isAfter(b.start()) ? b : a);
+          }
+        }
+      }
+    }
+    return byKey.values().stream().sorted(Comparator.comparing(SessionOccurrence::start)).toList();
   }
 }

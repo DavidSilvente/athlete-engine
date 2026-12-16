@@ -9,7 +9,6 @@ import java.time.temporal.TemporalAdjusters;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.EnumSet;
-import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
@@ -333,30 +332,9 @@ public final class AdjustmentEngine {
     return logged.occurrenceKey().equals(Optional.of(occurrence.key()));
   }
 
-  /**
-   * Occurrences in last, this and next week, ordered by start, each built from the Plan version in
-   * force at its start (ADR 0006). A Session whose time moved on the day of the edit could occur
-   * twice that day; only the earlier occurrence exists, so that the past is not rewritten.
-   */
+  /** Occurrences in last, this and next week, ordered by start (ADR 0006). */
   private static List<SessionOccurrence> occurrences(PlanHistory history, LocalDateTime now) {
     LocalDate monday = now.toLocalDate().with(TemporalAdjusters.previousOrSame(DayOfWeek.MONDAY));
-    Map<OccurrenceKey, SessionOccurrence> byKey = new HashMap<>();
-    for (LocalDate date = monday.minusWeeks(1);
-        date.isBefore(monday.plusWeeks(2));
-        date = date.plusDays(1)) {
-      for (PlanVersion version : history.versions()) {
-        for (PlannedSession planned : version.plan().sessions()) {
-          if (planned.day() != date.getDayOfWeek()) {
-            continue;
-          }
-          SessionOccurrence occurrence = new SessionOccurrence(date, planned);
-          if (history.inForceAt(occurrence.start()).equals(Optional.of(version))) {
-            byKey.merge(
-                occurrence.key(), occurrence, (a, b) -> a.start().isAfter(b.start()) ? b : a);
-          }
-        }
-      }
-    }
-    return byKey.values().stream().sorted(Comparator.comparing(SessionOccurrence::start)).toList();
+    return history.occurrencesBetween(monday.minusWeeks(1), monday.plusWeeks(2));
   }
 }
