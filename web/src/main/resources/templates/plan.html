@@ -1,0 +1,34 @@
+<!doctype html>
+<html lang="en" xmlns:th="http://www.thymeleaf.org">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#111827">
+  <title>This week · Athlete Engine</title>
+  <link rel="manifest" th:href="@{/manifest.webmanifest}">
+  <link rel="icon" type="image/svg+xml" th:href="@{/icons/icon.svg}">
+</head>
+<body>
+  <main>
+    <h1>This week</h1>
+    <section th:each="day : ${days}">
+      <h2 th:text="${day.label}">Mon 14 Dec</h2>
+      <p th:if="${day.sessions.isEmpty()}">Rest</p>
+      <article th:each="occurrence : ${day.sessions}">
+        <h3>
+          <span th:text="${occurrence.time}">09:00</span>
+          <span th:text="${occurrence.title}">Boxing</span>
+          <small th:if="${occurrence.fixed}">Fixed</small>
+        </h3>
+        <p th:text="|${occurrence.minutes} min|">60 min</p>
+        <ul th:unless="${occurrence.exercises.isEmpty()}">
+          <li th:each="exercise : ${occurrence.exercises}">
+            <span th:text="${exercise.name}">Back squat</span>:
+            <span th:text="${exercise.dose}">4 × 80% 1RM</span>
+          </li>
+        </ul>
+      </article>
+    </section>
+  </main>
+</body>
+</html>
