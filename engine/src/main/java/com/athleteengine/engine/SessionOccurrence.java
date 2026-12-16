@@ -21,7 +21,7 @@ public record SessionOccurrence(LocalDate date, PlannedSession planned) {
   }
 
   /** The planned Session's id and the date, whatever that Session's content. */
-  OccurrenceKey key() {
+  public OccurrenceKey key() {
     return new OccurrenceKey(planned.id(), date);
   }
 

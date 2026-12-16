@@ -127,7 +127,8 @@ public final class AdjustmentEngine {
             new MissingLog(
                 logged.start(),
                 type.map(SessionType::discipline).or(() -> planned.map(PlannedSession::discipline)),
-                missing));
+                missing,
+                Optional.empty()));
       }
     }
     for (SessionOccurrence occurrence : occurrences) {
@@ -139,7 +140,8 @@ public final class AdjustmentEngine {
                 Optional.of(occurrence.planned().discipline()),
                 occurrence.planned() instanceof FixedSession
                     ? EnumSet.of(Field.EFFORT, Field.SESSION_TYPE)
-                    : EnumSet.of(Field.EFFORT)));
+                    : EnumSet.of(Field.EFFORT),
+                Optional.of(occurrence)));
       }
     }
     if (!missingLogs.isEmpty()) {
