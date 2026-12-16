@@ -91,6 +91,14 @@ create table logged_session (
 
 create index logged_session_by_start on logged_session (athlete_id, started_at);
 
+-- A Skipped session: its occurrence is a planned Session id and a date (ADR 0005, 0006).
+create table skipped_session (
+  athlete_id         uuid not null references athlete,
+  planned_session_id text not null,
+  date               date not null,
+  primary key (athlete_id, planned_session_id, date)
+);
+
 -- An Adjustment, from proposal to decision. Its occurrences are a planned Session id and a date
 -- (ADR 0005); the reason and proposed Prescription are the proposal as shown, history only.
 -- Accepted ones apply in decided_at order, then id.

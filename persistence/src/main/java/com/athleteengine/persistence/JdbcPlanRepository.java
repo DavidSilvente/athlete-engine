@@ -1,5 +1,9 @@
 package com.athleteengine.persistence;
 
+import static java.util.stream.Collectors.groupingBy;
+import static java.util.stream.Collectors.mapping;
+import static java.util.stream.Collectors.toList;
+
 import com.athleteengine.engine.AthleteId;
 import com.athleteengine.engine.BodyRegion;
 import com.athleteengine.engine.FixedSession;
@@ -20,8 +24,6 @@ import java.time.DayOfWeek;
 import java.time.Duration;
 import java.time.LocalDateTime;
 import java.time.LocalTime;
-import java.util.ArrayList;
-import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -43,37 +45,35 @@ class JdbcPlanRepository implements PlanRepository {
   @Transactional(readOnly = true)
   public PlanHistory history(AthleteId athlete) {
     var catalog = Catalog.of(jdbc, athlete);
-    Map<SessionKey, List<PrescribedExercise>> exercises = new HashMap<>();
-    jdbc.sql(
-            """
-            select e.* from prescribed_exercise e
-            join plan_version v on v.id = e.plan_version_id
-            where v.athlete_id = ?
-            order by e.position
-            """)
-        .param(athlete.value())
-        .query((rs, row) -> Map.entry(SessionKey.of(rs), exercise(rs)))
-        .list()
-        .forEach(entry ->
-            exercises
-                .computeIfAbsent(entry.getKey(), key -> new ArrayList<>())
-                .add(entry.getValue()));
-    Map<Long, List<PlannedSession>> sessions = new HashMap<>();
-    jdbc.sql(
-            """
-            select s.* from planned_session s
-            join plan_version v on v.id = s.plan_version_id
-            where v.athlete_id = ?
-            order by s.position
-            """)
-        .param(athlete.value())
-        .query(
-            (rs, row) -> Map.entry(rs.getLong("plan_version_id"), session(rs, catalog, exercises)))
-        .list()
-        .forEach(entry ->
-            sessions
-                .computeIfAbsent(entry.getKey(), key -> new ArrayList<>())
-                .add(entry.getValue()));
+    Map<SessionKey, List<PrescribedExercise>> exercises =
+        jdbc
+            .sql(
+                """
+                select e.* from prescribed_exercise e
+                join plan_version v on v.id = e.plan_version_id
+                where v.athlete_id = ?
+                order by e.position
+                """)
+            .param(athlete.value())
+            .query((rs, row) -> Map.entry(SessionKey.of(rs), exercise(rs)))
+            .list()
+            .stream()
+            .collect(groupingBy(Map.Entry::getKey, mapping(Map.Entry::getValue, toList())));
+    Map<Long, List<PlannedSession>> sessions =
+        jdbc
+            .sql(
+                """
+                select s.* from planned_session s
+                join plan_version v on v.id = s.plan_version_id
+                where v.athlete_id = ?
+                order by s.position
+                """)
+            .param(athlete.value())
+            .query((rs, row) ->
+                Map.entry(rs.getLong("plan_version_id"), session(rs, catalog, exercises)))
+            .list()
+            .stream()
+            .collect(groupingBy(Map.Entry::getKey, mapping(Map.Entry::getValue, toList())));
     Map<Long, LocalDateTime> versions = new LinkedHashMap<>();
     jdbc.sql("select id, applies_from from plan_version where athlete_id = ?")
         .param(athlete.value())
@@ -148,7 +148,9 @@ class JdbcPlanRepository implements PlanRepository {
                 exercise.region().name(),
                 exercise.sets(),
                 exercise.intensity() instanceof RepsInReserve rir ? rir.reps() : null,
-                exercise.intensity() instanceof PercentOfOneRepMax load ? load.percent() : null)
+                exercise.intensity() instanceof PercentOfOneRepMax percent
+                    ? percent.percent()
+                    : null)
             .update();
       }
     }

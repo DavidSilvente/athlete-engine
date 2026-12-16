@@ -1,5 +1,9 @@
 package com.athleteengine.persistence;
 
+import static java.util.stream.Collectors.groupingBy;
+import static java.util.stream.Collectors.mapping;
+import static java.util.stream.Collectors.toCollection;
+
 import com.athleteengine.engine.AdjustmentRule;
 import com.athleteengine.engine.AthleteId;
 import com.athleteengine.engine.AthleteRepository;
@@ -49,16 +53,19 @@ class JdbcAthleteRepository implements AthleteRepository {
                 .param(athlete.value())
                 .query((rs, row) -> AdjustmentRule.valueOf(rs.getString("rule")))
                 .list());
-    Map<Axis, Set<Lever>> leversByAxis = new EnumMap<>(Axis.class);
-    jdbc.sql("select axis, lever from allowed_lever where athlete_id = ?")
-        .param(athlete.value())
-        .query((rs, row) ->
-            Map.entry(Axis.valueOf(rs.getString("axis")), Lever.valueOf(rs.getString("lever"))))
-        .list()
-        .forEach(entry ->
-            leversByAxis
-                .computeIfAbsent(entry.getKey(), axis -> EnumSet.noneOf(Lever.class))
-                .add(entry.getValue()));
+    Map<Axis, Set<Lever>> leversByAxis =
+        jdbc
+            .sql("select axis, lever from allowed_lever where athlete_id = ?")
+            .param(athlete.value())
+            .query((rs, row) ->
+                Map.entry(Axis.valueOf(rs.getString("axis")), Lever.valueOf(rs.getString("lever"))))
+            .list()
+            .stream()
+            .collect(
+                groupingBy(
+                    Map.Entry::getKey,
+                    () -> new EnumMap<>(Axis.class),
+                    mapping(Map.Entry::getValue, toCollection(() -> EnumSet.noneOf(Lever.class)))));
     return jdbc.sql("select * from rule_settings where athlete_id = ?")
         .param(athlete.value())
         .query((rs, row) ->

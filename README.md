@@ -8,7 +8,7 @@ A training decision engine for athletes combining multiple Disciplines. See `GLO
 |---|---|
 | `engine` | Domain and Adjustment rules. Plain Java; `verifyFrameworkFree` fails the build if it depends on Spring or another module. |
 | `web` | Web adapter: Thymeleaf + htmx PWA, single-Athlete protection. |
-| `persistence` | Persistence adapter: PostgreSQL, Flyway migrations. |
+| `persistence` | Persistence adapter: PostgreSQL, Flyway migrations (schema and the founder's seed), JDBC repositories for the engine's ports. |
 | `app` | Spring Boot application wiring the above. |
 
 ## Build
@@ -31,4 +31,4 @@ docker run -p 8080:8080 \
   athlete-engine
 ```
 
-`APP_PASSWORD` may be plain text or encoded, e.g. `{bcrypt}$2a$10$...`. `PORT` overrides the HTTP port.
+`APP_PASSWORD` may be plain text or encoded, e.g. `{bcrypt}$2a$10$...`. `PORT` overrides the HTTP port. `APP_TIME_ZONE` sets the Athlete's time zone, in which the Plan's days and times are read (default `Europe/Madrid`).

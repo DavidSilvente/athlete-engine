@@ -90,8 +90,8 @@ class WeekPlanController {
   private static String intensity(Intensity intensity) {
     return switch (intensity) {
       case RepsInReserve rir -> "RIR " + rir.reps();
-      case PercentOfOneRepMax load ->
-          BigDecimal.valueOf(load.percent()).stripTrailingZeros().toPlainString() + "% 1RM";
+      case PercentOfOneRepMax percent ->
+          BigDecimal.valueOf(percent.percent()).stripTrailingZeros().toPlainString() + "% 1RM";
     };
   }
 
