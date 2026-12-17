@@ -60,14 +60,22 @@ public final class Logbook {
     if (loggedSession(athlete, key).isPresent()) {
       throw new IllegalStateException(describe(key) + " is already logged");
     }
-    logs.save(
-        athlete,
-        new LoggedSession(
-            occurrence.start(),
-            log.minutes(),
-            log.type(),
-            OptionalInt.of(log.effort()),
-            Optional.of(key.plannedSessionId())));
+    try {
+      logs.save(
+          athlete,
+          new LoggedSession(
+              occurrence.start(),
+              log.minutes(),
+              log.type(),
+              OptionalInt.of(log.effort()),
+              Optional.of(key.plannedSessionId())));
+    } catch (OccurrenceConflictException e) {
+      throw switch (e.existing()) {
+        case SKIPPED ->
+            new IllegalStateException(describe(key) + " is skipped, so it cannot be logged", e);
+        case LOGGED -> new IllegalStateException(describe(key) + " is already logged", e);
+      };
+    }
   }
 
   /** Records that the Athlete did not do the occurrence {@code key}, before or after its time. */
@@ -76,7 +84,11 @@ public final class Logbook {
     if (loggedSession(athlete, key).isPresent()) {
       throw new IllegalStateException(describe(key) + " is logged, so it cannot be skipped");
     }
-    skips.save(athlete, new SkippedSession(occurrence.planned().id(), occurrence.date()));
+    try {
+      skips.save(athlete, new SkippedSession(occurrence.planned().id(), occurrence.date()));
+    } catch (OccurrenceConflictException e) {
+      throw new IllegalStateException(describe(key) + " is logged, so it cannot be skipped", e);
+    }
   }
 
   /** The engine's Evaluation of the Athlete's week around {@code now}. */

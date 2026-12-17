@@ -1,6 +1,9 @@
 package com.athleteengine.persistence;
 
 import com.athleteengine.engine.AthleteId;
+import com.athleteengine.engine.OccurrenceConflictException;
+import com.athleteengine.engine.OccurrenceConflictException.Existing;
+import com.athleteengine.engine.OccurrenceKey;
 import com.athleteengine.engine.SkippedSession;
 import com.athleteengine.engine.SkippedSessionRepository;
 import java.time.LocalDate;
@@ -21,6 +24,11 @@ class JdbcSkippedSessionRepository implements SkippedSessionRepository {
   @Override
   @Transactional
   public void save(AthleteId athlete, SkippedSession skipped) {
+    var key = new OccurrenceKey(skipped.plannedSessionId(), skipped.date());
+    OccurrenceLock.take(jdbc, athlete, key);
+    if (OccurrenceLock.isLogged(jdbc, athlete, key)) {
+      throw new OccurrenceConflictException(key, Existing.LOGGED);
+    }
     jdbc.sql(
             """
             insert into skipped_session (athlete_id, planned_session_id, date) values (?, ?, ?)

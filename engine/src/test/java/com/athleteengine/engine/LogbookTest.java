@@ -21,6 +21,7 @@ import java.util.Comparator;
 import java.util.List;
 import java.util.NoSuchElementException;
 import java.util.Optional;
+import java.util.OptionalInt;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
 
@@ -63,8 +64,8 @@ class LogbookTest {
   private static final SessionLog CONDITIONING_AT_8 =
       new SessionLog(8, 60, Optional.of(CONDITIONING));
 
-  private final InMemoryLogs logs = new InMemoryLogs();
   private final InMemorySkips skips = new InMemorySkips();
+  private final InMemoryLogs logs = new InMemoryLogs(skips);
   private final Logbook logbook =
       new Logbook(
           new FoundersAthlete(),
@@ -130,6 +131,47 @@ class LogbookTest {
                 THURSDAY_BOXING,
                 new SessionLog(3, 60, Optional.of(CONDITIONING)),
                 AFTER_THURSDAY_BOXING));
+  }
+
+  @Test
+  void aSkipLandingWhileTheOccurrenceIsBeingLoggedRefusesTheLog() {
+    logs.beforeNextSave(
+        () -> skips.save(ATHLETE, new SkippedSession(THU_BOXING.id(), THURSDAY_DATE)));
+
+    assertThatIllegalStateException()
+        .isThrownBy(
+            () -> logbook.log(ATHLETE, THURSDAY_BOXING, CONDITIONING_AT_8, AFTER_THURSDAY_BOXING))
+        .withMessage("thu-boxing on 2026-12-17 is skipped, so it cannot be logged");
+    assertThat(logbook.loggedSession(ATHLETE, THURSDAY_BOXING)).isEmpty();
+  }
+
+  @Test
+  void aSecondLogLandingWhileTheOccurrenceIsBeingLoggedRefusesTheLog() {
+    logs.beforeNextSave(() ->
+        logbook.log(
+            ATHLETE,
+            THURSDAY_BOXING,
+            new SessionLog(3, 60, Optional.of(CONDITIONING)),
+            AFTER_THURSDAY_BOXING));
+
+    assertThatIllegalStateException()
+        .isThrownBy(
+            () -> logbook.log(ATHLETE, THURSDAY_BOXING, CONDITIONING_AT_8, AFTER_THURSDAY_BOXING))
+        .withMessage("thu-boxing on 2026-12-17 is already logged");
+    assertThat(logbook.loggedSession(ATHLETE, THURSDAY_BOXING))
+        .map(LoggedSession::effort)
+        .contains(OptionalInt.of(3));
+  }
+
+  @Test
+  void aLogLandingWhileTheOccurrenceIsBeingSkippedRefusesTheSkip() {
+    skips.beforeNextSave(
+        () -> logbook.log(ATHLETE, THURSDAY_BOXING, CONDITIONING_AT_8, AFTER_THURSDAY_BOXING));
+
+    assertThatIllegalStateException()
+        .isThrownBy(() -> logbook.skip(ATHLETE, THURSDAY_BOXING))
+        .withMessage("thu-boxing on 2026-12-17 is logged, so it cannot be skipped");
+    assertThat(logbook.isSkipped(ATHLETE, THURSDAY_BOXING)).isFalse();
   }
 
   @Test
@@ -234,11 +276,43 @@ class LogbookTest {
     }
   }
 
+  /**
+   * Honours the port's contract: refuses a planned log whose occurrence is already skipped or
+   * logged. {@link #beforeNextSave} lands a concurrent request between the Logbook's checks and the
+   * write.
+   */
   private static final class InMemoryLogs implements LoggedSessionRepository {
+    private final InMemorySkips skips;
     private final List<LoggedSession> saved = new ArrayList<>();
+    private Runnable beforeNextSave = () -> {};
+
+    InMemoryLogs(InMemorySkips skips) {
+      this.skips = skips;
+      skips.logs = this;
+    }
+
+    void beforeNextSave(Runnable concurrentRequest) {
+      beforeNextSave = concurrentRequest;
+    }
 
     @Override
     public void save(AthleteId athlete, LoggedSession session) {
+      Runnable concurrentRequest = beforeNextSave;
+      beforeNextSave = () -> {};
+      concurrentRequest.run();
+      session
+          .occurrenceKey()
+          .ifPresent(key -> {
+            if (skips.saved.contains(new SkippedSession(key.plannedSessionId(), key.date()))) {
+              throw new OccurrenceConflictException(
+                  key, OccurrenceConflictException.Existing.SKIPPED);
+            }
+            if (saved.stream()
+                .anyMatch(logged -> logged.occurrenceKey().equals(Optional.of(key)))) {
+              throw new OccurrenceConflictException(
+                  key, OccurrenceConflictException.Existing.LOGGED);
+            }
+          });
       saved.add(session);
     }
 
@@ -252,11 +326,25 @@ class LogbookTest {
     }
   }
 
+  /** Honours the port's contract: refuses to skip an occurrence that is already logged. */
   private static final class InMemorySkips implements SkippedSessionRepository {
     private final List<SkippedSession> saved = new ArrayList<>();
+    private InMemoryLogs logs;
+    private Runnable beforeNextSave = () -> {};
+
+    void beforeNextSave(Runnable concurrentRequest) {
+      beforeNextSave = concurrentRequest;
+    }
 
     @Override
     public void save(AthleteId athlete, SkippedSession skipped) {
+      Runnable concurrentRequest = beforeNextSave;
+      beforeNextSave = () -> {};
+      concurrentRequest.run();
+      var key = new OccurrenceKey(skipped.plannedSessionId(), skipped.date());
+      if (logs.saved.stream().anyMatch(logged -> logged.occurrenceKey().equals(Optional.of(key)))) {
+        throw new OccurrenceConflictException(key, OccurrenceConflictException.Existing.LOGGED);
+      }
       if (!saved.contains(skipped)) {
         saved.add(skipped);
       }

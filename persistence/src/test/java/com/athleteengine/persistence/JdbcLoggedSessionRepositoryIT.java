@@ -4,6 +4,7 @@ import static com.athleteengine.engine.DemandProfile.Level.HIGH;
 import static com.athleteengine.engine.DemandProfile.Level.LOW;
 import static com.athleteengine.engine.DemandProfile.Level.MEDIUM;
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatExceptionOfType;
 import static org.assertj.core.api.Assertions.assertThatIllegalArgumentException;
 
 import com.athleteengine.engine.AthleteId;
@@ -22,6 +23,8 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.jdbc.test.autoconfigure.AutoConfigureTestDatabase;
 import org.springframework.boot.jdbc.test.autoconfigure.JdbcTest;
 import org.springframework.context.annotation.Import;
+import org.springframework.dao.DuplicateKeyException;
+import org.springframework.jdbc.core.simple.JdbcClient;
 
 @JdbcTest
 @AutoConfigureTestDatabase(replace = AutoConfigureTestDatabase.Replace.NONE)
@@ -35,6 +38,7 @@ class JdbcLoggedSessionRepositoryIT {
 
   @Autowired LoggedSessionRepository logs;
   @Autowired AthleteRepository athletes;
+  @Autowired JdbcClient jdbc;
 
   private AthleteId founder;
 
@@ -90,6 +94,31 @@ class JdbcLoggedSessionRepositoryIT {
                 founder,
                 new LoggedSession(
                     THURSDAY_9, 60, Optional.of(unknown), OptionalInt.of(5), Optional.empty())));
+  }
+
+  @Test
+  void unplannedLogsAreNeverRefused() {
+    var run = log(THURSDAY_9);
+
+    logs.save(founder, run);
+    logs.save(founder, run);
+    logs.save(founder, log(THURSDAY_9.plusHours(8)));
+
+    assertThat(logs.startedBetween(founder, THURSDAY_9, THURSDAY_9.plusDays(1))).hasSize(3);
+  }
+
+  @Test
+  void theDatabaseRefusesASecondLogOfOneOccurrenceThatBypassesTheRepository() {
+    String insert =
+        """
+        insert into logged_session (athlete_id, started_at, minutes, planned_session_id)
+        values (?, ?, 60, 'thu-boxing')
+        """;
+    jdbc.sql(insert).params(founder.value(), THURSDAY_9).update();
+
+    assertThatExceptionOfType(DuplicateKeyException.class)
+        .isThrownBy(
+            () -> jdbc.sql(insert).params(founder.value(), THURSDAY_9.plusHours(8)).update());
   }
 
   private static LoggedSession log(LocalDateTime start) {

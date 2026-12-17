@@ -7,9 +7,13 @@ import java.util.List;
 public interface LoggedSessionRepository {
 
   /**
-   * Records {@code session}. Its Session type, if any, must be one the Athlete has defined.
+   * Records {@code session}. Its Session type, if any, must be one the Athlete has defined. A log
+   * of a planned Session occurrence (its planned Session id and the day it started) is refused when
+   * that occurrence is already skipped or logged; the check and the write are atomic. Unplanned
+   * sessions are never refused for this.
    *
-   * @throws IllegalArgumentException when it is not
+   * @throws IllegalArgumentException when its Session type is not the Athlete's
+   * @throws OccurrenceConflictException when its occurrence is already skipped or logged
    */
   void save(AthleteId athlete, LoggedSession session);
 
