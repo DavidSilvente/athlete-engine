@@ -23,6 +23,7 @@ import java.time.Clock;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.List;
+import java.util.Map;
 import java.util.NoSuchElementException;
 import java.util.Optional;
 import java.util.regex.Pattern;
@@ -42,7 +43,8 @@ import org.springframework.web.bind.annotation.ResponseStatus;
 
 /**
  * The page of one Session occurrence: log it once it has started, or mark it as skipped, and see
- * the engine's current Evaluation (the Adjustments for the next 24 h, or what to log first). Every
+ * the engine's current Evaluation (the Adjustments for the next 24 h, or what to log first). The
+ * Adjustments are grouped into those that change this occurrence and the others, none hidden. Every
  * visit re-evaluates; saving returns to the page, so the Adjustments show on the same screen.
  */
 @Controller
@@ -102,9 +104,15 @@ class SessionOccurrenceController {
     model.addAttribute(
         "missingLogs",
         evaluation.missingLogs().stream().map(SessionOccurrenceController::missing).toList());
-    model.addAttribute(
-        "adjustments",
-        evaluation.adjustments().stream().map(SessionOccurrenceController::adjustment).toList());
+    Map<Boolean, List<AdjustmentView>> adjustments =
+        evaluation.adjustments().stream()
+            .collect(
+                Collectors.partitioningBy(
+                    adjustment -> changes(adjustment, key),
+                    Collectors.mapping(
+                        SessionOccurrenceController::adjustment, Collectors.toList())));
+    model.addAttribute("adjustmentsForThis", adjustments.get(true));
+    model.addAttribute("otherAdjustments", adjustments.get(false));
     return "occurrence";
   }
 
@@ -188,6 +196,11 @@ class SessionOccurrenceController {
         missing.discipline().map(d -> d.name()).orElse("Unplanned session"),
         what,
         missing.unlogged().map(occurrence -> Labels.path(occurrence.key())).orElse(null));
+  }
+
+  /** Whether {@code adjustment} changes the occurrence {@code key}: its target or its partner. */
+  private static boolean changes(Adjustment adjustment, OccurrenceKey key) {
+    return adjustment.occurrences().stream().anyMatch(occurrence -> occurrence.key().equals(key));
   }
 
   private static AdjustmentView adjustment(Adjustment adjustment) {
