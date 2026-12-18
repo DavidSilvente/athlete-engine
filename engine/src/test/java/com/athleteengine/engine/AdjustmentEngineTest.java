@@ -137,7 +137,10 @@ class AdjustmentEngineTest {
     assertThat(evaluation.missingLogs())
         .containsExactly(
             new MissingLog(
-                TUESDAY_DATE.atTime(17, 0), Optional.of(GYM), Set.of(MissingLog.Field.EFFORT)));
+                TUESDAY_DATE.atTime(17, 0),
+                Optional.of(GYM),
+                Set.of(MissingLog.Field.EFFORT),
+                Optional.of(new SessionOccurrence(TUESDAY_DATE, TUE_UPPER))));
   }
 
   @Test
@@ -158,7 +161,10 @@ class AdjustmentEngineTest {
     assertThat(evaluation.missingLogs())
         .contains(
             new MissingLog(
-                lastTuesday.atTime(17, 0), Optional.of(GYM), Set.of(MissingLog.Field.EFFORT)))
+                lastTuesday.atTime(17, 0),
+                Optional.of(GYM),
+                Set.of(MissingLog.Field.EFFORT),
+                Optional.of(new SessionOccurrence(lastTuesday, TUE_UPPER))))
         .noneMatch(missing -> missing.sessionStart().equals(TUESDAY_DATE.atTime(17, 0)));
   }
 
@@ -412,7 +418,10 @@ class AdjustmentEngineTest {
     assertThat(evaluation.missingLogs())
         .containsExactly(
             new MissingLog(
-                TUESDAY_DATE.atTime(17, 0), Optional.of(GYM), Set.of(MissingLog.Field.EFFORT)));
+                TUESDAY_DATE.atTime(17, 0),
+                Optional.of(GYM),
+                Set.of(MissingLog.Field.EFFORT),
+                Optional.empty()));
   }
 
   @Test
@@ -694,7 +703,52 @@ class AdjustmentEngineTest {
             new MissingLog(
                 THURSDAY_DATE.atTime(9, 0),
                 Optional.of(BOXING),
-                Set.of(MissingLog.Field.EFFORT, MissingLog.Field.SESSION_TYPE)));
+                Set.of(MissingLog.Field.EFFORT, MissingLog.Field.SESSION_TYPE),
+                Optional.of(new SessionOccurrence(THURSDAY_DATE, THU_BOXING))));
+  }
+
+  @Test
+  void missingThursdayLogNamesTheOccurrenceSoTheAthleteCanLogOrSkipIt() {
+    Evaluation evaluation =
+        evaluate(
+            FOUNDERS_WEEK,
+            List.of(),
+            List.of(),
+            List.of(),
+            RuleSettings.founderDefaults(),
+            BOXING_FIRST,
+            AFTER_THURSDAY_BOXING);
+
+    assertThat(evaluation.missingLogs())
+        .singleElement()
+        .extracting(MissingLog::unlogged)
+        .isEqualTo(Optional.of(new SessionOccurrence(THURSDAY_DATE, THU_BOXING)));
+  }
+
+  @Test
+  void anIncompleteLogIsNoUnloggedOccurrence() {
+    LoggedSession withoutEffort =
+        new LoggedSession(
+            THURSDAY_DATE.atTime(9, 0),
+            60,
+            Optional.of(CONDITIONING),
+            OptionalInt.empty(),
+            Optional.of(THU_BOXING.id()));
+
+    Evaluation evaluation =
+        evaluate(
+            FOUNDERS_WEEK,
+            List.of(withoutEffort),
+            List.of(),
+            List.of(),
+            RuleSettings.founderDefaults(),
+            BOXING_FIRST,
+            AFTER_THURSDAY_BOXING);
+
+    assertThat(evaluation.missingLogs())
+        .singleElement()
+        .extracting(MissingLog::unlogged)
+        .isEqualTo(Optional.empty());
   }
 
   @Test
@@ -721,7 +775,10 @@ class AdjustmentEngineTest {
     assertThat(evaluation.missingLogs())
         .containsExactly(
             new MissingLog(
-                THURSDAY_DATE.atTime(9, 0), Optional.of(BOXING), Set.of(MissingLog.Field.EFFORT)));
+                THURSDAY_DATE.atTime(9, 0),
+                Optional.of(BOXING),
+                Set.of(MissingLog.Field.EFFORT),
+                Optional.empty()));
   }
 
   @Test
@@ -765,7 +822,10 @@ class AdjustmentEngineTest {
     assertThat(evaluation.missingLogs())
         .containsExactly(
             new MissingLog(
-                TUESDAY_DATE.atTime(17, 0), Optional.of(GYM), Set.of(MissingLog.Field.EFFORT)));
+                TUESDAY_DATE.atTime(17, 0),
+                Optional.of(GYM),
+                Set.of(MissingLog.Field.EFFORT),
+                Optional.of(new SessionOccurrence(TUESDAY_DATE, TUE_UPPER))));
   }
 
   @Test

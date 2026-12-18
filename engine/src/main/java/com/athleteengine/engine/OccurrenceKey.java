@@ -8,8 +8,8 @@ import java.time.LocalDate;
  * What identifies a Session occurrence: its planned Session's id and its date, whatever that
  * Session's content in the Plan (ADR 0005).
  */
-record OccurrenceKey(String plannedSessionId, LocalDate date) {
-  OccurrenceKey {
+public record OccurrenceKey(String plannedSessionId, LocalDate date) {
+  public OccurrenceKey {
     requireNonNull(plannedSessionId);
     requireNonNull(date);
   }

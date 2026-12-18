@@ -7,6 +7,7 @@
   <title>This week · Athlete Engine</title>
   <link rel="manifest" th:href="@{/manifest.webmanifest}">
   <link rel="icon" type="image/svg+xml" th:href="@{/icons/icon.svg}">
+  <link rel="stylesheet" th:href="@{/css/app.css}">
 </head>
 <body>
   <main>
@@ -17,8 +18,10 @@
       <article th:each="occurrence : ${day.sessions}">
         <h3>
           <span th:text="${occurrence.time}">09:00</span>
-          <span th:text="${occurrence.title}">Boxing</span>
+          <a th:href="@{${occurrence.path}}" th:text="${occurrence.title}">Boxing</a>
           <small th:if="${occurrence.fixed}">Fixed</small>
+          <small class="status" th:unless="${occurrence.status.isEmpty()}"
+                 th:text="${occurrence.status}">Logged</small>
         </h3>
         <p th:text="|${occurrence.minutes} min|">60 min</p>
         <ul th:unless="${occurrence.exercises.isEmpty()}">
