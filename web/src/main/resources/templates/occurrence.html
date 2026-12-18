@@ -26,28 +26,31 @@
       </li>
     </ul>
 
+    <p class="error" role="alert" th:if="${error != null and !canLog}" th:text="${error}">Enter the minutes as a whole number.</p>
+    <p class="notice" role="alert" th:if="${notice}" th:text="${notice}">Gym · Full Body on Thu 17 Dec is already logged</p>
     <p class="status" th:if="${logged}" th:text="|Logged: ${logged}|">Logged: effort 8, 60 min</p>
     <p class="status" th:if="${skipped}">Skipped</p>
 
     <form th:if="${canLog}" method="post" th:action="@{${path} + '/log'}" class="card">
       <h2>Log it</h2>
+      <p class="error" role="alert" th:if="${error}" th:text="${error}">effort must be on the CR-10 scale: 11</p>
       <fieldset>
         <legend><strong>Effort (CR-10)</strong></legend>
         <div class="scale">
           <label th:each="value : ${#numbers.sequence(0, 10)}">
-            <input type="radio" name="effort" th:value="${value}" required>
+            <input type="radio" name="effort" th:value="${value}" th:checked="${form.effort == value}" required>
             <span th:text="${value}">0</span>
           </label>
         </div>
       </fieldset>
       <label for="minutes">Minutes</label>
       <input id="minutes" type="number" name="minutes" min="1" inputmode="numeric" required
-             th:value="${minutes}">
+             th:value="${form.minutes}">
       <th:block th:unless="${sessionTypes.isEmpty()}">
         <label for="sessionType">Session type</label>
         <select id="sessionType" name="sessionType" required>
-          <option value="" selected disabled>Choose…</option>
-          <option th:each="type : ${sessionTypes}" th:value="${type}" th:text="${type}">Sparring</option>
+          <option value="" disabled th:selected="${form.sessionType == null}">Choose…</option>
+          <option th:each="type : ${sessionTypes}" th:value="${type}" th:selected="${type == form.sessionType}" th:text="${type}">Sparring</option>
         </select>
       </th:block>
       <button type="submit">Save</button>
