@@ -79,20 +79,30 @@
         </article>
       </th:block>
       <th:block th:if="${missingLogs.isEmpty()}">
-        <p th:if="${adjustments.isEmpty()}">No Adjustments for the next 24 h.</p>
-        <article th:each="adjustment : ${adjustments}">
-          <h3 th:text="${adjustment.lever}">Exchange</h3>
-          <p th:text="${#strings.listJoin(adjustment.occurrences, ' ⇄ ')}">Thu 17 Dec Gym · Full Body ⇄ Sat 19 Dec Gym · Upper</p>
-          <p class="reason" th:text="${adjustment.reason}">Reason</p>
-          <ul th:unless="${adjustment.proposed.isEmpty()}">
-            <li th:each="exercise : ${adjustment.proposed}">
-              <span th:text="${exercise.name}">Back squat</span>:
-              <span th:text="${exercise.dose}">4 × 72% 1RM</span>
-            </li>
-          </ul>
-        </article>
+        <p th:if="${adjustmentsForThis.isEmpty() and otherAdjustments.isEmpty()}">No Adjustments for the next 24 h.</p>
+        <section th:unless="${adjustmentsForThis.isEmpty()}">
+          <h3>For this Session</h3>
+          <article th:replace="~{::adjustment(${adjustmentsForThis})}"></article>
+        </section>
+        <section th:unless="${otherAdjustments.isEmpty()}">
+          <h3>Other Adjustments in the next 24 h</h3>
+          <article th:replace="~{::adjustment(${otherAdjustments})}"></article>
+        </section>
       </th:block>
     </section>
   </main>
+  <th:block th:if="false">
+    <article th:fragment="adjustment(adjustments)" th:each="adjustment : ${adjustments}">
+      <h3 th:text="${adjustment.lever}">Exchange</h3>
+      <p th:text="${#strings.listJoin(adjustment.occurrences, ' ⇄ ')}">Thu 17 Dec Gym · Full Body ⇄ Sat 19 Dec Gym · Upper</p>
+      <p class="reason" th:text="${adjustment.reason}">Reason</p>
+      <ul th:unless="${adjustment.proposed.isEmpty()}">
+        <li th:each="exercise : ${adjustment.proposed}">
+          <span th:text="${exercise.name}">Back squat</span>:
+          <span th:text="${exercise.dose}">4 × 72% 1RM</span>
+        </li>
+      </ul>
+    </article>
+  </th:block>
 </body>
 </html>

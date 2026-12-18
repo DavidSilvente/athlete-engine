@@ -4,9 +4,12 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.user;
 
+import java.io.UnsupportedEncodingException;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.ZoneId;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
@@ -39,6 +42,9 @@ class SessionOccurrencePageIT {
 
   private static final String THU_BOXING = "/sessions/thu-boxing/2026-12-17";
   private static final String THU_FULL_BODY = "/sessions/thu-full-body/2026-12-17";
+  private static final String SAT_UPPER = "/sessions/sat-upper/2026-12-19";
+  private static final String FOR_THIS_SESSION = "For this Session";
+  private static final String OTHER_ADJUSTMENTS = "Other Adjustments in the next 24 h";
 
   @Autowired MockMvcTester mvc;
 
@@ -65,13 +71,62 @@ class SessionOccurrencePageIT {
 
   @Test
   void theAdjustmentsShowOnTheScreenTheLogWasSavedFrom() {
-    logThursdayBoxing("Conditioning", 8);
+    assertThat(logThursdayBoxing("Conditioning", 8)).hasRedirectedUrl(THU_BOXING);
 
     assertThat(page(THU_BOXING))
         .bodyText()
         .contains("Logged: effort 8, 60 min, Boxing · Conditioning")
-        .contains("Exchange", "Cut intensity")
         .doesNotContain("name=\"effort\"");
+    assertThat(group(THU_BOXING, OTHER_ADJUSTMENTS)).contains("Exchange", "Cut intensity");
+  }
+
+  @Test
+  void anExchangeShowsForBothOfItsOccurrencesAndAsAnotherAdjustmentElsewhere() {
+    logThursdayBoxing("Conditioning", 8);
+
+    assertThat(group(THU_FULL_BODY, FOR_THIS_SESSION)).contains("Exchange");
+    assertThat(group(SAT_UPPER, FOR_THIS_SESSION)).contains("Exchange");
+    assertThat(group(THU_BOXING, OTHER_ADJUSTMENTS)).contains("Exchange");
+  }
+
+  @Test
+  void aCutShowsForItsTargetOnlyAndAsAnotherAdjustmentElsewhere() {
+    logThursdayBoxing("Conditioning", 8);
+
+    assertThat(group(THU_FULL_BODY, FOR_THIS_SESSION))
+        .contains("Cut intensity")
+        .containsPattern("(?s)Back squat.*4 × 72% 1RM");
+    assertThat(group(SAT_UPPER, FOR_THIS_SESSION)).doesNotContain("Cut intensity");
+    assertThat(group(SAT_UPPER, OTHER_ADJUSTMENTS)).contains("Cut intensity");
+    assertThat(group(THU_BOXING, OTHER_ADJUSTMENTS)).contains("Cut intensity");
+  }
+
+  @Test
+  void everyAdjustmentShowsExactlyOnceOnAnyOccurrencePage() {
+    logThursdayBoxing("Conditioning", 8);
+
+    for (String uri : new String[] {THU_FULL_BODY, SAT_UPPER, THU_BOXING}) {
+      String body = body(uri);
+      assertThat(occurrencesOf(body, "<h3>Exchange</h3>")).as(uri).isEqualTo(1);
+      assertThat(occurrencesOf(body, "<h3>Cut intensity</h3>")).as(uri).isEqualTo(1);
+    }
+  }
+
+  @Test
+  void aGroupWithNoAdjustmentsIsOmitted() {
+    logThursdayBoxing("Conditioning", 8);
+
+    assertThat(body(THU_FULL_BODY)).doesNotContain(OTHER_ADJUSTMENTS);
+    assertThat(body(THU_BOXING)).doesNotContain(FOR_THIS_SESSION);
+  }
+
+  @Test
+  void withNoAdjustmentsThePageShowsTheEmptyStateAndNeitherGroup() {
+    skipThursdayBoxing();
+
+    assertThat(body(THU_FULL_BODY))
+        .contains("No Adjustments for the next 24 h.")
+        .doesNotContain(FOR_THIS_SESSION, OTHER_ADJUSTMENTS);
   }
 
   @Test
@@ -135,7 +190,7 @@ class SessionOccurrencePageIT {
 
   @Test
   void aSkippedOccurrenceCannotBeLogged() {
-    mvc.post().uri(THU_BOXING + "/skip").with(user("athlete")).with(csrf()).exchange();
+    skipThursdayBoxing();
 
     assertThat(page(THU_BOXING))
         .bodyText()
@@ -175,6 +230,33 @@ class SessionOccurrencePageIT {
 
   private MvcTestResult page(String uri) {
     return mvc.get().uri(uri).with(user("athlete")).exchange();
+  }
+
+  private String body(String uri) {
+    MvcTestResult result = page(uri);
+    assertThat(result).hasStatusOk();
+    try {
+      return result.getResponse().getContentAsString();
+    } catch (UnsupportedEncodingException e) {
+      throw new IllegalStateException(e);
+    }
+  }
+
+  /** The Adjustments group under {@code heading} on the page at {@code uri}; fails if absent. */
+  private String group(String uri, String heading) {
+    Matcher group =
+        Pattern.compile("(?s)<h3>" + Pattern.quote(heading) + "</h3>(.*?)</section>")
+            .matcher(body(uri));
+    assertThat(group.find()).as("%s has a \"%s\" group", uri, heading).isTrue();
+    return group.group(1);
+  }
+
+  private static int occurrencesOf(String text, String part) {
+    return text.split(Pattern.quote(part), -1).length - 1;
+  }
+
+  private MvcTestResult skipThursdayBoxing() {
+    return mvc.post().uri(THU_BOXING + "/skip").with(user("athlete")).with(csrf()).exchange();
   }
 
   private MvcTestResult logThursdayBoxing(String type, int effort) {
