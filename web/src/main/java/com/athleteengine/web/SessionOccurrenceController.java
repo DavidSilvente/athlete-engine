@@ -31,15 +31,13 @@ import java.util.stream.Collectors;
 import org.springframework.format.annotation.DateTimeFormat;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Controller;
-import org.springframework.ui.Model;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
-import org.springframework.web.bind.annotation.ResponseBody;
-import org.springframework.web.bind.annotation.ResponseStatus;
+import org.springframework.web.servlet.ModelAndView;
 
 /**
  * The page of one Session occurrence: log it once it has started, or mark it as skipped, and see
@@ -66,42 +64,140 @@ class SessionOccurrenceController {
   }
 
   @GetMapping
-  String page(
+  ModelAndView page(
+      @PathVariable("sessionId") String sessionId,
+      @PathVariable("date") @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate date) {
+    return occurrencePage(
+        athletes.soleAthlete(),
+        new OccurrenceKey(sessionId, date),
+        Optional.empty(),
+        HttpStatus.OK);
+  }
+
+  /**
+   * Logs the occurrence and returns to its page. Invalid input re-renders the page with a message
+   * and the values entered (400); a refusal because of the occurrence's state re-renders it in its
+   * current state with a notice (409).
+   */
+  @PostMapping("/log")
+  ModelAndView log(
       @PathVariable("sessionId") String sessionId,
       @PathVariable("date") @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate date,
-      Model model) {
+      @RequestParam("effort") Optional<String> effort,
+      @RequestParam("minutes") Optional<String> minutes,
+      @RequestParam("sessionType") Optional<String> sessionType) {
     AthleteId athlete = athletes.soleAthlete();
     OccurrenceKey key = new OccurrenceKey(sessionId, date);
+    Optional<Integer> effortValue = effort.flatMap(SessionOccurrenceController::wholeNumber);
+    Optional<Integer> minutesValue = minutes.flatMap(SessionOccurrenceController::wholeNumber);
+    Optional<String> typeName = sessionType.filter(name -> !name.isBlank());
+    LogForm entered =
+        new LogForm(effortValue.orElse(null), minutesValue.orElse(null), typeName.orElse(null));
+
+    if (effortValue.isEmpty()) {
+      return invalid(athlete, key, entered, "Choose an effort on the CR-10 scale, from 0 to 10.");
+    }
+    if (minutesValue.isEmpty()) {
+      return invalid(athlete, key, entered, "Enter the minutes as a whole number.");
+    }
+    Optional<SessionType> type =
+        typeName.flatMap(name ->
+            logbook.sessionTypesOf(athlete, key).stream()
+                .filter(t -> t.name().equals(name))
+                .findFirst());
+    if (typeName.isPresent() && type.isEmpty()) {
+      return invalid(athlete, key, entered, "Unknown Session type: " + typeName.get());
+    }
+    try {
+      logbook.log(
+          athlete,
+          key,
+          new SessionLog(effortValue.get(), minutesValue.get(), type),
+          LocalDateTime.now(clock));
+    } catch (IllegalArgumentException e) {
+      return invalid(athlete, key, entered, e.getMessage());
+    } catch (IllegalStateException e) {
+      return conflict(athlete, key, e.getMessage());
+    }
+    return new ModelAndView("redirect:" + Labels.path(key));
+  }
+
+  /**
+   * Skips the occurrence and returns to {@code back}, or to its page. A refusal because of the
+   * occurrence's state re-renders its page in its current state with a notice (409).
+   */
+  @PostMapping("/skip")
+  ModelAndView skip(
+      @PathVariable("sessionId") String sessionId,
+      @PathVariable("date") @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate date,
+      @RequestParam("back") Optional<String> back) {
+    AthleteId athlete = athletes.soleAthlete();
+    OccurrenceKey key = new OccurrenceKey(sessionId, date);
+    try {
+      logbook.skip(athlete, key);
+    } catch (IllegalStateException e) {
+      return conflict(athlete, key, e.getMessage());
+    }
+    return new ModelAndView(
+        "redirect:" + back.filter(path -> BACK.matcher(path).matches()).orElse(Labels.path(key)));
+  }
+
+  @ExceptionHandler(NoSuchElementException.class)
+  ModelAndView notFound(NoSuchElementException e) {
+    return new ModelAndView("not-found", Map.of("message", e.getMessage()), HttpStatus.NOT_FOUND);
+  }
+
+  private ModelAndView invalid(
+      AthleteId athlete, OccurrenceKey key, LogForm entered, String message) {
+    return occurrencePage(athlete, key, Optional.of(entered), HttpStatus.BAD_REQUEST)
+        .addObject("error", message);
+  }
+
+  private ModelAndView conflict(AthleteId athlete, OccurrenceKey key, String message) {
+    return occurrencePage(athlete, key, Optional.empty(), HttpStatus.CONFLICT)
+        .addObject("notice", message);
+  }
+
+  /**
+   * The page of the occurrence {@code key} in its current state, re-evaluated now. The log form
+   * shows {@code entered}, or the planned minutes when nothing was entered.
+   */
+  private ModelAndView occurrencePage(
+      AthleteId athlete, OccurrenceKey key, Optional<LogForm> entered, HttpStatus status) {
     SessionOccurrence occurrence = logbook.occurrence(athlete, key);
     LocalDateTime now = LocalDateTime.now(clock);
     Optional<LoggedSession> log = logbook.loggedSession(athlete, key);
     boolean skipped = logbook.isSkipped(athlete, key);
     boolean open = log.isEmpty() && !skipped;
     var planned = occurrence.planned();
+    ModelAndView page = new ModelAndView("occurrence", status);
 
-    model.addAttribute("path", Labels.path(key));
-    model.addAttribute("day", Labels.day(date));
-    model.addAttribute("time", planned.time().toString());
-    model.addAttribute("title", Labels.title(planned));
-    model.addAttribute("fixed", planned instanceof FixedSession);
-    model.addAttribute("minutes", planned.duration().toMinutes());
-    model.addAttribute(
+    page.addObject("path", Labels.path(key));
+    page.addObject("day", Labels.day(key.date()));
+    page.addObject("time", planned.time().toString());
+    page.addObject("title", Labels.title(planned));
+    page.addObject("fixed", planned instanceof FixedSession);
+    page.addObject("minutes", planned.duration().toMinutes());
+    page.addObject(
         "exercises",
         planned instanceof PrescribedSession prescribed
             ? Labels.exercises(prescribed.prescription())
             : List.of());
-    model.addAttribute("logged", log.map(SessionOccurrenceController::logged).orElse(null));
-    model.addAttribute("skipped", skipped);
-    model.addAttribute("canLog", open && !occurrence.start().isAfter(now));
-    model.addAttribute("canSkip", open);
-    model.addAttribute(
+    page.addObject("logged", log.map(SessionOccurrenceController::logged).orElse(null));
+    page.addObject("skipped", skipped);
+    page.addObject("canLog", open && !occurrence.start().isAfter(now));
+    page.addObject("canSkip", open);
+    page.addObject(
         "sessionTypes",
         planned instanceof FixedSession
             ? logbook.sessionTypesOf(athlete, key).stream().map(SessionType::name).toList()
             : List.of());
+    page.addObject(
+        "form",
+        entered.orElseGet(() -> new LogForm(null, (int) planned.duration().toMinutes(), null)));
 
     Evaluation evaluation = logbook.evaluate(athlete, now);
-    model.addAttribute(
+    page.addObject(
         "missingLogs",
         evaluation.missingLogs().stream().map(SessionOccurrenceController::missing).toList());
     Map<Boolean, List<AdjustmentView>> adjustments =
@@ -111,62 +207,17 @@ class SessionOccurrenceController {
                     adjustment -> changes(adjustment, key),
                     Collectors.mapping(
                         SessionOccurrenceController::adjustment, Collectors.toList())));
-    model.addAttribute("adjustmentsForThis", adjustments.get(true));
-    model.addAttribute("otherAdjustments", adjustments.get(false));
-    return "occurrence";
+    page.addObject("adjustmentsForThis", adjustments.get(true));
+    page.addObject("otherAdjustments", adjustments.get(false));
+    return page;
   }
 
-  @PostMapping("/log")
-  String log(
-      @PathVariable("sessionId") String sessionId,
-      @PathVariable("date") @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate date,
-      @RequestParam("effort") int effort,
-      @RequestParam("minutes") int minutes,
-      @RequestParam("sessionType") Optional<String> sessionType) {
-    AthleteId athlete = athletes.soleAthlete();
-    OccurrenceKey key = new OccurrenceKey(sessionId, date);
-    Optional<SessionType> type =
-        sessionType
-            .filter(name -> !name.isBlank())
-            .map(name ->
-                logbook.sessionTypesOf(athlete, key).stream()
-                    .filter(t -> t.name().equals(name))
-                    .findFirst()
-                    .orElseThrow(
-                        () -> new IllegalArgumentException("unknown Session type: " + name)));
-    logbook.log(athlete, key, new SessionLog(effort, minutes, type), LocalDateTime.now(clock));
-    return "redirect:" + Labels.path(key);
-  }
-
-  @PostMapping("/skip")
-  String skip(
-      @PathVariable("sessionId") String sessionId,
-      @PathVariable("date") @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate date,
-      @RequestParam("back") Optional<String> back) {
-    OccurrenceKey key = new OccurrenceKey(sessionId, date);
-    logbook.skip(athletes.soleAthlete(), key);
-    return "redirect:" + back.filter(path -> BACK.matcher(path).matches()).orElse(Labels.path(key));
-  }
-
-  @ExceptionHandler(NoSuchElementException.class)
-  @ResponseStatus(HttpStatus.NOT_FOUND)
-  @ResponseBody
-  String notFound(NoSuchElementException e) {
-    return e.getMessage();
-  }
-
-  @ExceptionHandler(IllegalStateException.class)
-  @ResponseStatus(HttpStatus.CONFLICT)
-  @ResponseBody
-  String conflict(IllegalStateException e) {
-    return e.getMessage();
-  }
-
-  @ExceptionHandler(IllegalArgumentException.class)
-  @ResponseStatus(HttpStatus.BAD_REQUEST)
-  @ResponseBody
-  String badRequest(IllegalArgumentException e) {
-    return e.getMessage();
+  private static Optional<Integer> wholeNumber(String text) {
+    try {
+      return Optional.of(Integer.parseInt(text.strip()));
+    } catch (NumberFormatException e) {
+      return Optional.empty();
+    }
   }
 
   /** E.g. "effort 8, 60 min, Boxing · Conditioning". */
@@ -231,6 +282,12 @@ class SessionOccurrenceController {
    * @param path the page of the occurrence nothing was logged for; null for an incomplete log
    */
   record MissingLogView(String day, String time, String discipline, String what, String path) {}
+
+  /**
+   * The values in the log form: what the Athlete entered, as far as it could be parsed, or the
+   * planned minutes. A null field shows empty.
+   */
+  record LogForm(Integer effort, Integer minutes, String sessionType) {}
 
   record AdjustmentView(
       String lever, List<String> occurrences, String reason, List<ExerciseView> proposed) {}

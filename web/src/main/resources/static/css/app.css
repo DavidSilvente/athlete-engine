@@ -14,4 +14,5 @@ fieldset { border: 0; padding: 0; margin: 0; }
 button { width: 100%; font-size: 1.1rem; padding: .75rem; margin-top: 1rem; border-radius: .5rem; border: 0; background: #111827; color: #fff; }
 button.secondary { background: #fff; color: #111827; border: 1px solid #d1d5db; }
 .status { font-weight: 600; }
+.error, .notice { font-weight: 600; color: #991b1b; background: #fef2f2; border: 1px solid #fecaca; border-radius: .5rem; padding: .5rem .75rem; }
 .reason { margin: .25rem 0; }

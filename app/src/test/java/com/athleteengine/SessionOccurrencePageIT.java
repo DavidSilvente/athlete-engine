@@ -210,12 +210,121 @@ class SessionOccurrencePageIT {
 
   @Test
   void aSessionWithNoOccurrenceThatDayIsNotFound() {
-    assertThat(page("/sessions/thu-boxing/2026-12-16")).hasStatus(HttpStatus.NOT_FOUND);
+    assertThat(page("/sessions/thu-boxing/2026-12-16"))
+        .hasStatus(HttpStatus.NOT_FOUND)
+        .hasContentTypeCompatibleWith(MediaType.TEXT_HTML)
+        .bodyText()
+        .contains("<h1>Not found</h1>");
   }
 
   @Test
-  void anEffortOffTheScaleIsABadRequest() {
-    assertThat(logThursdayBoxing("Sparring", 11)).hasStatus(HttpStatus.BAD_REQUEST);
+  void anEffortOffTheScaleReRendersThePageWithTheMessageAndTheValuesEntered() {
+    assertThat(logThursday(form("11", "45", "Sparring")))
+        .hasStatus(HttpStatus.BAD_REQUEST)
+        .bodyText()
+        .contains("effort must be on the CR-10 scale: 11")
+        .containsPattern("name=\"minutes\"[^>]*value=\"45\"")
+        .containsPattern("<option value=\"Sparring\" selected")
+        .contains("name=\"effort\"");
+  }
+
+  @Test
+  void aFixedSessionLoggedWithoutItsSessionTypeReRendersThePageWithTheMessage() {
+    assertThat(logThursday(form("6", "60", null)))
+        .hasStatus(HttpStatus.BAD_REQUEST)
+        .bodyText()
+        .contains("is a Fixed session: log its Session type")
+        .containsPattern("name=\"effort\" value=\"6\"[^>]*checked")
+        .contains("<option value=\"\" disabled selected");
+  }
+
+  @Test
+  void anUnknownSessionTypeReRendersThePageWithTheMessage() {
+    assertThat(logThursday(form("6", "60", "Full Body")))
+        .hasStatus(HttpStatus.BAD_REQUEST)
+        .bodyText()
+        .contains("Unknown Session type: Full Body")
+        .contains("name=\"effort\"");
+  }
+
+  @Test
+  void nonNumericMinutesReRenderThePageWithTheMessage() {
+    assertThat(logThursday(form("6", "an hour", "Sparring")))
+        .hasStatus(HttpStatus.BAD_REQUEST)
+        .bodyText()
+        .contains("Enter the minutes as a whole number.")
+        .containsPattern("name=\"effort\" value=\"6\"[^>]*checked")
+        .containsPattern("<option value=\"Sparring\" selected");
+  }
+
+  @Test
+  void missingMinutesReRenderThePageWithTheMessage() {
+    assertThat(logThursday(form("6", null, "Sparring")))
+        .hasStatus(HttpStatus.BAD_REQUEST)
+        .bodyText()
+        .contains("Enter the minutes as a whole number.");
+  }
+
+  @Test
+  void aMissingEffortReRendersThePageWithTheMessage() {
+    assertThat(logThursday(form(null, "60", "Sparring")))
+        .hasStatus(HttpStatus.BAD_REQUEST)
+        .bodyText()
+        .contains("Choose an effort on the CR-10 scale, from 0 to 10.")
+        .containsPattern("name=\"minutes\"[^>]*value=\"60\"");
+  }
+
+  @Test
+  void invalidInputFromAStalePageShowsTheMessageEvenWithoutTheLogForm() {
+    logThursdayBoxing("Sparring", 5);
+
+    assertThat(logThursday(form("6", "", "Sparring")))
+        .hasStatus(HttpStatus.BAD_REQUEST)
+        .bodyText()
+        .contains("Enter the minutes as a whole number.")
+        .contains("Logged: effort 5, 60 min, Boxing · Sparring")
+        .doesNotContain("name=\"effort\"");
+  }
+
+  @Test
+  void loggingAnAlreadyLoggedOccurrenceShowsTheExistingLogAndTheNotice() {
+    logThursdayBoxing("Sparring", 5);
+
+    assertThat(logThursdayBoxing("Conditioning", 8))
+        .hasStatus(HttpStatus.CONFLICT)
+        .bodyText()
+        .contains("is already logged")
+        .contains("Logged: effort 5, 60 min, Boxing · Sparring")
+        .doesNotContain("name=\"effort\"", "/skip\"");
+  }
+
+  @Test
+  void skippingALoggedOccurrenceShowsItLoggedAndTheNotice() {
+    logThursdayBoxing("Sparring", 5);
+
+    assertThat(skipThursdayBoxing())
+        .hasStatus(HttpStatus.CONFLICT)
+        .bodyText()
+        .contains("is logged, so it cannot be skipped")
+        .contains("Logged: effort 5, 60 min, Boxing · Sparring")
+        .doesNotContain("name=\"effort\"", "/skip\"");
+  }
+
+  @Test
+  void loggingAnOccurrenceThatHasNotStartedShowsThePageAndTheNotice() {
+    assertThat(
+            mvc.post()
+                .uri(THU_FULL_BODY + "/log")
+                .with(user("athlete"))
+                .with(csrf())
+                .param("effort", "6")
+                .param("minutes", "75"))
+        .hasStatus(HttpStatus.CONFLICT)
+        .bodyText()
+        .contains("has not started yet")
+        .contains("<h1>Gym · Full Body</h1>")
+        .doesNotContain("name=\"effort\"")
+        .contains("action=\"/sessions/thu-full-body/2026-12-17/skip\"");
   }
 
   @Test
@@ -257,6 +366,21 @@ class SessionOccurrencePageIT {
 
   private MvcTestResult skipThursdayBoxing() {
     return mvc.post().uri(THU_BOXING + "/skip").with(user("athlete")).with(csrf()).exchange();
+  }
+
+  private static String[][] form(String effort, String minutes, String sessionType) {
+    return new String[][] {{"effort", effort}, {"minutes", minutes}, {"sessionType", sessionType}};
+  }
+
+  /** Posts the log form of Thursday boxing with {@code params}; a null value leaves it out. */
+  private MvcTestResult logThursday(String[][] params) {
+    var request = mvc.post().uri(THU_BOXING + "/log").with(user("athlete")).with(csrf());
+    for (String[] param : params) {
+      if (param[1] != null) {
+        request = request.param(param[0], param[1]);
+      }
+    }
+    return request.exchange();
   }
 
   private MvcTestResult logThursdayBoxing(String type, int effort) {
