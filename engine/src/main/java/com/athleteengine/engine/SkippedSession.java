@@ -14,7 +14,12 @@ public record SkippedSession(String plannedSessionId, LocalDate date) {
     requireNonNull(date);
   }
 
+  /** The key of the Session occurrence this skips. */
+  public OccurrenceKey occurrenceKey() {
+    return new OccurrenceKey(plannedSessionId, date);
+  }
+
   boolean isOf(SessionOccurrence occurrence) {
-    return occurrence.planned().id().equals(plannedSessionId) && occurrence.date().equals(date);
+    return occurrenceKey().equals(occurrence.key());
   }
 }

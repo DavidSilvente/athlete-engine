@@ -36,7 +36,7 @@ public record LoggedSession(
    * The key of the Session occurrence this is a log of: its planned Session and the day it started;
    * empty for an Unplanned session.
    */
-  Optional<OccurrenceKey> occurrenceKey() {
+  public Optional<OccurrenceKey> occurrenceKey() {
     return plannedSessionId.map(id -> new OccurrenceKey(id, start.toLocalDate()));
   }
 
