@@ -3,17 +3,23 @@ package com.athleteengine.persistence;
 import com.athleteengine.engine.AthleteId;
 import com.athleteengine.engine.LoggedSession;
 import com.athleteengine.engine.LoggedSessionRepository;
+import com.athleteengine.engine.OccurrenceConflictException;
+import com.athleteengine.engine.OccurrenceConflictException.Existing;
+import com.athleteengine.engine.OccurrenceKey;
 import com.athleteengine.engine.SessionType;
 import java.time.LocalDateTime;
 import java.util.List;
 import java.util.Optional;
 import java.util.OptionalInt;
+import org.springframework.dao.DuplicateKeyException;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Repository;
 import org.springframework.transaction.annotation.Transactional;
 
 @Repository
 class JdbcLoggedSessionRepository implements LoggedSessionRepository {
+
+  private static final String ONE_LOG_PER_OCCURRENCE = "logged_session_one_per_occurrence";
 
   private final JdbcClient jdbc;
 
@@ -25,9 +31,22 @@ class JdbcLoggedSessionRepository implements LoggedSessionRepository {
   @Transactional
   public void save(AthleteId athlete, LoggedSession session) {
     Long typeId = session.type().map(Catalog.of(jdbc, athlete)::idOf).orElse(null);
-    session
-        .occurrenceKey()
-        .ifPresent(key -> OccurrenceClaim.claim(jdbc, athlete, key, OccurrenceClaim.Intent.LOG));
+    Optional<OccurrenceKey> key = session.occurrenceKey();
+    key.ifPresent(
+        occurrence -> OccurrenceClaim.claim(jdbc, athlete, occurrence, OccurrenceClaim.Intent.LOG));
+    try {
+      insert(athlete, session, typeId);
+    } catch (DuplicateKeyException e) {
+      // The claim should keep a second log of an occurrence from ever reaching the insert; if one
+      // bypassed it, the index refuses it, and that is the same "already logged" conflict.
+      if (key.isPresent() && violates(e, ONE_LOG_PER_OCCURRENCE)) {
+        throw new OccurrenceConflictException(key.get(), Existing.LOGGED);
+      }
+      throw e;
+    }
+  }
+
+  private void insert(AthleteId athlete, LoggedSession session, Long typeId) {
     jdbc.sql(
             """
             insert into logged_session (athlete_id, started_at, minutes, session_type_id, effort,
@@ -42,6 +61,15 @@ class JdbcLoggedSessionRepository implements LoggedSessionRepository {
             session.effort().isPresent() ? session.effort().getAsInt() : null,
             session.plannedSessionId().orElse(null))
         .update();
+  }
+
+  /**
+   * Whether the server refused the write for {@code constraint}. PostgreSQL quotes the constraint's
+   * name in its message, untranslated whatever the server's language.
+   */
+  private static boolean violates(DuplicateKeyException e, String constraint) {
+    String message = e.getMostSpecificCause().getMessage();
+    return message != null && message.contains('"' + constraint + '"');
   }
 
   @Override

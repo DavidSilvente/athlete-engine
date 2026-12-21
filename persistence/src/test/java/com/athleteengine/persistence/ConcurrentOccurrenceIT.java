@@ -1,14 +1,19 @@
 package com.athleteengine.persistence;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatExceptionOfType;
 
 import com.athleteengine.engine.AthleteId;
 import com.athleteengine.engine.AthleteRepository;
 import com.athleteengine.engine.LoggedSession;
 import com.athleteengine.engine.LoggedSessionRepository;
 import com.athleteengine.engine.OccurrenceConflictException;
+import com.athleteengine.engine.OccurrenceConflictException.Existing;
+import com.athleteengine.engine.OccurrenceKey;
 import com.athleteengine.engine.SkippedSession;
 import com.athleteengine.engine.SkippedSessionRepository;
+import java.time.Duration;
+import java.time.Instant;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
@@ -30,8 +35,10 @@ import org.springframework.boot.jdbc.test.autoconfigure.AutoConfigureTestDatabas
 import org.springframework.boot.jdbc.test.autoconfigure.JdbcTest;
 import org.springframework.context.annotation.Import;
 import org.springframework.jdbc.core.simple.JdbcClient;
+import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionTemplate;
 
 /**
  * Concurrent requests for one Session occurrence: it ends up either logged or skipped, never both,
@@ -57,6 +64,7 @@ class ConcurrentOccurrenceIT {
   @Autowired SkippedSessionRepository skips;
   @Autowired AthleteRepository athletes;
   @Autowired JdbcClient jdbc;
+  @Autowired PlatformTransactionManager transactions;
 
   private AthleteId founder;
 
@@ -123,6 +131,82 @@ class ConcurrentOccurrenceIT {
             .hasSize(REQUESTS / 2);
       }
       forgetTheOccurrence();
+    }
+  }
+
+  @Test
+  void aLogThatSlipsPastTheClaimIsRefusedByTheIndexAsAlreadyLogged() throws Exception {
+    CountDownLatch bypassInserted = new CountDownLatch(1);
+    CountDownLatch commitBypass = new CountDownLatch(1);
+    try (ExecutorService pool = Executors.newFixedThreadPool(2)) {
+      // A write that bypasses the claim: no advisory lock, and uncommitted while save re-checks,
+      // so the re-check sees nothing and only the index stops the second log.
+      Future<?> bypass =
+          pool.submit(() ->
+              new TransactionTemplate(transactions)
+                  .executeWithoutResult(status -> {
+                    jdbc.sql(
+                            """
+                            insert into logged_session
+                              (athlete_id, started_at, minutes, planned_session_id)
+                            values (?, ?, 60, 'thu-boxing')
+                            """)
+                        .params(founder.value(), THURSDAY_9)
+                        .update();
+                    bypassInserted.countDown();
+                    awaitUninterruptibly(commitBypass);
+                  }));
+      bypassInserted.await();
+      Future<?> save = pool.submit(() -> logs.save(founder, thursdayBoxingLog(0)));
+      try {
+        awaitAnInsertWaitingOnALock();
+      } finally {
+        commitBypass.countDown();
+      }
+      bypass.get();
+
+      assertThatExceptionOfType(ExecutionException.class)
+          .isThrownBy(save::get)
+          .havingCause()
+          .isInstanceOfSatisfying(
+              OccurrenceConflictException.class,
+              conflict -> {
+                assertThat(conflict.key()).isEqualTo(new OccurrenceKey("thu-boxing", THURSDAY));
+                assertThat(conflict.existing()).isEqualTo(Existing.LOGGED);
+              });
+    }
+    assertThat(logs.startedBetween(founder, THURSDAY_9, THURSDAY_9.plusDays(1))).hasSize(1);
+  }
+
+  /** Waits until another connection's insert into logged_session blocks on a row lock. */
+  private void awaitAnInsertWaitingOnALock() throws InterruptedException {
+    Instant deadline = Instant.now().plus(Duration.ofSeconds(10));
+    while (!anInsertIsWaitingOnALock()) {
+      if (Instant.now().isAfter(deadline)) {
+        throw new AssertionError("the save's insert never waited on the bypassing insert");
+      }
+      Thread.sleep(10);
+    }
+  }
+
+  private boolean anInsertIsWaitingOnALock() {
+    return jdbc.sql(
+            """
+            select exists (
+              select 1 from pg_stat_activity
+              where pid <> pg_backend_pid() and wait_event_type = 'Lock'
+                and query like '%insert into logged_session%')
+            """)
+        .query(Boolean.class)
+        .single();
+  }
+
+  private static void awaitUninterruptibly(CountDownLatch latch) {
+    try {
+      latch.await();
+    } catch (InterruptedException e) {
+      Thread.currentThread().interrupt();
+      throw new IllegalStateException(e);
     }
   }
 
