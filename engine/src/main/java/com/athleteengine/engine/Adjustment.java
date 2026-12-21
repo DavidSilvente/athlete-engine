@@ -24,6 +24,14 @@ public sealed interface Adjustment permits SessionExchange, Cut {
   List<SessionOccurrence> occurrences();
 
   /**
+   * Whether this Adjustment changes the occurrence {@code key}: its target or, for an exchange, its
+   * partner, matched by planned Session id and date whatever the occurrences' snapshot content.
+   */
+  default boolean changes(OccurrenceKey key) {
+    return occurrences().stream().anyMatch(occurrence -> occurrence.key().equals(key));
+  }
+
+  /**
    * Whether {@code other} is the same Adjustment as this one, as far as not repeating a decided
    * Adjustment goes: same target, rule, Lever and, for an exchange, partner, occurrences matched by
    * planned Session id and date. Prescriptions, reasons and the occurrences' snapshot content may
