@@ -121,6 +121,22 @@ class JdbcLoggedSessionRepositoryIT {
             () -> jdbc.sql(insert).params(founder.value(), THURSDAY_9.plusHours(8)).update());
   }
 
+  @Test
+  void aViolationOfAnotherConstraintByAPlannedLogIsNotTakenForAnOccurrenceConflict() {
+    // Rolled back with the test's transaction: a stand-in for any other uniqueness rule.
+    jdbc.sql("create unique index one_log_per_start on logged_session (athlete_id, started_at)")
+        .update();
+    logs.save(founder, plannedLog("thu-boxing", THURSDAY_9));
+
+    assertThatExceptionOfType(DuplicateKeyException.class)
+        .isThrownBy(() -> logs.save(founder, plannedLog("thu-strength", THURSDAY_9)));
+  }
+
+  private static LoggedSession plannedLog(String plannedSessionId, LocalDateTime start) {
+    return new LoggedSession(
+        start, 60, Optional.empty(), OptionalInt.of(5), Optional.of(plannedSessionId));
+  }
+
   private static LoggedSession log(LocalDateTime start) {
     return new LoggedSession(start, 60, Optional.empty(), OptionalInt.of(5), Optional.empty());
   }
