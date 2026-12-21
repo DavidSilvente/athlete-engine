@@ -13,4 +13,9 @@ public record OccurrenceKey(String plannedSessionId, LocalDate date) {
     requireNonNull(plannedSessionId);
     requireNonNull(date);
   }
+
+  /** E.g. "thu-boxing on 2026-12-17", as the engine's messages name the occurrence. */
+  String describe() {
+    return plannedSessionId + " on " + date;
+  }
 }
