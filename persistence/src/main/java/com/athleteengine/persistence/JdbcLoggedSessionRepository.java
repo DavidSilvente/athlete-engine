@@ -3,9 +3,6 @@ package com.athleteengine.persistence;
 import com.athleteengine.engine.AthleteId;
 import com.athleteengine.engine.LoggedSession;
 import com.athleteengine.engine.LoggedSessionRepository;
-import com.athleteengine.engine.OccurrenceConflictException;
-import com.athleteengine.engine.OccurrenceConflictException.Existing;
-import com.athleteengine.engine.OccurrenceKey;
 import com.athleteengine.engine.SessionType;
 import java.time.LocalDateTime;
 import java.util.List;
@@ -29,17 +26,8 @@ class JdbcLoggedSessionRepository implements LoggedSessionRepository {
   public void save(AthleteId athlete, LoggedSession session) {
     Long typeId = session.type().map(Catalog.of(jdbc, athlete)::idOf).orElse(null);
     session
-        .plannedSessionId()
-        .ifPresent(plannedSessionId -> {
-          var key = new OccurrenceKey(plannedSessionId, session.start().toLocalDate());
-          OccurrenceLock.take(jdbc, athlete, key);
-          if (OccurrenceLock.isSkipped(jdbc, athlete, key)) {
-            throw new OccurrenceConflictException(key, Existing.SKIPPED);
-          }
-          if (OccurrenceLock.isLogged(jdbc, athlete, key)) {
-            throw new OccurrenceConflictException(key, Existing.LOGGED);
-          }
-        });
+        .occurrenceKey()
+        .ifPresent(key -> OccurrenceClaim.claim(jdbc, athlete, key, OccurrenceClaim.Intent.LOG));
     jdbc.sql(
             """
             insert into logged_session (athlete_id, started_at, minutes, session_type_id, effort,
