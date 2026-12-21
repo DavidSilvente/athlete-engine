@@ -28,7 +28,7 @@ public sealed interface Adjustment permits SessionExchange, Cut {
    * partner, matched by planned Session id and date whatever the occurrences' snapshot content.
    */
   default boolean changes(OccurrenceKey key) {
-    return occurrences().stream().anyMatch(occurrence -> occurrence.key().equals(key));
+    return keys(this).contains(key);
   }
 
   /**

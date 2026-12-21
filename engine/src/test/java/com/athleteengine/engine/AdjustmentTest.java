@@ -17,7 +17,7 @@ import org.junit.jupiter.api.Test;
 /** Which Session occurrences an Adjustment changes, matched by planned Session id and date. */
 class AdjustmentTest {
 
-  private static final SessionType FULL_BODY =
+  private static final SessionType GYM_SESSION =
       new SessionType(
           new Discipline("Gym"),
           "Full Body",
@@ -28,49 +28,49 @@ class AdjustmentTest {
               new PrescribedExercise(
                   "Back squat", BodyRegion.LOWER_BODY, 4, new RepsInReserve(2))));
 
-  private static final SessionOccurrence THURSDAY_FULL_BODY =
-      occurrence("thu-full-body", THURSDAY, LocalDate.of(2026, 12, 17));
-  private static final SessionOccurrence SATURDAY_UPPER =
-      occurrence("sat-upper", SATURDAY, LocalDate.of(2026, 12, 19));
-  private static final SessionOccurrence TUESDAY_UPPER =
-      occurrence("tue-upper", TUESDAY, LocalDate.of(2026, 12, 15));
+  private static final SessionOccurrence THURSDAY_OCCURRENCE =
+      occurrence("thu-gym", THURSDAY, LocalDate.of(2026, 12, 17));
+  private static final SessionOccurrence SATURDAY_OCCURRENCE =
+      occurrence("sat-gym", SATURDAY, LocalDate.of(2026, 12, 19));
+  private static final SessionOccurrence TUESDAY_OCCURRENCE =
+      occurrence("tue-gym", TUESDAY, LocalDate.of(2026, 12, 15));
 
   private static final Adjustment CUT =
       new IntensityCut(
-          THURSDAY_FULL_BODY,
+          THURSDAY_OCCURRENCE,
           new IntensityCutSize(2, new Fraction(1, 10)),
           PRESCRIPTION,
           AdjustmentRule.R3_SYSTEMIC,
           "Hard conditioning this morning");
   private static final Adjustment EXCHANGE =
       new SessionExchange(
-          THURSDAY_FULL_BODY,
-          SATURDAY_UPPER,
+          THURSDAY_OCCURRENCE,
+          SATURDAY_OCCURRENCE,
           AdjustmentRule.R1_LOWER_BODY_CLASH,
           "Lower-body clash after this morning's conditioning");
 
   @Test
   void aCutChangesOnlyItsTarget() {
-    assertThat(CUT.changes(THURSDAY_FULL_BODY.key())).isTrue();
-    assertThat(CUT.changes(SATURDAY_UPPER.key())).isFalse();
+    assertThat(CUT.changes(THURSDAY_OCCURRENCE.key())).isTrue();
+    assertThat(CUT.changes(SATURDAY_OCCURRENCE.key())).isFalse();
   }
 
   @Test
   void anExchangeChangesBothItsTargetAndItsPartner() {
-    assertThat(EXCHANGE.changes(THURSDAY_FULL_BODY.key())).isTrue();
-    assertThat(EXCHANGE.changes(SATURDAY_UPPER.key())).isTrue();
+    assertThat(EXCHANGE.changes(THURSDAY_OCCURRENCE.key())).isTrue();
+    assertThat(EXCHANGE.changes(SATURDAY_OCCURRENCE.key())).isTrue();
   }
 
   @Test
   void neitherChangesAnUnrelatedOccurrence() {
-    assertThat(CUT.changes(TUESDAY_UPPER.key())).isFalse();
-    assertThat(EXCHANGE.changes(TUESDAY_UPPER.key())).isFalse();
+    assertThat(CUT.changes(TUESDAY_OCCURRENCE.key())).isFalse();
+    assertThat(EXCHANGE.changes(TUESDAY_OCCURRENCE.key())).isFalse();
   }
 
   @Test
   void anOccurrenceOfTheSameSessionOnAnotherDateIsUnrelated() {
     OccurrenceKey nextThursday =
-        new OccurrenceKey(THURSDAY_FULL_BODY.key().plannedSessionId(), LocalDate.of(2026, 12, 24));
+        new OccurrenceKey(THURSDAY_OCCURRENCE.key().plannedSessionId(), LocalDate.of(2026, 12, 24));
 
     assertThat(CUT.changes(nextThursday)).isFalse();
   }
@@ -79,6 +79,6 @@ class AdjustmentTest {
     return new SessionOccurrence(
         date,
         new PrescribedSession(
-            id, FULL_BODY, day, LocalTime.of(17, 0), Duration.ofMinutes(75), PRESCRIPTION));
+            id, GYM_SESSION, day, LocalTime.of(17, 0), Duration.ofMinutes(75), PRESCRIPTION));
   }
 }
