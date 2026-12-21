@@ -11,6 +11,7 @@ import static org.assertj.core.api.Assertions.tuple;
 
 import com.athleteengine.engine.DemandProfile.Level;
 import com.athleteengine.engine.Intensity.RepsInReserve;
+import com.athleteengine.engine.OccurrenceConflictException.Existing;
 import java.time.DayOfWeek;
 import java.time.Duration;
 import java.time.LocalDate;
@@ -18,10 +19,12 @@ import java.time.LocalDateTime;
 import java.time.LocalTime;
 import java.util.ArrayList;
 import java.util.Comparator;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.NoSuchElementException;
 import java.util.Optional;
 import java.util.OptionalInt;
+import java.util.Set;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
 
@@ -64,14 +67,13 @@ class LogbookTest {
   private static final SessionLog CONDITIONING_AT_8 =
       new SessionLog(8, 60, Optional.of(CONDITIONING));
 
-  private final InMemorySkips skips = new InMemorySkips();
-  private final InMemoryLogs logs = new InMemoryLogs(skips);
+  private final InMemoryOccurrences occurrences = new InMemoryOccurrences();
   private final Logbook logbook =
       new Logbook(
           new FoundersAthlete(),
           new FoundersPlan(new Plan(List.of(TUE_UPPER, THU_BOXING, THU_FULL_BODY, SAT_UPPER))),
-          logs,
-          skips,
+          occurrences.logs(),
+          occurrences.skips(),
           new AdjustmentEngine());
 
   @Test
@@ -135,8 +137,8 @@ class LogbookTest {
 
   @Test
   void aSkipLandingWhileTheOccurrenceIsBeingLoggedRefusesTheLog() {
-    logs.beforeNextSave(
-        () -> skips.save(ATHLETE, new SkippedSession(THU_BOXING.id(), THURSDAY_DATE)));
+    occurrences.beforeNextWrite(() ->
+        occurrences.skips().save(ATHLETE, new SkippedSession(THU_BOXING.id(), THURSDAY_DATE)));
 
     assertThatIllegalStateException()
         .isThrownBy(
@@ -147,7 +149,7 @@ class LogbookTest {
 
   @Test
   void aSecondLogLandingWhileTheOccurrenceIsBeingLoggedRefusesTheLog() {
-    logs.beforeNextSave(() ->
+    occurrences.beforeNextWrite(() ->
         logbook.log(
             ATHLETE,
             THURSDAY_BOXING,
@@ -165,7 +167,7 @@ class LogbookTest {
 
   @Test
   void aLogLandingWhileTheOccurrenceIsBeingSkippedRefusesTheSkip() {
-    skips.beforeNextSave(
+    occurrences.beforeNextWrite(
         () -> logbook.log(ATHLETE, THURSDAY_BOXING, CONDITIONING_AT_8, AFTER_THURSDAY_BOXING));
 
     assertThatIllegalStateException()
@@ -277,82 +279,86 @@ class LogbookTest {
   }
 
   /**
-   * Honours the port's contract: refuses a planned log whose occurrence is already skipped or
-   * logged. {@link #beforeNextSave} lands a concurrent request between the Logbook's checks and the
-   * write.
+   * The saved logs and skips behind both repository doubles. It holds the ports' conflict rule
+   * once: a Session occurrence is logged or skipped, never both, and logged at most once; skipping
+   * it again changes nothing. {@link #beforeNextWrite} lands a concurrent request between the
+   * Logbook's up-front checks and the next write, whether a log or a skip.
    */
-  private static final class InMemoryLogs implements LoggedSessionRepository {
-    private final InMemorySkips skips;
-    private final List<LoggedSession> saved = new ArrayList<>();
-    private Runnable beforeNextSave = () -> {};
-
-    InMemoryLogs(InMemorySkips skips) {
-      this.skips = skips;
-      skips.logs = this;
+  private static final class InMemoryOccurrences {
+    private enum Write {
+      LOG,
+      SKIP
     }
 
-    void beforeNextSave(Runnable concurrentRequest) {
-      beforeNextSave = concurrentRequest;
+    private final List<LoggedSession> logs = new ArrayList<>();
+    private final Set<SkippedSession> skips = new LinkedHashSet<>();
+    private Runnable beforeNextWrite = () -> {};
+
+    void beforeNextWrite(Runnable concurrentRequest) {
+      beforeNextWrite = concurrentRequest;
     }
 
-    @Override
-    public void save(AthleteId athlete, LoggedSession session) {
-      Runnable concurrentRequest = beforeNextSave;
-      beforeNextSave = () -> {};
+    LoggedSessionRepository logs() {
+      return new LoggedSessionRepository() {
+        @Override
+        public void save(AthleteId athlete, LoggedSession session) {
+          landConcurrentRequest();
+          session.occurrenceKey().ifPresent(key -> claim(key, Write.LOG));
+          logs.add(session);
+        }
+
+        @Override
+        public List<LoggedSession> startedBetween(
+            AthleteId athlete, LocalDateTime from, LocalDateTime to) {
+          return logs.stream()
+              .filter(s -> !s.start().isBefore(from) && s.start().isBefore(to))
+              .sorted(Comparator.comparing(LoggedSession::start))
+              .toList();
+        }
+      };
+    }
+
+    SkippedSessionRepository skips() {
+      return new SkippedSessionRepository() {
+        @Override
+        public void save(AthleteId athlete, SkippedSession skipped) {
+          landConcurrentRequest();
+          claim(skipped.occurrenceKey(), Write.SKIP);
+          skips.add(skipped);
+        }
+
+        @Override
+        public List<SkippedSession> datedBetween(AthleteId athlete, LocalDate from, LocalDate to) {
+          return skips.stream()
+              .filter(s -> !s.date().isBefore(from) && s.date().isBefore(to))
+              .toList();
+        }
+      };
+    }
+
+    private void landConcurrentRequest() {
+      Runnable concurrentRequest = beforeNextWrite;
+      beforeNextWrite = () -> {};
       concurrentRequest.run();
-      session
-          .occurrenceKey()
-          .ifPresent(key -> {
-            if (skips.saved.contains(new SkippedSession(key.plannedSessionId(), key.date()))) {
-              throw new OccurrenceConflictException(
-                  key, OccurrenceConflictException.Existing.SKIPPED);
-            }
-            if (saved.stream()
-                .anyMatch(logged -> logged.occurrenceKey().equals(Optional.of(key)))) {
-              throw new OccurrenceConflictException(
-                  key, OccurrenceConflictException.Existing.LOGGED);
-            }
+    }
+
+    /** Anything already there refuses a log; only a log refuses a skip. */
+    private void claim(OccurrenceKey key, Write write) {
+      stateOf(key)
+          .filter(state -> write == Write.LOG || state == Existing.LOGGED)
+          .ifPresent(state -> {
+            throw new OccurrenceConflictException(key, state);
           });
-      saved.add(session);
     }
 
-    @Override
-    public List<LoggedSession> startedBetween(
-        AthleteId athlete, LocalDateTime from, LocalDateTime to) {
-      return saved.stream()
-          .filter(s -> !s.start().isBefore(from) && s.start().isBefore(to))
-          .sorted(Comparator.comparing(LoggedSession::start))
-          .toList();
-    }
-  }
-
-  /** Honours the port's contract: refuses to skip an occurrence that is already logged. */
-  private static final class InMemorySkips implements SkippedSessionRepository {
-    private final List<SkippedSession> saved = new ArrayList<>();
-    private InMemoryLogs logs;
-    private Runnable beforeNextSave = () -> {};
-
-    void beforeNextSave(Runnable concurrentRequest) {
-      beforeNextSave = concurrentRequest;
-    }
-
-    @Override
-    public void save(AthleteId athlete, SkippedSession skipped) {
-      Runnable concurrentRequest = beforeNextSave;
-      beforeNextSave = () -> {};
-      concurrentRequest.run();
-      var key = new OccurrenceKey(skipped.plannedSessionId(), skipped.date());
-      if (logs.saved.stream().anyMatch(logged -> logged.occurrenceKey().equals(Optional.of(key)))) {
-        throw new OccurrenceConflictException(key, OccurrenceConflictException.Existing.LOGGED);
+    private Optional<Existing> stateOf(OccurrenceKey key) {
+      if (logs.stream().anyMatch(log -> log.occurrenceKey().equals(Optional.of(key)))) {
+        return Optional.of(Existing.LOGGED);
       }
-      if (!saved.contains(skipped)) {
-        saved.add(skipped);
+      if (skips.stream().anyMatch(skip -> skip.occurrenceKey().equals(key))) {
+        return Optional.of(Existing.SKIPPED);
       }
-    }
-
-    @Override
-    public List<SkippedSession> datedBetween(AthleteId athlete, LocalDate from, LocalDate to) {
-      return saved.stream().filter(s -> !s.date().isBefore(from) && s.date().isBefore(to)).toList();
+      return Optional.empty();
     }
   }
 }
