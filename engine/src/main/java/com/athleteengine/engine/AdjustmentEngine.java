@@ -219,7 +219,7 @@ public final class AdjustmentEngine {
       if (plannedByKey.containsKey(key)
           && sessions.stream()
               .anyMatch(logged -> logged.occurrenceKey().equals(Optional.of(key)))) {
-        throw new IllegalArgumentException(describe(key) + " is both logged and skipped");
+        throw new IllegalArgumentException(key.describe() + " is both logged and skipped");
       }
     }
   }
@@ -301,21 +301,17 @@ public final class AdjustmentEngine {
       OccurrenceKey target = adjustment.target().key();
       if (decision.appliesToTarget() && !acceptedByRule.add(Map.entry(target, adjustment.rule()))) {
         throw new IllegalArgumentException(
-            adjustment.rule() + " has two accepted adjustments on " + describe(target));
+            adjustment.rule() + " has two accepted adjustments on " + target.describe());
       }
       if (adjustment instanceof SessionExchange) {
         for (SessionOccurrence occurrence : decision.appliesTo()) {
           if (!exchanged.add(occurrence.key())) {
             throw new IllegalArgumentException(
-                describe(occurrence.key()) + " is in two accepted exchanges");
+                occurrence.key().describe() + " is in two accepted exchanges");
           }
         }
       }
     }
-  }
-
-  private static String describe(OccurrenceKey key) {
-    return key.plannedSessionId() + " on " + key.date();
   }
 
   private static Optional<SessionType> prescribedType(PlannedSession planned) {

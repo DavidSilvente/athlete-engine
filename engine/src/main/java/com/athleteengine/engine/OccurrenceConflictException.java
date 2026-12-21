@@ -23,9 +23,7 @@ public final class OccurrenceConflictException extends RuntimeException {
 
   public OccurrenceConflictException(OccurrenceKey key, Existing existing) {
     super(
-        requireNonNull(key).plannedSessionId()
-            + " on "
-            + key.date()
+        requireNonNull(key).describe()
             + " is already "
             + requireNonNull(existing).name().toLowerCase(Locale.ROOT));
     this.key = key;

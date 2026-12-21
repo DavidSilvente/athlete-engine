@@ -2,6 +2,7 @@ package com.athleteengine.engine;
 
 import static java.util.Objects.requireNonNull;
 
+import com.athleteengine.engine.OccurrenceConflictException.Existing;
 import java.time.DayOfWeek;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
@@ -43,22 +44,22 @@ public final class Logbook {
     SessionOccurrence occurrence = occurrence(athlete, key);
     if (occurrence.planned() instanceof FixedSession && log.type().isEmpty()) {
       throw new IllegalArgumentException(
-          describe(key) + " is a Fixed session: log its Session type");
+          key.describe() + " is a Fixed session: log its Session type");
     }
     log.type()
         .filter(type -> !type.discipline().equals(occurrence.planned().discipline()))
         .ifPresent(type -> {
           throw new IllegalArgumentException(
-              type.displayName() + " is not a Session type of " + describe(key));
+              type.displayName() + " is not a Session type of " + key.describe());
         });
     if (occurrence.start().isAfter(now)) {
-      throw new IllegalStateException(describe(key) + " has not started yet");
+      throw new IllegalStateException(key.describe() + " has not started yet");
     }
     if (isSkipped(athlete, key)) {
-      throw new IllegalStateException(describe(key) + " is skipped, so it cannot be logged");
+      throw new IllegalStateException(cannotLog(key, Existing.SKIPPED));
     }
     if (loggedSession(athlete, key).isPresent()) {
-      throw new IllegalStateException(describe(key) + " is already logged");
+      throw new IllegalStateException(cannotLog(key, Existing.LOGGED));
     }
     try {
       logs.save(
@@ -70,11 +71,7 @@ public final class Logbook {
               OptionalInt.of(log.effort()),
               Optional.of(key.plannedSessionId())));
     } catch (OccurrenceConflictException e) {
-      throw switch (e.existing()) {
-        case SKIPPED ->
-            new IllegalStateException(describe(key) + " is skipped, so it cannot be logged", e);
-        case LOGGED -> new IllegalStateException(describe(key) + " is already logged", e);
-      };
+      throw new IllegalStateException(cannotLog(key, e.existing()), e);
     }
   }
 
@@ -82,13 +79,32 @@ public final class Logbook {
   public void skip(AthleteId athlete, OccurrenceKey key) {
     SessionOccurrence occurrence = occurrence(athlete, key);
     if (loggedSession(athlete, key).isPresent()) {
-      throw new IllegalStateException(describe(key) + " is logged, so it cannot be skipped");
+      throw new IllegalStateException(cannotSkip(key));
     }
     try {
       skips.save(athlete, new SkippedSession(occurrence.planned().id(), occurrence.date()));
     } catch (OccurrenceConflictException e) {
-      throw new IllegalStateException(describe(key) + " is logged, so it cannot be skipped", e);
+      throw new IllegalStateException(cannotSkip(key), e);
     }
+  }
+
+  /**
+   * Why the occurrence {@code key} cannot be logged when it is already {@code existing}, whether
+   * the up-front check or the repository's conflict found it.
+   */
+  private static String cannotLog(OccurrenceKey key, Existing existing) {
+    return switch (existing) {
+      case SKIPPED -> key.describe() + " is skipped, so it cannot be logged";
+      case LOGGED -> key.describe() + " is already logged";
+    };
+  }
+
+  /**
+   * Why the logged occurrence {@code key} cannot be skipped, whether the up-front check or the
+   * repository's conflict found it. Skipping it again is not a conflict.
+   */
+  private static String cannotSkip(OccurrenceKey key) {
+    return key.describe() + " is logged, so it cannot be skipped";
   }
 
   /** The engine's Evaluation of the Athlete's week around {@code now}. */
@@ -119,10 +135,6 @@ public final class Logbook {
   public boolean isSkipped(AthleteId athlete, OccurrenceKey key) {
     return skips.datedBetween(athlete, key.date(), key.date().plusDays(1)).stream()
         .anyMatch(skipped -> skipped.plannedSessionId().equals(key.plannedSessionId()));
-  }
-
-  private static String describe(OccurrenceKey key) {
-    return key.plannedSessionId() + " on " + key.date();
   }
 
   /**
