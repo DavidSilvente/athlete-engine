@@ -319,10 +319,10 @@ class SessionOccurrenceController {
           case VolumeCut cut -> "Cut volume";
           case IntensityCut cut -> "Cut intensity";
         };
-    String decide = Labels.path(key) + "/adjustments/" + proposal.id();
+    String decisionPath = Labels.path(key) + "/adjustments/" + proposal.id();
     return new AdjustmentView(
-        decide + "/accept",
-        decide + "/reject",
+        decisionPath + "/accept",
+        decisionPath + "/reject",
         lever,
         adjustment.occurrences().stream()
             .map(occurrence ->

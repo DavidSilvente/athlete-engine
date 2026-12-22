@@ -34,6 +34,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
+import org.springframework.dao.DataRetrievalFailureException;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Repository;
 import org.springframework.transaction.annotation.Transactional;
@@ -152,7 +153,7 @@ class JdbcAdjustmentRepository implements AdjustmentRepository {
             "status <> 'PENDING' and target_date >= ? and target_date < ?",
             List.of(from, to))
         .stream()
-        .map(Row::decided)
+        .map(Row::decisionOrThrow)
         .toList();
   }
 
@@ -322,7 +323,8 @@ class JdbcAdjustmentRepository implements AdjustmentRepository {
                   adjusted,
                   rule,
                   reason);
-          default -> throw new IllegalStateException("unknown lever: " + rs.getString("lever"));
+          default ->
+              throw new DataRetrievalFailureException("unknown lever: " + rs.getString("lever"));
         };
     String status = rs.getString("status");
     Optional<String> rejectionReason = Optional.ofNullable(rs.getString("rejection_reason"));
@@ -341,8 +343,12 @@ class JdbcAdjustmentRepository implements AdjustmentRepository {
     return history
         .occurrencePlannedAt(key, proposedAt)
         .orElseThrow(() ->
-            new IllegalStateException(
-                "no occurrence " + key + " in the Plan as it was at " + proposedAt));
+            new DataRetrievalFailureException(
+                "stored adjustment refers to "
+                    + key
+                    + ", which the Plan as it was at "
+                    + proposedAt
+                    + " did not plan"));
   }
 
   private static PrescribedExercise exercise(ResultSet rs) throws SQLException {
@@ -358,7 +364,7 @@ class JdbcAdjustmentRepository implements AdjustmentRepository {
 
   /** A stored Adjustment, and its decision unless it is pending. */
   private record Row(long id, Adjustment adjustment, Optional<DecidedAdjustment> decision) {
-    DecidedAdjustment decided() {
+    DecidedAdjustment decisionOrThrow() {
       return decision.orElseThrow();
     }
   }

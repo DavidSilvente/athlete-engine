@@ -50,7 +50,7 @@ class StatsController {
         week.acceptanceRate().isPresent()
             ? week.accepted()
                 + " of "
-                + (week.accepted() + week.rejected())
+                + week.decided()
                 + " accepted ("
                 + percent(week.acceptanceRate().getAsDouble())
                 + ")"

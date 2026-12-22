@@ -11,8 +11,8 @@ import java.util.OptionalDouble;
  * its Session occurrences planned and completed so far.
  *
  * @param monday the week's first day
- * @param planned the occurrences that have started, or were skipped beforehand; a Skipped session
- *     is planned but not completed
+ * @param planned the occurrences that have started by now, or were skipped beforehand; a Skipped
+ *     session is planned but not completed
  * @param completed the planned occurrences the Athlete logged
  * @param accepted the accepted Adjustments targeting an occurrence of the week
  * @param rejected the rejected Adjustments targeting an occurrence of the week
@@ -33,9 +33,15 @@ public record WeekStats(LocalDate monday, int planned, int completed, int accept
     return planned == 0 ? OptionalDouble.empty() : OptionalDouble.of((double) completed / planned);
   }
 
+  /** The Adjustments the Athlete accepted or rejected. */
+  public int decided() {
+    return accepted + rejected;
+  }
+
   /** Accepted over decided; empty when the Athlete decided none. */
   public OptionalDouble acceptanceRate() {
-    int decided = accepted + rejected;
-    return decided == 0 ? OptionalDouble.empty() : OptionalDouble.of((double) accepted / decided);
+    return decided() == 0
+        ? OptionalDouble.empty()
+        : OptionalDouble.of((double) accepted / decided());
   }
 }

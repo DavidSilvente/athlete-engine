@@ -85,10 +85,10 @@ class LogbookTest {
   void loggingThursdayConditioningAtEightProposesTheExchangeAndTheIntensityCut() {
     logbook.log(ATHLETE, THURSDAY_BOXING, CONDITIONING_AT_8, AFTER_THURSDAY_BOXING);
 
-    EvaluatedWeek evaluation = logbook.evaluate(ATHLETE, AFTER_THURSDAY_BOXING);
+    EvaluatedWeek week = logbook.evaluate(ATHLETE, AFTER_THURSDAY_BOXING);
 
-    assertThat(evaluation.missingLogs()).isEmpty();
-    assertThat(evaluation.adjustments())
+    assertThat(week.missingLogs()).isEmpty();
+    assertThat(week.adjustments())
         .extracting(Adjustment::lever, Adjustment::occurrences)
         .containsExactly(
             tuple(

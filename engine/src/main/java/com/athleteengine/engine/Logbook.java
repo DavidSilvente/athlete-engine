@@ -198,7 +198,7 @@ public final class Logbook {
           occurrences.stream()
               .filter(occurrence -> mondayOf(occurrence.date()).equals(week))
               .filter(occurrence ->
-                  occurrence.start().isBefore(now) || skipped.contains(occurrence.key()))
+                  !occurrence.start().isAfter(now) || skipped.contains(occurrence.key()))
               .map(SessionOccurrence::key)
               .toList();
       weeks.add(
