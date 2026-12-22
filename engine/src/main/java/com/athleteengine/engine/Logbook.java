@@ -122,14 +122,12 @@ public final class Logbook {
    * on last, this and next week, accepted ones in acceptance order. Reads only.
    */
   public Evaluation evaluate(AthleteId athlete, LocalDateTime now) {
-    LocalDate monday = mondayOf(now.toLocalDate());
-    LocalDate from = monday.minusWeeks(1);
-    LocalDate to = monday.plusWeeks(2);
+    EvaluatedSpan span = EvaluatedSpan.around(now);
     return engine.evaluate(
         plans.history(athlete),
-        logs.startedBetween(athlete, from.atStartOfDay(), to.atStartOfDay()),
-        skips.datedBetween(athlete, from, to),
-        adjustments.decidedTargeting(athlete, from, to),
+        logs.startedBetween(athlete, span.from().atStartOfDay(), span.to().atStartOfDay()),
+        skips.datedBetween(athlete, span.from(), span.to()),
+        adjustments.decidedTargeting(athlete, span.from(), span.to()),
         athletes.ruleSettings(athlete),
         athletes.disciplinePriority(athlete),
         now);

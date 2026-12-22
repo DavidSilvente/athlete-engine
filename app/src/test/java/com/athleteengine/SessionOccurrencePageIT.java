@@ -12,6 +12,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
@@ -53,9 +54,17 @@ class SessionOccurrencePageIT {
   private static final String SAT_UPPER = "/sessions/sat-upper/2026-12-19";
   private static final String FOR_THIS_SESSION = "For this Session";
   private static final String OTHER_ADJUSTMENTS = "Other Adjustments in the next 24 h";
+  private static final String NOT_SHOWN =
+      "Adjustments are not shown for occurrences before last week";
 
   @Autowired MockMvcTester mvc;
   @Autowired JdbcClient jdbc;
+  @Autowired MovableClock clock;
+
+  @BeforeEach
+  void startRightAfterThursdayBoxing() {
+    clock.moveTo(AfterThursdayBoxing.NOW);
+  }
 
   @Test
   void requiresLogin() {
@@ -444,6 +453,44 @@ class SessionOccurrencePageIT {
         .containsPattern("(?s)href=\"/sessions/thu-boxing/2026-12-17\".*Logged");
   }
 
+  @Test
+  void anOccurrenceTwoWeeksBackShowsThePlansPrescriptionAndSaysAdjustmentsAreNotShown() {
+    logThursdayBoxing("Conditioning", 8);
+    assertThat(decide(THU_FULL_BODY, "Cut intensity", "accept")).hasRedirectedUrl(THU_FULL_BODY);
+
+    clock.moveTo(Instant.parse("2026-12-31T09:30:00Z"));
+
+    assertThat(body(THU_FULL_BODY))
+        .containsPattern("(?s)<h1>Gym · Full Body</h1>.*" + NOT_SHOWN + ".*Back squat.*4 × 80% 1RM")
+        .doesNotContain("Adjusted", "4 × 72% 1RM");
+  }
+
+  @Test
+  void anOccurrenceOfLastWeekShowsItsAcceptedCutAndNoNotShownNotice() {
+    logThursdayBoxing("Conditioning", 8);
+    assertThat(decide(THU_FULL_BODY, "Cut intensity", "accept")).hasRedirectedUrl(THU_FULL_BODY);
+
+    clock.moveTo(Instant.parse("2026-12-24T09:30:00Z"));
+
+    assertThat(body(THU_FULL_BODY))
+        .containsPattern("(?s)<h1>Gym · Full Body</h1>.*Adjusted.*Back squat.*4 × 72% 1RM")
+        .doesNotContain(NOT_SHOWN);
+  }
+
+  @Test
+  void aFixedSessionOccurrenceTwoWeeksBackSaysNothingAboutAdjustments() {
+    clock.moveTo(Instant.parse("2026-12-31T09:30:00Z"));
+
+    assertThat(body(THU_BOXING)).contains("<h1>Boxing</h1>").doesNotContain(NOT_SHOWN);
+  }
+
+  @Test
+  void anOccurrenceTwoWeeksBackCanStillBeLogged() {
+    clock.moveTo(Instant.parse("2026-12-31T09:30:00Z"));
+
+    assertThat(body(THU_FULL_BODY)).contains(NOT_SHOWN, "name=\"effort\"");
+  }
+
   private MvcTestResult page(String uri) {
     return mvc.get().uri(uri).with(user("athlete")).exchange();
   }
@@ -523,13 +570,44 @@ class SessionOccurrencePageIT {
         .exchange();
   }
 
-  /** Thursday 17 December 2026, 10:30 in Madrid. */
+  /** Thursday 17 December 2026, 10:30 in Madrid, unless a test moves the clock. */
   @TestConfiguration(proxyBeanMethods = false)
   static class AfterThursdayBoxing {
+    static final Instant NOW = Instant.parse("2026-12-17T09:30:00Z");
+
     @Bean
     @Primary
-    Clock afterThursdayBoxing() {
-      return Clock.fixed(Instant.parse("2026-12-17T09:30:00Z"), ZoneId.of("Europe/Madrid"));
+    MovableClock afterThursdayBoxing() {
+      return new MovableClock(NOW);
+    }
+  }
+
+  /** A clock in Madrid that stands still at an instant until a test moves it. */
+  static final class MovableClock extends Clock {
+    private static final ZoneId MADRID = ZoneId.of("Europe/Madrid");
+    private volatile Instant instant;
+
+    MovableClock(Instant instant) {
+      this.instant = instant;
+    }
+
+    void moveTo(Instant instant) {
+      this.instant = instant;
+    }
+
+    @Override
+    public ZoneId getZone() {
+      return MADRID;
+    }
+
+    @Override
+    public Clock withZone(ZoneId zone) {
+      return Clock.fixed(instant, zone);
+    }
+
+    @Override
+    public Instant instant() {
+      return instant;
     }
   }
 }
