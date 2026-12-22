@@ -70,6 +70,10 @@ _Avoid_: Scheduled session, slot, instance
 The Session type and Prescription a non-fixed Session occurrence will actually hold: the Plan's as it was at the occurrence's start, then any accepted exchange (taking the partner's content from that same Plan), then accepted cuts applied in acceptance order. Adjustment rules evaluate Effective content, never the Plan's.
 _Avoid_: Current content, adjusted session
 
+**Evaluated span**:
+The three weeks, Monday to Sunday, that the engine evaluates around now: last week, this week and next week. Only Session occurrences in it have Effective content; an older one is shown with the Plan's content as it was at its start, without its accepted Adjustments.
+_Avoid_: Window (the look-back window is a different, shorter span), horizon, evaluation period
+
 **Prescription**:
 The exercises, sets and target intensity planned for a non-fixed Session. Fixed sessions have no Prescription, only a day, time and duration.
 _Avoid_: Workout template, routine
