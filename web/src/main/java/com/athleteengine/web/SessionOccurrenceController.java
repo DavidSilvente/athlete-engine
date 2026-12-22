@@ -47,12 +47,13 @@ import org.springframework.web.server.ResponseStatusException;
 import org.springframework.web.servlet.ModelAndView;
 
 /**
- * The page of one Session occurrence: its Effective content, log it once it has started, or mark it
- * as skipped, and see the engine's current Evaluation (the Adjustments for the next 24 h, or what
- * to log first), accepting or rejecting each Adjustment. The Adjustments are grouped into those
- * that change this occurrence and the others, none hidden. Every visit re-evaluates and stores
- * nothing; a decision names its Adjustment by rule, Lever and occurrences (ADR 0008). Saving or
- * deciding returns to the page, so the outcome shows on the same screen.
+ * The page of one Session occurrence: its Effective content (for a non-fixed occurrence before last
+ * week, the Plan's content, saying its Adjustments are not shown), log it once it has started, or
+ * mark it as skipped, and see the engine's current Evaluation (the Adjustments for the next 24 h,
+ * or what to log first), accepting or rejecting each Adjustment. The Adjustments are grouped into
+ * those that change this occurrence and the others, none hidden. Every visit re-evaluates and
+ * stores nothing; a decision names its Adjustment by rule, Lever and occurrences (ADR 0008). Saving
+ * or deciding returns to the page, so the outcome shows on the same screen.
  */
 @Controller
 @RequestMapping("/sessions/{sessionId}/{date}")
@@ -249,6 +250,7 @@ class SessionOccurrenceController {
     boolean skipped = logbook.isSkipped(athlete, key);
     boolean open = log.isEmpty() && !skipped;
     var planned = occurrence.planned();
+    boolean fixed = planned instanceof FixedSession;
     Evaluation week = logbook.evaluate(athlete, now);
     Optional<SessionContent> effective = week.effectiveContent(key);
     ModelAndView page = new ModelAndView("occurrence", status);
@@ -257,17 +259,18 @@ class SessionOccurrenceController {
     page.addObject("day", Labels.day(key.date()));
     page.addObject("time", planned.time().toString());
     page.addObject("title", Labels.title(planned, effective));
-    page.addObject("fixed", planned instanceof FixedSession);
+    page.addObject("fixed", fixed);
     page.addObject("minutes", planned.duration().toMinutes());
     page.addObject("exercises", Labels.exercises(planned, effective));
     page.addObject("change", change(planned, effective).orElse(null));
+    page.addObject("adjustmentsNotShown", !fixed && week.span().startsAfter(key));
     page.addObject("logged", log.map(SessionOccurrenceController::logged).orElse(null));
     page.addObject("skipped", skipped);
     page.addObject("canLog", open && !occurrence.start().isAfter(now));
     page.addObject("canSkip", open);
     page.addObject(
         "sessionTypes",
-        planned instanceof FixedSession
+        fixed
             ? logbook.sessionTypesOf(athlete, key).stream().map(SessionType::name).toList()
             : List.of());
     page.addObject(

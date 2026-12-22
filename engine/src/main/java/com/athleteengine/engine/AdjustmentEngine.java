@@ -1,11 +1,8 @@
 package com.athleteengine.engine;
 
 import com.athleteengine.engine.MissingLog.Field;
-import java.time.DayOfWeek;
 import java.time.Duration;
-import java.time.LocalDate;
 import java.time.LocalDateTime;
-import java.time.temporal.TemporalAdjusters;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.EnumSet;
@@ -72,7 +69,8 @@ public final class AdjustmentEngine {
       DisciplinePriority priority,
       LocalDateTime now) {
     LocalDateTime windowStart = now.minus(settings.lookBackWindow());
-    List<SessionOccurrence> allOccurrences = occurrences(history, now);
+    EvaluatedSpan span = EvaluatedSpan.around(now);
+    List<SessionOccurrence> allOccurrences = history.occurrencesBetween(span.from(), span.to());
     Map<OccurrenceKey, PlannedSession> plannedByKey =
         allOccurrences.stream()
             .collect(Collectors.toMap(SessionOccurrence::key, SessionOccurrence::planned));
@@ -146,7 +144,7 @@ public final class AdjustmentEngine {
     }
     if (!missingLogs.isEmpty()) {
       missingLogs.sort(Comparator.comparing(MissingLog::sessionStart));
-      return new Evaluation(List.of(), missingLogs, week.contents());
+      return new Evaluation(span, List.of(), missingLogs, week.contents());
     }
 
     List<Adjustment> adjustments = new ArrayList<>();
@@ -177,7 +175,7 @@ public final class AdjustmentEngine {
         }
       }
     }
-    return new Evaluation(adjustments, List.of(), week.contents());
+    return new Evaluation(span, adjustments, List.of(), week.contents());
   }
 
   /**
@@ -328,11 +326,5 @@ public final class AdjustmentEngine {
 
   private static boolean isLogOf(LoggedSession logged, SessionOccurrence occurrence) {
     return logged.occurrenceKey().equals(Optional.of(occurrence.key()));
-  }
-
-  /** Occurrences in last, this and next week, ordered by start (ADR 0006). */
-  private static List<SessionOccurrence> occurrences(PlanHistory history, LocalDateTime now) {
-    LocalDate monday = now.toLocalDate().with(TemporalAdjusters.previousOrSame(DayOfWeek.MONDAY));
-    return history.occurrencesBetween(monday.minusWeeks(1), monday.plusWeeks(2));
   }
 }
