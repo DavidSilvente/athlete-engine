@@ -37,7 +37,12 @@ import org.springframework.test.web.servlet.assertj.MvcTestResult;
     })
 @AutoConfigureMockMvc
 @Import({TestcontainersConfiguration.class, SessionOccurrencePageIT.AfterThursdayBoxing.class})
-@Sql(statements = {"delete from logged_session", "delete from skipped_session"})
+@Sql(
+    statements = {
+      "delete from logged_session",
+      "delete from skipped_session",
+      "delete from adjustment"
+    })
 class SessionOccurrencePageIT {
 
   private static final String THU_BOXING = "/sessions/thu-boxing/2026-12-17";
@@ -328,6 +333,66 @@ class SessionOccurrencePageIT {
   }
 
   @Test
+  void acceptingTheIntensityCutShowsThursdayFullBodyWithItsAdjustedPrescription() {
+    logThursdayBoxing("Conditioning", 8);
+
+    assertThat(decide(THU_FULL_BODY, "Cut intensity", "accept")).hasRedirectedUrl(THU_FULL_BODY);
+
+    assertThat(body(THU_FULL_BODY))
+        .containsPattern(
+            "(?s)<h1>Gym · Full Body</h1>.*Adjusted.*Back squat.*4 × 72% 1RM.*<h2>Adjustments</h2>")
+        .doesNotContain("<h3>Cut intensity</h3>");
+    assertThat(body("/plan")).containsPattern("(?s)Gym · Full Body.*Back squat.*4 × 72% 1RM");
+  }
+
+  @Test
+  void acceptingTheExchangeGivesThursdayTheUpperSessionAndLeavesThePlanAsItWas() {
+    logThursdayBoxing("Conditioning", 8);
+
+    assertThat(decide(THU_FULL_BODY, "Exchange", "accept")).hasRedirectedUrl(THU_FULL_BODY);
+
+    assertThat(body(THU_FULL_BODY))
+        .contains("<h1>Gym · Upper</h1>", "Exchanged")
+        .containsPattern("(?s)<h1>.*Bench press.*4 × 80% 1RM.*<h2>Adjustments</h2>");
+    assertThat(body(SAT_UPPER)).contains("<h1>Gym · Full Body</h1>");
+    assertThat(body("/plan"))
+        .containsPattern("(?s)Thu 17 Dec.*17:00.*Gym · Upper.*Sat 19 Dec.*Gym · Full Body");
+  }
+
+  @Test
+  void rejectingTheExchangeWithAReasonProposesTheVolumeCutInstead() {
+    logThursdayBoxing("Conditioning", 8);
+
+    assertThat(decide(THU_FULL_BODY, "Exchange", "reject", "reason", "I want to squat today"))
+        .hasRedirectedUrl(THU_FULL_BODY);
+
+    assertThat(group(THU_FULL_BODY, FOR_THIS_SESSION))
+        .contains("Cut volume", "Cut intensity")
+        .doesNotContain("<h3>Exchange</h3>");
+  }
+
+  @Test
+  void decidingAProposalTheEngineNoLongerMakesShowsThePageAndTheNotice() {
+    logThursdayBoxing("Conditioning", 8);
+    String accept = decisionPath(THU_FULL_BODY, "Cut intensity", "accept");
+    skip(THU_FULL_BODY);
+
+    assertThat(mvc.post().uri(accept).with(user("athlete")).with(csrf()))
+        .hasStatus(HttpStatus.CONFLICT)
+        .bodyText()
+        .contains("This Adjustment is no longer proposed")
+        .contains("<h1>Gym · Full Body</h1>");
+  }
+
+  @Test
+  void aLoggedSessionShowsItsSessionLoad() {
+    logThursdayBoxing("Conditioning", 8);
+
+    assertThat(body(THU_BOXING))
+        .contains("Logged: effort 8, 60 min, Boxing · Conditioning · load 480");
+  }
+
+  @Test
   void thePlanLinksEachOccurrenceAndShowsWhatWasLogged() {
     logThursdayBoxing("Sparring", 5);
 
@@ -358,6 +423,37 @@ class SessionOccurrencePageIT {
             .matcher(body(uri));
     assertThat(group.find()).as("%s has a \"%s\" group", uri, heading).isTrue();
     return group.group(1);
+  }
+
+  /**
+   * The path of the {@code decision} ("accept" or "reject") form of the Adjustment headed {@code
+   * lever} on the page at {@code uri}; fails if absent.
+   */
+  private String decisionPath(String uri, String lever, String decision) {
+    Matcher form =
+        Pattern.compile(
+                "(?s)<h3>"
+                    + Pattern.quote(lever)
+                    + "</h3>.*?action=\"([^\"]*/adjustments/\\d+/"
+                    + decision
+                    + ")\"")
+            .matcher(body(uri));
+    assertThat(form.find()).as("%s has a %s form for %s", uri, decision, lever).isTrue();
+    return form.group(1);
+  }
+
+  /** Posts the {@code decision} form of the Adjustment headed {@code lever} on {@code uri}. */
+  private MvcTestResult decide(String uri, String lever, String decision, String... params) {
+    var request =
+        mvc.post().uri(decisionPath(uri, lever, decision)).with(user("athlete")).with(csrf());
+    for (int i = 0; i < params.length; i += 2) {
+      request = request.param(params[i], params[i + 1]);
+    }
+    return request.exchange();
+  }
+
+  private MvcTestResult skip(String uri) {
+    return mvc.post().uri(uri + "/skip").with(user("athlete")).with(csrf()).exchange();
   }
 
   private static int occurrencesOf(String text, String part) {

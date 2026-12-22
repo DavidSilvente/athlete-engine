@@ -42,6 +42,18 @@ public record PlanHistory(List<PlanVersion> versions) {
     return inForceAt(instant).flatMap(version -> version.plan().session(id));
   }
 
+  /**
+   * The occurrence {@code key} as the version in force at {@code instant} plans it; empty when that
+   * version does not plan its Session on that day. An Adjustment is proposed before its occurrences
+   * start, from the version then in force, so this rebuilds the occurrences of a stored proposal
+   * from the instant it was proposed.
+   */
+  public Optional<SessionOccurrence> occurrencePlannedAt(OccurrenceKey key, LocalDateTime instant) {
+    return sessionAt(key.plannedSessionId(), instant)
+        .filter(planned -> planned.day() == key.date().getDayOfWeek())
+        .map(planned -> new SessionOccurrence(key.date(), planned));
+  }
+
   /** Whether some version plans a Session with {@code id}. */
   boolean everPlanned(String id) {
     return versions.stream().anyMatch(version -> version.plan().session(id).isPresent());

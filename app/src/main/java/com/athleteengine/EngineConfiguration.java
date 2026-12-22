@@ -1,6 +1,7 @@
 package com.athleteengine;
 
 import com.athleteengine.engine.AdjustmentEngine;
+import com.athleteengine.engine.AdjustmentRepository;
 import com.athleteengine.engine.AthleteRepository;
 import com.athleteengine.engine.Logbook;
 import com.athleteengine.engine.LoggedSessionRepository;
@@ -18,7 +19,8 @@ class EngineConfiguration {
       AthleteRepository athletes,
       PlanRepository plans,
       LoggedSessionRepository logs,
-      SkippedSessionRepository skips) {
-    return new Logbook(athletes, plans, logs, skips, new AdjustmentEngine());
+      SkippedSessionRepository skips,
+      AdjustmentRepository adjustments) {
+    return new Logbook(athletes, plans, logs, skips, adjustments, new AdjustmentEngine());
   }
 }

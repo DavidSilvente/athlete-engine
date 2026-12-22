@@ -9,11 +9,13 @@ import com.athleteengine.engine.PlannedSession;
 import com.athleteengine.engine.PrescribedExercise;
 import com.athleteengine.engine.PrescribedSession;
 import com.athleteengine.engine.Prescription;
+import com.athleteengine.engine.SessionContent;
 import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.time.format.DateTimeFormatter;
 import java.util.List;
 import java.util.Locale;
+import java.util.Optional;
 
 /** How the pages name days, Sessions and Prescriptions. */
 final class Labels {
@@ -34,6 +36,26 @@ final class Labels {
       case FixedSession fixed -> fixed.discipline().name();
       case PrescribedSession prescribed -> prescribed.type().displayName();
     };
+  }
+
+  /**
+   * The title of an occurrence as it will be done: its Effective content's Session type, or the
+   * Plan's when it has none (a Fixed session, or one outside last, this and next week).
+   */
+  static String title(PlannedSession planned, Optional<SessionContent> effective) {
+    return effective.map(content -> content.type().displayName()).orElseGet(() -> title(planned));
+  }
+
+  /** The exercises of an occurrence as it will be done: its Effective content's, or the Plan's. */
+  static List<ExerciseView> exercises(PlannedSession planned, Optional<SessionContent> effective) {
+    return effective
+        .map(SessionContent::prescription)
+        .or(() ->
+            planned instanceof PrescribedSession prescribed
+                ? Optional.of(prescribed.prescription())
+                : Optional.empty())
+        .map(Labels::exercises)
+        .orElse(List.of());
   }
 
   /** The page of a Session occurrence, e.g. "/sessions/thu-boxing/2026-12-17". */

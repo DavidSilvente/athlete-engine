@@ -19,13 +19,16 @@ import java.time.LocalDateTime;
 import java.time.LocalTime;
 import java.util.ArrayList;
 import java.util.Comparator;
+import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.NoSuchElementException;
 import java.util.Optional;
 import java.util.OptionalInt;
 import java.util.Set;
 import java.util.UUID;
+import java.util.function.Function;
 import org.junit.jupiter.api.Test;
 
 /** The core loop over the founder's week of 14 December 2026: log or skip, then evaluate. */
@@ -68,19 +71,21 @@ class LogbookTest {
       new SessionLog(8, 60, Optional.of(CONDITIONING));
 
   private final InMemoryOccurrences occurrences = new InMemoryOccurrences();
+  private final InMemoryAdjustments adjustments = new InMemoryAdjustments();
   private final Logbook logbook =
       new Logbook(
           new FoundersAthlete(),
           new FoundersPlan(new Plan(List.of(TUE_UPPER, THU_BOXING, THU_FULL_BODY, SAT_UPPER))),
           occurrences.logs(),
           occurrences.skips(),
+          adjustments,
           new AdjustmentEngine());
 
   @Test
   void loggingThursdayConditioningAtEightProposesTheExchangeAndTheIntensityCut() {
     logbook.log(ATHLETE, THURSDAY_BOXING, CONDITIONING_AT_8, AFTER_THURSDAY_BOXING);
 
-    Evaluation evaluation = logbook.evaluate(ATHLETE, AFTER_THURSDAY_BOXING);
+    EvaluatedWeek evaluation = logbook.evaluate(ATHLETE, AFTER_THURSDAY_BOXING);
 
     assertThat(evaluation.missingLogs()).isEmpty();
     assertThat(evaluation.adjustments())
@@ -93,6 +98,94 @@ class LogbookTest {
                     new SessionOccurrence(SATURDAY_DATE, SAT_UPPER))),
             tuple(
                 Lever.CUT_INTENSITY, List.of(new SessionOccurrence(THURSDAY_DATE, THU_FULL_BODY))));
+  }
+
+  @Test
+  void acceptingTheIntensityCutEasesThursdayFullBodyAndTheEngineProposesItNoMore() {
+    logbook.log(ATHLETE, THURSDAY_BOXING, CONDITIONING_AT_8, AFTER_THURSDAY_BOXING);
+
+    logbook.accept(ATHLETE, proposed(Lever.CUT_INTENSITY).id(), AFTER_THURSDAY_BOXING);
+
+    EvaluatedWeek week = logbook.evaluate(ATHLETE, AFTER_THURSDAY_BOXING);
+    assertThat(week.effectiveContent(THURSDAY_FULL_BODY))
+        .map(SessionContent::prescription)
+        .contains(
+            new Prescription(
+                List.of(
+                    new PrescribedExercise(
+                        "Exercise", BodyRegion.LOWER_BODY, 4, new RepsInReserve(4)))));
+    assertThat(week.adjustments())
+        .extracting(Adjustment::lever)
+        .doesNotContain(Lever.CUT_INTENSITY);
+  }
+
+  @Test
+  void aRejectedExchangeIsNeverProposedAgainAndItsRuleFallsBackToCuttingVolume() {
+    logbook.log(ATHLETE, THURSDAY_BOXING, CONDITIONING_AT_8, AFTER_THURSDAY_BOXING);
+
+    logbook.reject(
+        ATHLETE,
+        proposed(Lever.EXCHANGE).id(),
+        Optional.of("I want to squat today"),
+        AFTER_THURSDAY_BOXING);
+
+    assertThat(logbook.evaluate(ATHLETE, AFTER_THURSDAY_BOXING).adjustments())
+        .extracting(Adjustment::lever)
+        .containsExactly(Lever.CUT_VOLUME, Lever.CUT_INTENSITY);
+  }
+
+  @Test
+  void theSameProposalKeepsItsIdFromOneEvaluationToTheNext() {
+    logbook.log(ATHLETE, THURSDAY_BOXING, CONDITIONING_AT_8, AFTER_THURSDAY_BOXING);
+
+    assertThat(proposed(Lever.CUT_INTENSITY)).isEqualTo(proposed(Lever.CUT_INTENSITY));
+  }
+
+  @Test
+  void aProposalTheEngineNoLongerMakesCannotBeDecided() {
+    logbook.log(ATHLETE, THURSDAY_BOXING, CONDITIONING_AT_8, AFTER_THURSDAY_BOXING);
+    long cut = proposed(Lever.CUT_INTENSITY).id();
+    logbook.skip(ATHLETE, THURSDAY_FULL_BODY);
+
+    assertThatIllegalStateException()
+        .isThrownBy(() -> logbook.accept(ATHLETE, cut, AFTER_THURSDAY_BOXING))
+        .withMessage("This Adjustment is no longer proposed");
+    assertThatIllegalStateException()
+        .isThrownBy(() -> logbook.reject(ATHLETE, cut, Optional.empty(), AFTER_THURSDAY_BOXING));
+  }
+
+  @Test
+  void aDecidedAdjustmentCannotBeDecidedAgain() {
+    logbook.log(ATHLETE, THURSDAY_BOXING, CONDITIONING_AT_8, AFTER_THURSDAY_BOXING);
+    long cut = proposed(Lever.CUT_INTENSITY).id();
+    logbook.accept(ATHLETE, cut, AFTER_THURSDAY_BOXING);
+
+    assertThatIllegalStateException()
+        .isThrownBy(() -> logbook.reject(ATHLETE, cut, Optional.empty(), AFTER_THURSDAY_BOXING));
+  }
+
+  @Test
+  void eachWeekCountsTheDecidedAdjustmentsAndTheOccurrencesPlannedAndCompletedSoFar() {
+    logbook.skip(ATHLETE, new OccurrenceKey(TUE_UPPER.id(), THURSDAY_DATE.minusDays(2)));
+    logbook.log(ATHLETE, THURSDAY_BOXING, CONDITIONING_AT_8, AFTER_THURSDAY_BOXING);
+    logbook.reject(ATHLETE, proposed(Lever.EXCHANGE).id(), Optional.empty(), AFTER_THURSDAY_BOXING);
+    logbook.accept(ATHLETE, proposed(Lever.CUT_INTENSITY).id(), AFTER_THURSDAY_BOXING);
+
+    // This week so far: Tuesday's skipped Upper and Thursday's logged boxing; Thursday's Full Body
+    // has not started. Last week: all four planned, none logged.
+    assertThat(logbook.weeklyStats(ATHLETE, AFTER_THURSDAY_BOXING))
+        .startsWith(
+            new WeekStats(LocalDate.of(2026, 12, 14), 2, 1, 1, 1),
+            new WeekStats(LocalDate.of(2026, 12, 7), 4, 0, 0, 0));
+  }
+
+  @Test
+  void adherenceAndAcceptanceRateAreEmptyWithNothingToCount() {
+    WeekStats week = new WeekStats(LocalDate.of(2026, 12, 14), 0, 0, 0, 0);
+
+    assertThat(week.adherence()).isEmpty();
+    assertThat(week.acceptanceRate()).isEmpty();
+    assertThat(new WeekStats(LocalDate.of(2026, 12, 14), 4, 3, 1, 2).adherence()).hasValue(0.75);
   }
 
   @Test
@@ -231,6 +324,14 @@ class LogbookTest {
     assertThat(logbook.sessionTypesOf(ATHLETE, THURSDAY_BOXING)).containsExactly(CONDITIONING);
   }
 
+  /** The proposal pulling {@code lever} in the Evaluation right after Thursday boxing. */
+  private ProposedAdjustment proposed(Lever lever) {
+    return logbook.evaluate(ATHLETE, AFTER_THURSDAY_BOXING).proposals().stream()
+        .filter(proposal -> proposal.adjustment().lever() == lever)
+        .findFirst()
+        .orElseThrow();
+  }
+
   private static PrescribedSession gym(
       String id, DayOfWeek day, SessionType type, BodyRegion region) {
     return new PrescribedSession(
@@ -359,6 +460,65 @@ class LogbookTest {
         return Optional.of(Existing.SKIPPED);
       }
       return Optional.empty();
+    }
+  }
+
+  /**
+   * The Adjustments behind the repository double: pending proposals, superseded by each Evaluation,
+   * and decisions in the order they were made.
+   */
+  private static final class InMemoryAdjustments implements AdjustmentRepository {
+    private final Map<Long, Adjustment> pending = new LinkedHashMap<>();
+    private final List<DecidedAdjustment> decided = new ArrayList<>();
+    private long nextId = 1;
+
+    @Override
+    public List<ProposedAdjustment> replacePending(
+        AthleteId athlete, List<Adjustment> proposals, LocalDateTime now) {
+      Map<Long, Adjustment> kept = new LinkedHashMap<>();
+      List<ProposedAdjustment> stored = new ArrayList<>();
+      for (Adjustment proposal : proposals) {
+        long id =
+            pending.entrySet().stream()
+                .filter(entry -> entry.getValue().isSameAs(proposal))
+                .map(Map.Entry::getKey)
+                .findFirst()
+                .orElseGet(() -> nextId++);
+        kept.put(id, proposal);
+        stored.add(new ProposedAdjustment(id, proposal));
+      }
+      pending.clear();
+      pending.putAll(kept);
+      return stored;
+    }
+
+    @Override
+    public boolean accept(AthleteId athlete, long id, LocalDateTime now) {
+      return decide(id, DecidedAdjustment::accepted);
+    }
+
+    @Override
+    public boolean reject(AthleteId athlete, long id, Optional<String> reason, LocalDateTime now) {
+      return decide(id, adjustment -> DecidedAdjustment.rejected(adjustment, reason));
+    }
+
+    @Override
+    public List<DecidedAdjustment> decidedTargeting(
+        AthleteId athlete, LocalDate from, LocalDate to) {
+      return decided.stream()
+          .filter(d ->
+              !d.adjustment().target().date().isBefore(from)
+                  && d.adjustment().target().date().isBefore(to))
+          .toList();
+    }
+
+    private boolean decide(long id, Function<Adjustment, DecidedAdjustment> decision) {
+      Adjustment adjustment = pending.remove(id);
+      if (adjustment == null) {
+        return false;
+      }
+      decided.add(decision.apply(adjustment));
+      return true;
     }
   }
 }

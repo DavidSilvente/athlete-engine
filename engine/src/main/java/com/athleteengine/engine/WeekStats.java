@@ -1,0 +1,41 @@
+package com.athleteengine.engine;
+
+import static java.util.Objects.requireNonNull;
+
+import java.time.DayOfWeek;
+import java.time.LocalDate;
+import java.util.OptionalDouble;
+
+/**
+ * How one week went, to tell whether the engine is right: its Adjustments the Athlete decided, and
+ * its Session occurrences planned and completed so far.
+ *
+ * @param monday the week's first day
+ * @param planned the occurrences that have started, or were skipped beforehand; a Skipped session
+ *     is planned but not completed
+ * @param completed the planned occurrences the Athlete logged
+ * @param accepted the accepted Adjustments targeting an occurrence of the week
+ * @param rejected the rejected Adjustments targeting an occurrence of the week
+ */
+public record WeekStats(LocalDate monday, int planned, int completed, int accepted, int rejected) {
+  public WeekStats {
+    requireNonNull(monday);
+    if (monday.getDayOfWeek() != DayOfWeek.MONDAY) {
+      throw new IllegalArgumentException("a week starts on a Monday, not on " + monday);
+    }
+    if (completed < 0 || completed > planned || accepted < 0 || rejected < 0) {
+      throw new IllegalArgumentException("inconsistent counts for the week of " + monday);
+    }
+  }
+
+  /** Completed over planned; empty when nothing was planned so far. */
+  public OptionalDouble adherence() {
+    return planned == 0 ? OptionalDouble.empty() : OptionalDouble.of((double) completed / planned);
+  }
+
+  /** Accepted over decided; empty when the Athlete decided none. */
+  public OptionalDouble acceptanceRate() {
+    int decided = accepted + rejected;
+    return decided == 0 ? OptionalDouble.empty() : OptionalDouble.of((double) accepted / decided);
+  }
+}

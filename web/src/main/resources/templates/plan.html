@@ -12,6 +12,7 @@
 <body>
   <main>
     <h1>This week</h1>
+    <p><a th:href="@{/stats}">Weekly stats</a></p>
     <section th:each="day : ${days}">
       <h2 th:text="${day.label}">Mon 14 Dec</h2>
       <p th:if="${day.sessions.isEmpty()}">Rest</p>

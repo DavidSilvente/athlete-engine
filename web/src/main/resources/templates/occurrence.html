@@ -19,6 +19,7 @@
       <span th:text="|${minutes} min|">75 min</span>
       <small th:if="${fixed}">· Fixed</small>
     </p>
+    <p class="status" th:if="${change}" th:text="${change}">Adjusted: an accepted Adjustment changed the planned Prescription</p>
     <ul th:unless="${exercises.isEmpty()}">
       <li th:each="exercise : ${exercises}">
         <span th:text="${exercise.name}">Back squat</span>:
@@ -105,6 +106,15 @@
           <span th:text="${exercise.dose}">4 × 72% 1RM</span>
         </li>
       </ul>
+      <form method="post" th:action="@{${adjustment.acceptPath}}">
+        <button type="submit">Accept</button>
+      </form>
+      <form method="post" th:action="@{${adjustment.rejectPath}}">
+        <label>Why not? <small>(optional)</small>
+          <input type="text" name="reason" maxlength="500">
+        </label>
+        <button type="submit" class="secondary">Reject</button>
+      </form>
     </article>
   </th:block>
 </body>

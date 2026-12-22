@@ -1,0 +1,25 @@
+<!doctype html>
+<html lang="en" xmlns:th="http://www.thymeleaf.org">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#111827">
+  <title>Weekly stats · Athlete Engine</title>
+  <link rel="manifest" th:href="@{/manifest.webmanifest}">
+  <link rel="icon" type="image/svg+xml" th:href="@{/icons/icon.svg}">
+  <link rel="stylesheet" th:href="@{/css/app.css}">
+</head>
+<body>
+  <main>
+    <p><a th:href="@{/plan}">← This week</a></p>
+    <h1>Weekly stats</h1>
+    <p>Adherence counts the Sessions planned so far: started, or skipped beforehand. The acceptance rate counts the Adjustments you accepted or rejected.</p>
+    <p th:if="${weeks.isEmpty()}">Nothing planned yet.</p>
+    <article th:each="week : ${weeks}">
+      <h2 th:text="|Week of ${week.monday}|">Week of Mon 14 Dec</h2>
+      <p>Adherence: <span th:text="${week.adherence}">3 of 4 completed (75%)</span></p>
+      <p>Acceptance rate: <span th:text="${week.acceptance}">1 of 2 accepted (50%)</span></p>
+    </article>
+  </main>
+</body>
+</html>
