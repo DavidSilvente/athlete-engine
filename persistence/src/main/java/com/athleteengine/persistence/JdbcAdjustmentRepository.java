@@ -44,7 +44,9 @@ import org.springframework.transaction.annotation.Transactional;
  * Prescription are the proposal as the engine made it when the Athlete decided it. Reading a row
  * back rebuilds its occurrences from the Plan version in force when it was proposed. Decisions for
  * one Athlete are serialised by an advisory lock, so that two requests cannot both decide the same
- * Adjustment.
+ * Adjustment. The lock also makes acceptance order the order decisions were stored in, which is the
+ * order of their identity {@code id}: decisions come back in it, whatever {@code decided_at} the
+ * caller recorded, so that time is history and orders nothing.
  */
 @Repository
 class JdbcAdjustmentRepository implements AdjustmentRepository {
@@ -228,7 +230,7 @@ class JdbcAdjustmentRepository implements AdjustmentRepository {
                 + COLUMNS
                 + " from adjustment where athlete_id = ? and "
                 + condition
-                + " order by decided_at, id")
+                + " order by id")
         .params(all)
         .query((rs, row) -> row(rs, history, proposed))
         .list();

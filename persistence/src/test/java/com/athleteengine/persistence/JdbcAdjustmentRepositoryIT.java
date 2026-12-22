@@ -100,6 +100,26 @@ class JdbcAdjustmentRepositoryIT {
   }
 
   @Test
+  void acceptancesAtTheSameTimeComeBackInAcceptanceOrder() {
+    assertThat(adjustments.accept(founder, exchange, NOW)).isTrue();
+    assertThat(adjustments.accept(founder, intensityCut, NOW)).isTrue();
+
+    assertThat(adjustments.decidedTargeting(founder, MONDAY, MONDAY.plusWeeks(1)))
+        .containsExactly(
+            DecidedAdjustment.accepted(exchange), DecidedAdjustment.accepted(intensityCut));
+  }
+
+  @Test
+  void acceptanceOrderIsTheOrderOfAcceptingNotTheTimeEachCarries() {
+    assertThat(adjustments.accept(founder, intensityCut, NOW.plusMinutes(2))).isTrue();
+    assertThat(adjustments.accept(founder, exchange, NOW.plusMinutes(1))).isTrue();
+
+    assertThat(adjustments.decidedTargeting(founder, MONDAY, MONDAY.plusWeeks(1)))
+        .containsExactly(
+            DecidedAdjustment.accepted(intensityCut), DecidedAdjustment.accepted(exchange));
+  }
+
+  @Test
   void aRejectionKeepsItsReason() {
     assertThat(adjustments.reject(founder, volumeCut, Optional.of("I feel fresh"), NOW)).isTrue();
 
