@@ -4,7 +4,7 @@ import static java.time.temporal.TemporalAdjusters.previousOrSame;
 
 import com.athleteengine.engine.AthleteId;
 import com.athleteengine.engine.AthleteRepository;
-import com.athleteengine.engine.EvaluatedWeek;
+import com.athleteengine.engine.Evaluation;
 import com.athleteengine.engine.FixedSession;
 import com.athleteengine.engine.Logbook;
 import com.athleteengine.engine.PlanRepository;
@@ -45,7 +45,7 @@ class WeekPlanController {
   @GetMapping("/plan")
   String plan(Model model) {
     AthleteId athlete = athletes.soleAthlete();
-    EvaluatedWeek week = logbook.evaluate(athlete, LocalDateTime.now(clock));
+    Evaluation week = logbook.evaluate(athlete, LocalDateTime.now(clock));
     LocalDate monday = LocalDate.now(clock).with(previousOrSame(DayOfWeek.MONDAY));
     List<SessionOccurrence> occurrences =
         plans.history(athlete).occurrencesBetween(monday, monday.plusWeeks(1));
@@ -64,7 +64,7 @@ class WeekPlanController {
     return "plan";
   }
 
-  private SessionView session(AthleteId athlete, SessionOccurrence occurrence, EvaluatedWeek week) {
+  private SessionView session(AthleteId athlete, SessionOccurrence occurrence, Evaluation week) {
     var planned = occurrence.planned();
     Optional<SessionContent> effective = week.effectiveContent(occurrence.key());
     String status =

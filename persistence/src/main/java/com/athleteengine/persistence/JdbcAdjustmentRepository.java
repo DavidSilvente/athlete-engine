@@ -1,6 +1,7 @@
 package com.athleteengine.persistence;
 
 import com.athleteengine.engine.Adjustment;
+import com.athleteengine.engine.AdjustmentKey;
 import com.athleteengine.engine.AdjustmentRepository;
 import com.athleteengine.engine.AdjustmentRule;
 import com.athleteengine.engine.AthleteId;
@@ -17,7 +18,6 @@ import com.athleteengine.engine.PlanHistory;
 import com.athleteengine.engine.PlanRepository;
 import com.athleteengine.engine.PrescribedExercise;
 import com.athleteengine.engine.Prescription;
-import com.athleteengine.engine.ProposedAdjustment;
 import com.athleteengine.engine.SessionExchange;
 import com.athleteengine.engine.SessionOccurrence;
 import com.athleteengine.engine.VolumeCut;
@@ -28,23 +28,25 @@ import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.Arrays;
-import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
-import java.util.Set;
 import org.springframework.dao.DataRetrievalFailureException;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Repository;
 import org.springframework.transaction.annotation.Transactional;
 
 /**
- * Adjustments in the {@code adjustment} table. A row keeps what the engine needs (ADR 0005): the
- * rule, the Lever, the operation and its occurrences by planned Session id and date; the reason and
- * a cut's proposed Prescription are the proposal as shown. Reading a row back rebuilds its
- * occurrences from the Plan version in force when it was proposed. Writes for one Athlete are
- * serialised by an advisory lock, so that two Evaluations cannot both insert the same proposal.
+ * Decided Adjustments in the {@code adjustment} table, one row per decision; proposals are never
+ * stored (ADR 0008). A row keeps what the engine needs (ADR 0005): the rule, the Lever, the
+ * operation and its occurrences by planned Session id and date; the reason and a cut's proposed
+ * Prescription are the proposal as the engine made it when the Athlete decided it. Reading a row
+ * back rebuilds its occurrences from the Plan version in force when it was proposed. Decisions for
+ * one Athlete are serialised by an advisory lock, so that two requests cannot both decide the same
+ * Adjustment. The lock also makes acceptance order the order decisions were stored in, which is the
+ * order of their identity {@code id}: decisions come back in it, whatever {@code decided_at} the
+ * caller recorded, so that time is history and orders nothing.
  */
 @Repository
 class JdbcAdjustmentRepository implements AdjustmentRepository {
@@ -90,71 +92,21 @@ class JdbcAdjustmentRepository implements AdjustmentRepository {
 
   @Override
   @Transactional
-  public List<ProposedAdjustment> replacePending(
-      AthleteId athlete, List<Adjustment> proposals, LocalDateTime now) {
-    lock(athlete);
-    Map<Long, Adjustment> pending = new LinkedHashMap<>();
-    rows(athlete, "status = 'PENDING'", List.of())
-        .forEach(row -> pending.put(row.id(), row.adjustment()));
-    Set<Long> kept = new HashSet<>();
-    List<ProposedAdjustment> stored = new ArrayList<>();
-    for (Adjustment proposal : proposals) {
-      Optional<Long> same =
-          pending.entrySet().stream()
-              .filter(entry -> !kept.contains(entry.getKey()))
-              .filter(entry -> entry.getValue().isSameAs(proposal))
-              .map(Map.Entry::getKey)
-              .findFirst();
-      long id =
-          same.isPresent() ? update(same.get(), proposal, now) : insert(athlete, proposal, now);
-      kept.add(id);
-      stored.add(new ProposedAdjustment(id, proposal));
-    }
-    pending.keySet().stream()
-        .filter(id -> !kept.contains(id))
-        .forEach(id -> jdbc.sql("delete from adjustment where id = ?").param(id).update());
-    return stored;
+  public boolean accept(AthleteId athlete, Adjustment adjustment, LocalDateTime now) {
+    return decide(athlete, DecidedAdjustment.accepted(adjustment), now);
   }
 
   @Override
   @Transactional
-  public boolean accept(AthleteId athlete, long id, LocalDateTime now) {
-    lock(athlete);
-    return jdbc.sql(
-                """
-                update adjustment set status = 'ACCEPTED', decided_at = ?
-                where id = ? and athlete_id = ? and status = 'PENDING'
-                """)
-            .params(now, id, athlete.value())
-            .update()
-        == 1;
-  }
-
-  @Override
-  @Transactional
-  public boolean reject(AthleteId athlete, long id, Optional<String> reason, LocalDateTime now) {
-    lock(athlete);
-    return jdbc.sql(
-                """
-                update adjustment
-                set status = 'REJECTED', decided_at = ?, rejection_reason = ?
-                where id = ? and athlete_id = ? and status = 'PENDING'
-                """)
-            .params(now, reason.orElse(null), id, athlete.value())
-            .update()
-        == 1;
+  public boolean reject(
+      AthleteId athlete, Adjustment adjustment, Optional<String> reason, LocalDateTime now) {
+    return decide(athlete, DecidedAdjustment.rejected(adjustment, reason), now);
   }
 
   @Override
   @Transactional(readOnly = true)
   public List<DecidedAdjustment> decidedTargeting(AthleteId athlete, LocalDate from, LocalDate to) {
-    return rows(
-            athlete,
-            "status <> 'PENDING' and target_date >= ? and target_date < ?",
-            List.of(from, to))
-        .stream()
-        .map(Row::decisionOrThrow)
-        .toList();
+    return decisions(athlete, "target_date >= ? and target_date < ?", List.of(from, to));
   }
 
   /** Holds the Athlete's Adjustments until the transaction ends. */
@@ -165,47 +117,54 @@ class JdbcAdjustmentRepository implements AdjustmentRepository {
         .single();
   }
 
-  private long insert(AthleteId athlete, Adjustment proposal, LocalDateTime now) {
-    List<Object> params = new ArrayList<>();
-    params.add(athlete.value());
-    params.add(proposal.rule().name());
-    params.add(proposal.lever().name());
-    params.add(proposal.target().planned().id());
-    params.add(proposal.target().date());
-    params.add(
-        proposal instanceof SessionExchange exchange ? exchange.partner().planned().id() : null);
-    params.add(proposal instanceof SessionExchange exchange ? exchange.partner().date() : null);
-    params.addAll(content(proposal, now));
-    return jdbc.sql(
-            """
-            insert into adjustment (athlete_id, status, rule, lever, target_session_id,
-              target_date, partner_session_id, partner_date,
-            """
-                + CONTENT_COLUMNS
-                + ") values (?, 'PENDING', ?, ?, ?, ?, ?, ?, "
-                + CONTENT_VALUES
-                + ") returning id")
-        .params(params)
-        .query(Long.class)
-        .single();
-  }
-
   /**
-   * Writes {@code proposal}'s reason, operation and proposed Prescription on the row {@code id},
-   * which already holds the same rule, Lever and occurrences, as proposed at {@code now}.
+   * Stores {@code decision} at {@code now}, unless an Adjustment the same as its own (see {@link
+   * Adjustment#isSameAs}) is already decided.
    */
-  private long update(long id, Adjustment proposal, LocalDateTime now) {
-    List<Object> params = new ArrayList<>(content(proposal, now));
-    params.add(id);
+  private boolean decide(AthleteId athlete, DecidedAdjustment decision, LocalDateTime now) {
+    lock(athlete);
+    Adjustment adjustment = decision.adjustment();
+    AdjustmentKey key = adjustment.key();
+    Optional<OccurrenceKey> partner = key.occurrences().stream().skip(1).findFirst();
+    List<Object> identity = new ArrayList<>();
+    identity.add(athlete.value());
+    identity.add(key.rule().name());
+    identity.add(key.lever().name());
+    identity.add(key.occurrences().getFirst().plannedSessionId());
+    identity.add(key.occurrences().getFirst().date());
+    identity.add(partner.map(OccurrenceKey::plannedSessionId).orElse(null));
+    identity.add(partner.map(OccurrenceKey::date).orElse(null));
+    boolean decided =
+        jdbc.sql(
+                """
+                select exists (select 1 from adjustment
+                  where athlete_id = ? and rule = ? and lever = ? and target_session_id = ?
+                    and target_date = ? and partner_session_id is not distinct from ?
+                    and partner_date is not distinct from ?::date)
+                """)
+            .params(identity)
+            .query(Boolean.class)
+            .single();
+    if (decided) {
+      return false;
+    }
+    List<Object> params = new ArrayList<>(identity);
+    params.add(decision.status().name());
+    params.add(now);
+    params.add(decision.rejectionReason().orElse(null));
+    params.addAll(content(adjustment, now));
     jdbc.sql(
-            "update adjustment set ("
+            """
+            insert into adjustment (athlete_id, rule, lever, target_session_id, target_date,
+              partner_session_id, partner_date, status, decided_at, rejection_reason,
+            """
                 + CONTENT_COLUMNS
-                + ") = ("
+                + ") values (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, "
                 + CONTENT_VALUES
-                + ") where id = ?")
+                + ")")
         .params(params)
         .update();
-    return id;
+    return true;
   }
 
   /**
@@ -241,10 +200,11 @@ class JdbcAdjustmentRepository implements AdjustmentRepository {
   }
 
   /**
-   * The Athlete's rows matching {@code condition}, accepted ones in acceptance order, as
+   * The Athlete's decisions matching {@code condition}, accepted ones in acceptance order, their
    * Adjustments rebuilt over the Plan version in force when each was proposed.
    */
-  private List<Row> rows(AthleteId athlete, String condition, List<Object> params) {
+  private List<DecidedAdjustment> decisions(
+      AthleteId athlete, String condition, List<Object> params) {
     PlanHistory history = plans.history(athlete);
     Map<Long, List<PrescribedExercise>> proposed = new LinkedHashMap<>();
     jdbc.sql(
@@ -270,13 +230,13 @@ class JdbcAdjustmentRepository implements AdjustmentRepository {
                 + COLUMNS
                 + " from adjustment where athlete_id = ? and "
                 + condition
-                + " order by decided_at nulls last, id")
+                + " order by id")
         .params(all)
         .query((rs, row) -> row(rs, history, proposed))
         .list();
   }
 
-  private static Row row(
+  private static DecidedAdjustment row(
       ResultSet rs, PlanHistory history, Map<Long, List<PrescribedExercise>> proposed)
       throws SQLException {
     long id = rs.getLong("id");
@@ -328,14 +288,11 @@ class JdbcAdjustmentRepository implements AdjustmentRepository {
         };
     String status = rs.getString("status");
     Optional<String> rejectionReason = Optional.ofNullable(rs.getString("rejection_reason"));
-    return new Row(
-        id,
-        adjustment,
-        switch (status) {
-          case "ACCEPTED" -> Optional.of(DecidedAdjustment.accepted(adjustment));
-          case "REJECTED" -> Optional.of(DecidedAdjustment.rejected(adjustment, rejectionReason));
-          default -> Optional.empty();
-        });
+    return switch (status) {
+      case "ACCEPTED" -> DecidedAdjustment.accepted(adjustment);
+      case "REJECTED" -> DecidedAdjustment.rejected(adjustment, rejectionReason);
+      default -> throw new DataRetrievalFailureException("unknown status: " + status);
+    };
   }
 
   private static SessionOccurrence occurrence(
@@ -360,12 +317,5 @@ class JdbcAdjustmentRepository implements AdjustmentRepository {
         BodyRegion.valueOf(rs.getString("body_region")),
         rs.getInt("sets"),
         intensity);
-  }
-
-  /** A stored Adjustment, and its decision unless it is pending. */
-  private record Row(long id, Adjustment adjustment, Optional<DecidedAdjustment> decision) {
-    DecidedAdjustment decisionOrThrow() {
-      return decision.orElseThrow();
-    }
   }
 }

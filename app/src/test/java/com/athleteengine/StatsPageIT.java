@@ -5,8 +5,6 @@ import static org.springframework.security.test.web.servlet.request.SecurityMock
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.user;
 
 import java.io.UnsupportedEncodingException;
-import java.util.regex.Matcher;
-import java.util.regex.Pattern;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
@@ -67,8 +65,8 @@ class StatsPageIT {
         "sessionType",
         "Conditioning");
     post("/sessions/mon-boxing/2026-12-14/skip");
-    post(decisionPath("Exchange", "reject"));
-    post(decisionPath("Cut intensity", "accept"));
+    submit(decisionForm("Exchange", "reject"));
+    submit(decisionForm("Cut intensity", "accept"));
 
     assertThat(mvc.get().uri("/stats").with(user("athlete")))
         .bodyText()
@@ -80,29 +78,28 @@ class StatsPageIT {
     assertThat(mvc.get().uri("/").with(user("athlete"))).bodyText().contains("href=\"/stats\"");
   }
 
-  private String decisionPath(String lever, String decision) {
-    String body;
+  private DecisionForm decisionForm(String lever, String decision) {
     try {
-      body =
+      return DecisionForm.on(
           mvc.get()
               .uri(THU_FULL_BODY)
               .with(user("athlete"))
               .exchange()
               .getResponse()
-              .getContentAsString();
+              .getContentAsString(),
+          lever,
+          decision);
     } catch (UnsupportedEncodingException e) {
       throw new IllegalStateException(e);
     }
-    Matcher form =
-        Pattern.compile(
-                "(?s)<h3>"
-                    + Pattern.quote(lever)
-                    + "</h3>.*?action=\"([^\"]*/adjustments/\\d+/"
-                    + decision
-                    + ")\"")
-            .matcher(body);
-    assertThat(form.find()).isTrue();
-    return form.group(1);
+  }
+
+  private void submit(DecisionForm form) {
+    var request = mvc.post().uri(form.action()).with(user("athlete")).with(csrf());
+    for (String[] param : form.params()) {
+      request = request.param(param[0], param[1]);
+    }
+    assertThat(request).hasStatus3xxRedirection();
   }
 
   private void post(String uri, String... params) {
