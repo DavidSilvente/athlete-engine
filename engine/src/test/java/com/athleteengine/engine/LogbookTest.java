@@ -26,7 +26,6 @@ import java.util.Optional;
 import java.util.OptionalInt;
 import java.util.Set;
 import java.util.UUID;
-import java.util.function.Supplier;
 import org.junit.jupiter.api.Test;
 
 /** The core loop over the founder's week of 14 December 2026: log or skip, then evaluate. */
@@ -516,11 +515,11 @@ class LogbookTest {
     /** Hides the decisions from Evaluations, as if they landed while one was running. */
     private boolean hideDecisions;
 
-    /** Asks {@code decision} for the decision and stores it in one step, as the lock makes them. */
+    /** Makes {@code decision} and stores it in one step, as the lock makes them. */
     @Override
     public synchronized boolean decide(
-        AthleteId athlete, LocalDateTime now, Supplier<Optional<DecidedAdjustment>> decision) {
-      Optional<DecidedAdjustment> given = decision.get();
+        AthleteId athlete, LocalDateTime now, AdjustmentRepository.Decision decision) {
+      Optional<DecidedAdjustment> given = decision.make();
       if (given.isEmpty()
           || decided.stream().anyMatch(d -> d.adjustment().isSameAs(given.get().adjustment()))) {
         return false;

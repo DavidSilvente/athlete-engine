@@ -14,7 +14,6 @@ import java.util.NoSuchElementException;
 import java.util.Optional;
 import java.util.OptionalInt;
 import java.util.Set;
-import java.util.function.Supplier;
 import java.util.stream.Collectors;
 
 /**
@@ -164,14 +163,14 @@ public final class Logbook {
   }
 
   /**
-   * Stores the decision {@code decision} gives, which the repository asks for under the Athlete's
-   * lock, so that the check that the engine still proposes the Adjustment and the decision's
-   * storing are one unit: a decision stored meanwhile is seen, not raced (#66).
+   * Stores {@code decision}, which the repository makes under the Athlete's lock, so that the check
+   * that the engine still proposes the Adjustment and the decision's storing are one unit: a
+   * decision stored meanwhile is seen, not raced (#66).
    *
-   * @throws IllegalStateException when it gives none, or its Adjustment is already decided
+   * @throws IllegalStateException when it makes none, or its Adjustment is already decided
    */
   private void decide(
-      AthleteId athlete, LocalDateTime now, Supplier<Optional<DecidedAdjustment>> decision) {
+      AthleteId athlete, LocalDateTime now, AdjustmentRepository.Decision decision) {
     if (!adjustments.decide(athlete, now, decision)) {
       throw new IllegalStateException(NO_LONGER_PROPOSED);
     }

@@ -3,6 +3,7 @@ package com.athleteengine.persistence;
 import com.athleteengine.engine.Adjustment;
 import com.athleteengine.engine.AdjustmentKey;
 import com.athleteengine.engine.AdjustmentRepository;
+import com.athleteengine.engine.AdjustmentRepository.Decision;
 import com.athleteengine.engine.AdjustmentRule;
 import com.athleteengine.engine.AthleteId;
 import com.athleteengine.engine.BodyRegion;
@@ -32,7 +33,6 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
-import java.util.function.Supplier;
 import org.springframework.dao.DataRetrievalFailureException;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Repository;
@@ -95,10 +95,9 @@ class JdbcAdjustmentRepository implements AdjustmentRepository {
 
   @Override
   @Transactional
-  public boolean decide(
-      AthleteId athlete, LocalDateTime now, Supplier<Optional<DecidedAdjustment>> decision) {
+  public boolean decide(AthleteId athlete, LocalDateTime now, Decision decision) {
     lock(athlete);
-    return decision.get().map(decided -> store(athlete, decided, now)).orElse(false);
+    return decision.make().map(decided -> store(athlete, decided, now)).orElse(false);
   }
 
   @Override

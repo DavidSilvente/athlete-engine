@@ -8,6 +8,7 @@ import com.athleteengine.engine.Adjustment;
 import com.athleteengine.engine.AdjustmentEngine;
 import com.athleteengine.engine.AdjustmentKey;
 import com.athleteengine.engine.AdjustmentRepository;
+import com.athleteengine.engine.AdjustmentRepository.Decision;
 import com.athleteengine.engine.AthleteId;
 import com.athleteengine.engine.AthleteRepository;
 import com.athleteengine.engine.DecidedAdjustment;
@@ -30,7 +31,6 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
 import java.util.concurrent.TimeUnit;
-import java.util.function.Supplier;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -163,8 +163,8 @@ class ConcurrentDecisionIT {
   }
 
   /**
-   * The stored Adjustments, holding the first decision inside the lock, once {@code decision} has
-   * given it, until the test releases it.
+   * The stored Adjustments, holding the first decision inside the lock, once it is made, until the
+   * test releases it.
    */
   private static final class HeldAdjustments implements AdjustmentRepository {
     private final AdjustmentRepository stored;
@@ -176,13 +176,12 @@ class ConcurrentDecisionIT {
     }
 
     @Override
-    public boolean decide(
-        AthleteId athlete, LocalDateTime now, Supplier<Optional<DecidedAdjustment>> decision) {
+    public boolean decide(AthleteId athlete, LocalDateTime now, Decision decision) {
       return stored.decide(
           athlete,
           now,
           () -> {
-            Optional<DecidedAdjustment> given = decision.get();
+            Optional<DecidedAdjustment> given = decision.make();
             if (held.getCount() > 0) {
               held.countDown();
               awaitUninterruptibly(released);
