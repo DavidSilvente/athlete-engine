@@ -16,7 +16,6 @@ import com.athleteengine.engine.IntensityCutSize;
 import com.athleteengine.engine.PlanRepository;
 import com.athleteengine.engine.PrescribedExercise;
 import com.athleteengine.engine.Prescription;
-import com.athleteengine.engine.ProposedAdjustment;
 import com.athleteengine.engine.SessionExchange;
 import com.athleteengine.engine.SessionOccurrence;
 import com.athleteengine.engine.VolumeCut;
@@ -32,7 +31,7 @@ import org.springframework.boot.jdbc.test.autoconfigure.AutoConfigureTestDatabas
 import org.springframework.boot.jdbc.test.autoconfigure.JdbcTest;
 import org.springframework.context.annotation.Import;
 
-/** Adjustments on the founder's seeded week, proposed right after Thursday boxing. */
+/** Adjustments on the founder's seeded week, decided right after Thursday boxing. */
 @JdbcTest
 @AutoConfigureTestDatabase(replace = AutoConfigureTestDatabase.Replace.NONE)
 @Import({JdbcAdjustmentRepository.class, JdbcPlanRepository.class, JdbcAthleteRepository.class})
@@ -91,22 +90,10 @@ class JdbcAdjustmentRepositoryIT {
   }
 
   @Test
-  void pendingProposalsAreNotDecided() {
-    adjustments.replacePending(founder, List.of(exchange, intensityCut), NOW);
+  void acceptedAdjustmentsComeBackInAcceptanceOrder() {
+    assertThat(adjustments.accept(founder, intensityCut, NOW.plusMinutes(1))).isTrue();
+    assertThat(adjustments.accept(founder, exchange, NOW.plusMinutes(2))).isTrue();
 
-    assertThat(adjustments.decidedTargeting(founder, MONDAY, MONDAY.plusWeeks(1))).isEmpty();
-  }
-
-  @Test
-  void acceptedAdjustmentsComeBackAsProposedInAcceptanceOrder() {
-    List<ProposedAdjustment> proposed =
-        adjustments.replacePending(founder, List.of(exchange, intensityCut), NOW);
-
-    assertThat(proposed)
-        .extracting(ProposedAdjustment::adjustment)
-        .containsExactly(exchange, intensityCut);
-    assertThat(adjustments.accept(founder, proposed.get(1).id(), NOW.plusMinutes(1))).isTrue();
-    assertThat(adjustments.accept(founder, proposed.get(0).id(), NOW.plusMinutes(2))).isTrue();
     assertThat(adjustments.decidedTargeting(founder, MONDAY, MONDAY.plusWeeks(1)))
         .containsExactly(
             DecidedAdjustment.accepted(intensityCut), DecidedAdjustment.accepted(exchange));
@@ -114,16 +101,15 @@ class JdbcAdjustmentRepositoryIT {
 
   @Test
   void aRejectionKeepsItsReason() {
-    long id = adjustments.replacePending(founder, List.of(volumeCut), NOW).getFirst().id();
+    assertThat(adjustments.reject(founder, volumeCut, Optional.of("I feel fresh"), NOW)).isTrue();
 
-    assertThat(adjustments.reject(founder, id, Optional.of("I feel fresh"), NOW)).isTrue();
     assertThat(adjustments.decidedTargeting(founder, MONDAY, MONDAY.plusWeeks(1)))
         .containsExactly(DecidedAdjustment.rejected(volumeCut, Optional.of("I feel fresh")));
   }
 
   @Test
-  void theSameProposalKeepsItsIdAndTakesTheLatestReason() {
-    long id = adjustments.replacePending(founder, List.of(intensityCut), NOW).getFirst().id();
+  void aDecidedAdjustmentCannotBeDecidedAgainEvenRestated() {
+    adjustments.reject(founder, exchange, Optional.empty(), NOW);
     IntensityCut restated =
         new IntensityCut(
             intensityCut.target(),
@@ -131,41 +117,26 @@ class JdbcAdjustmentRepositoryIT {
             ADJUSTED,
             intensityCut.rule(),
             "cut the intensity, again");
+    adjustments.accept(founder, intensityCut, NOW);
 
-    List<ProposedAdjustment> proposed =
-        adjustments.replacePending(founder, List.of(exchange, restated), NOW.plusMinutes(5));
-
-    assertThat(proposed.get(1).id()).isEqualTo(id);
-    assertThat(proposed.get(0).id()).isNotEqualTo(id);
-    adjustments.accept(founder, id, NOW.plusMinutes(6));
+    assertThat(adjustments.accept(founder, exchange, NOW.plusMinutes(1))).isFalse();
+    assertThat(adjustments.reject(founder, restated, Optional.empty(), NOW.plusMinutes(1)))
+        .isFalse();
     assertThat(adjustments.decidedTargeting(founder, MONDAY, MONDAY.plusWeeks(1)))
-        .containsExactly(DecidedAdjustment.accepted(restated));
+        .containsExactlyInAnyOrder(
+            DecidedAdjustment.accepted(intensityCut), DecidedAdjustment.rejected(exchange));
   }
 
   @Test
-  void aSupersededProposalCannotBeDecided() {
-    long id = adjustments.replacePending(founder, List.of(exchange), NOW).getFirst().id();
-    adjustments.replacePending(founder, List.of(), NOW.plusMinutes(5));
+  void anotherAdjustmentOfTheSameOccurrenceCanStillBeDecided() {
+    adjustments.reject(founder, exchange, Optional.empty(), NOW);
 
-    assertThat(adjustments.accept(founder, id, NOW.plusMinutes(6))).isFalse();
-    assertThat(adjustments.reject(founder, id, Optional.empty(), NOW.plusMinutes(6))).isFalse();
-  }
-
-  @Test
-  void aDecidedAdjustmentCannotBeDecidedAgainNorIsSuperseded() {
-    long id = adjustments.replacePending(founder, List.of(exchange), NOW).getFirst().id();
-    adjustments.reject(founder, id, Optional.empty(), NOW);
-
-    assertThat(adjustments.accept(founder, id, NOW.plusMinutes(1))).isFalse();
-    adjustments.replacePending(founder, List.of(), NOW.plusMinutes(5));
-    assertThat(adjustments.decidedTargeting(founder, MONDAY, MONDAY.plusWeeks(1)))
-        .containsExactly(DecidedAdjustment.rejected(exchange));
+    assertThat(adjustments.accept(founder, volumeCut, NOW.plusMinutes(1))).isTrue();
   }
 
   @Test
   void returnsOnlyDecisionsTargetingInsideTheSpan() {
-    long id = adjustments.replacePending(founder, List.of(intensityCut), NOW).getFirst().id();
-    adjustments.accept(founder, id, NOW);
+    adjustments.accept(founder, intensityCut, NOW);
 
     assertThat(adjustments.decidedTargeting(founder, MONDAY, THURSDAY)).isEmpty();
     assertThat(adjustments.decidedTargeting(founder, THURSDAY, THURSDAY.plusDays(1))).hasSize(1);

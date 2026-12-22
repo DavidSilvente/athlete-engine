@@ -5,7 +5,7 @@ import static java.util.Objects.requireNonNull;
 import java.util.Optional;
 
 /**
- * An Adjustment the Athlete has accepted or rejected. Pending proposals are never decided ones.
+ * An Adjustment the Athlete has accepted or rejected; only these are ever stored (ADR 0008).
  *
  * @param rejectionReason the Athlete's own words on why they rejected it; always empty for an
  *     accepted one

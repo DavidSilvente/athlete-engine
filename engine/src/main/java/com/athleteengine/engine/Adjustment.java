@@ -24,24 +24,26 @@ public sealed interface Adjustment permits SessionExchange, Cut {
   List<SessionOccurrence> occurrences();
 
   /**
-   * Whether this Adjustment changes the occurrence {@code key}: its target or, for an exchange, its
-   * partner, matched by planned Session id and date whatever the occurrences' snapshot content.
+   * Whether this Adjustment changes the occurrence {@code occurrence}: its target or, for an
+   * exchange, its partner, matched by planned Session id and date whatever the occurrences'
+   * snapshot content.
    */
-  default boolean changes(OccurrenceKey key) {
-    return keys(this).contains(key);
+  default boolean changes(OccurrenceKey occurrence) {
+    return key().occurrences().contains(occurrence);
+  }
+
+  /** What identifies this Adjustment, whatever its reason and Prescriptions. */
+  default AdjustmentKey key() {
+    return new AdjustmentKey(
+        rule(), lever(), occurrences().stream().map(SessionOccurrence::key).toList());
   }
 
   /**
    * Whether {@code other} is the same Adjustment as this one, as far as not repeating a decided
-   * Adjustment goes: same target, rule, Lever and, for an exchange, partner, occurrences matched by
-   * planned Session id and date. Prescriptions, reasons and the occurrences' snapshot content may
-   * differ.
+   * Adjustment goes: the same {@link #key}. Prescriptions, reasons and the occurrences' snapshot
+   * content may differ.
    */
   default boolean isSameAs(Adjustment other) {
-    return rule() == other.rule() && lever() == other.lever() && keys(this).equals(keys(other));
-  }
-
-  private static List<OccurrenceKey> keys(Adjustment adjustment) {
-    return adjustment.occurrences().stream().map(SessionOccurrence::key).toList();
+    return key().equals(other.key());
   }
 }

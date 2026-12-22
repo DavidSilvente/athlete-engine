@@ -47,7 +47,7 @@ public final class AdjustmentEngine {
    * @param skipped the Skipped sessions, each of a Session some version planned; one whose
    *     occurrence does not exist is ignored
    * @param decided the Adjustments the Athlete accepted or rejected, accepted ones in acceptance
-   *     order; never pending proposals. Every stored decision may be passed unfiltered: a decision
+   *     order; never mere proposals. Every stored decision may be passed unfiltered: a decision
    *     matches its occurrences by planned Session id and date, never by the snapshot content it
    *     carries, so it survives Plan edits (ADR 0005). An occurrence lapses when it is not a
    *     non-fixed occurrence in last, this or next week: its Session was removed, moved to another

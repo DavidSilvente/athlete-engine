@@ -19,8 +19,9 @@ import java.util.stream.Collectors;
 /**
  * The core loop over the engine's ports: the Athlete logs or skips a Session occurrence, the engine
  * evaluates their week from what is stored, and the Athlete accepts or rejects what it proposes.
- * Each Evaluation passes the engine the week's decided Adjustments and supersedes the pending
- * proposals with its own.
+ * Each Evaluation passes the engine the week's decided Adjustments and stores nothing: a proposal
+ * is decided by its {@link AdjustmentKey}, evaluating again to check the engine still makes it (ADR
+ * 0008).
  */
 public final class Logbook {
 
@@ -118,54 +119,62 @@ public final class Logbook {
 
   /**
    * The engine's Evaluation of the Athlete's week around {@code now}, given the Adjustments decided
-   * on last, this and next week (accepted ones in acceptance order, pending ones never). Its
-   * Adjustments supersede the pending proposals.
+   * on last, this and next week, accepted ones in acceptance order. Reads only.
    */
-  public EvaluatedWeek evaluate(AthleteId athlete, LocalDateTime now) {
+  public Evaluation evaluate(AthleteId athlete, LocalDateTime now) {
     LocalDate monday = mondayOf(now.toLocalDate());
     LocalDate from = monday.minusWeeks(1);
     LocalDate to = monday.plusWeeks(2);
-    Evaluation evaluation =
-        engine.evaluate(
-            plans.history(athlete),
-            logs.startedBetween(athlete, from.atStartOfDay(), to.atStartOfDay()),
-            skips.datedBetween(athlete, from, to),
-            adjustments.decidedTargeting(athlete, from, to),
-            athletes.ruleSettings(athlete),
-            athletes.disciplinePriority(athlete),
-            now);
-    return new EvaluatedWeek(
-        evaluation, adjustments.replacePending(athlete, evaluation.adjustments(), now));
+    return engine.evaluate(
+        plans.history(athlete),
+        logs.startedBetween(athlete, from.atStartOfDay(), to.atStartOfDay()),
+        skips.datedBetween(athlete, from, to),
+        adjustments.decidedTargeting(athlete, from, to),
+        athletes.ruleSettings(athlete),
+        athletes.disciplinePriority(athlete),
+        now);
   }
 
   /**
-   * Accepts the proposal {@code id}: it changes the Effective content of its occurrences from now
-   * on, never the Plan.
+   * Accepts the proposal {@code key}: it changes the Effective content of its occurrences from now
+   * on, never the Plan. What is kept is the proposal as the engine makes it now.
    *
-   * @throws IllegalStateException when the engine, evaluating now, no longer proposes it
+   * @throws IllegalStateException when the engine, evaluating now, does not propose it, or it is
+   *     already decided
    */
-  public void accept(AthleteId athlete, long id, LocalDateTime now) {
-    if (!isProposed(athlete, id, now) || !adjustments.accept(athlete, id, now)) {
+  public void accept(AthleteId athlete, AdjustmentKey key, LocalDateTime now) {
+    Adjustment proposal = proposed(athlete, key, now);
+    if (!adjustments.accept(athlete, proposal, now)) {
       throw new IllegalStateException(NO_LONGER_PROPOSED);
     }
   }
 
   /**
-   * Rejects the proposal {@code id}, with the Athlete's optional reason: the engine never proposes
+   * Rejects the proposal {@code key}, with the Athlete's optional reason: the engine never proposes
    * it again.
    *
-   * @throws IllegalStateException when the engine, evaluating now, no longer proposes it
+   * @throws IllegalStateException when the engine, evaluating now, does not propose it, or it is
+   *     already decided
    */
-  public void reject(AthleteId athlete, long id, Optional<String> reason, LocalDateTime now) {
+  public void reject(
+      AthleteId athlete, AdjustmentKey key, Optional<String> reason, LocalDateTime now) {
     Optional<String> given = reason.map(String::strip).filter(text -> !text.isEmpty());
-    if (!isProposed(athlete, id, now) || !adjustments.reject(athlete, id, given, now)) {
+    Adjustment proposal = proposed(athlete, key, now);
+    if (!adjustments.reject(athlete, proposal, given, now)) {
       throw new IllegalStateException(NO_LONGER_PROPOSED);
     }
   }
 
-  /** Whether the engine, evaluating now, still proposes {@code id}. */
-  private boolean isProposed(AthleteId athlete, long id, LocalDateTime now) {
-    return evaluate(athlete, now).proposals().stream().anyMatch(proposal -> proposal.id() == id);
+  /**
+   * The Adjustment {@code key} as the engine, evaluating now, proposes it.
+   *
+   * @throws IllegalStateException when it does not propose it
+   */
+  private Adjustment proposed(AthleteId athlete, AdjustmentKey key, LocalDateTime now) {
+    return evaluate(athlete, now).adjustments().stream()
+        .filter(proposal -> proposal.key().equals(key))
+        .findFirst()
+        .orElseThrow(() -> new IllegalStateException(NO_LONGER_PROPOSED));
   }
 
   /**

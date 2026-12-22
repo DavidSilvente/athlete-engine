@@ -19,16 +19,13 @@ import java.time.LocalDateTime;
 import java.time.LocalTime;
 import java.util.ArrayList;
 import java.util.Comparator;
-import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
-import java.util.Map;
 import java.util.NoSuchElementException;
 import java.util.Optional;
 import java.util.OptionalInt;
 import java.util.Set;
 import java.util.UUID;
-import java.util.function.Function;
 import org.junit.jupiter.api.Test;
 
 /** The core loop over the founder's week of 14 December 2026: log or skip, then evaluate. */
@@ -85,7 +82,7 @@ class LogbookTest {
   void loggingThursdayConditioningAtEightProposesTheExchangeAndTheIntensityCut() {
     logbook.log(ATHLETE, THURSDAY_BOXING, CONDITIONING_AT_8, AFTER_THURSDAY_BOXING);
 
-    EvaluatedWeek week = logbook.evaluate(ATHLETE, AFTER_THURSDAY_BOXING);
+    Evaluation week = logbook.evaluate(ATHLETE, AFTER_THURSDAY_BOXING);
 
     assertThat(week.missingLogs()).isEmpty();
     assertThat(week.adjustments())
@@ -104,9 +101,9 @@ class LogbookTest {
   void acceptingTheIntensityCutEasesThursdayFullBodyAndTheEngineProposesItNoMore() {
     logbook.log(ATHLETE, THURSDAY_BOXING, CONDITIONING_AT_8, AFTER_THURSDAY_BOXING);
 
-    logbook.accept(ATHLETE, proposed(Lever.CUT_INTENSITY).id(), AFTER_THURSDAY_BOXING);
+    logbook.accept(ATHLETE, proposed(Lever.CUT_INTENSITY).key(), AFTER_THURSDAY_BOXING);
 
-    EvaluatedWeek week = logbook.evaluate(ATHLETE, AFTER_THURSDAY_BOXING);
+    Evaluation week = logbook.evaluate(ATHLETE, AFTER_THURSDAY_BOXING);
     assertThat(week.effectiveContent(THURSDAY_FULL_BODY))
         .map(SessionContent::prescription)
         .contains(
@@ -125,7 +122,7 @@ class LogbookTest {
 
     logbook.reject(
         ATHLETE,
-        proposed(Lever.EXCHANGE).id(),
+        proposed(Lever.EXCHANGE).key(),
         Optional.of("I want to squat today"),
         AFTER_THURSDAY_BOXING);
 
@@ -135,16 +132,32 @@ class LogbookTest {
   }
 
   @Test
-  void theSameProposalKeepsItsIdFromOneEvaluationToTheNext() {
+  void aProposalIsDecidedByItsRuleLeverAndOccurrencesWithoutStoringItFirst() {
     logbook.log(ATHLETE, THURSDAY_BOXING, CONDITIONING_AT_8, AFTER_THURSDAY_BOXING);
 
-    assertThat(proposed(Lever.CUT_INTENSITY)).isEqualTo(proposed(Lever.CUT_INTENSITY));
+    logbook.accept(
+        ATHLETE,
+        new AdjustmentKey(
+            AdjustmentRule.R3_SYSTEMIC, Lever.CUT_INTENSITY, List.of(THURSDAY_FULL_BODY)),
+        AFTER_THURSDAY_BOXING);
+
+    assertThat(adjustments.decided)
+        .extracting(decision -> decision.adjustment().lever(), DecidedAdjustment::status)
+        .containsExactly(tuple(Lever.CUT_INTENSITY, DecidedAdjustment.Status.ACCEPTED));
+  }
+
+  @Test
+  void evaluatingStoresNothing() {
+    logbook.log(ATHLETE, THURSDAY_BOXING, CONDITIONING_AT_8, AFTER_THURSDAY_BOXING);
+
+    assertThat(logbook.evaluate(ATHLETE, AFTER_THURSDAY_BOXING).adjustments()).isNotEmpty();
+    assertThat(adjustments.decided).isEmpty();
   }
 
   @Test
   void aProposalTheEngineNoLongerMakesCannotBeDecided() {
     logbook.log(ATHLETE, THURSDAY_BOXING, CONDITIONING_AT_8, AFTER_THURSDAY_BOXING);
-    long cut = proposed(Lever.CUT_INTENSITY).id();
+    AdjustmentKey cut = proposed(Lever.CUT_INTENSITY).key();
     logbook.skip(ATHLETE, THURSDAY_FULL_BODY);
 
     assertThatIllegalStateException()
@@ -152,24 +165,53 @@ class LogbookTest {
         .withMessage("This Adjustment is no longer proposed");
     assertThatIllegalStateException()
         .isThrownBy(() -> logbook.reject(ATHLETE, cut, Optional.empty(), AFTER_THURSDAY_BOXING));
+    assertThat(adjustments.decided).isEmpty();
+  }
+
+  @Test
+  void anAdjustmentTheEngineNeverProposedCannotBeDecided() {
+    logbook.log(ATHLETE, THURSDAY_BOXING, CONDITIONING_AT_8, AFTER_THURSDAY_BOXING);
+    AdjustmentKey neverProposed =
+        new AdjustmentKey(
+            AdjustmentRule.R2_UPPER_BODY_CLASH, Lever.CUT_VOLUME, List.of(THURSDAY_FULL_BODY));
+
+    assertThatIllegalStateException()
+        .isThrownBy(() -> logbook.accept(ATHLETE, neverProposed, AFTER_THURSDAY_BOXING))
+        .withMessage("This Adjustment is no longer proposed");
   }
 
   @Test
   void aDecidedAdjustmentCannotBeDecidedAgain() {
     logbook.log(ATHLETE, THURSDAY_BOXING, CONDITIONING_AT_8, AFTER_THURSDAY_BOXING);
-    long cut = proposed(Lever.CUT_INTENSITY).id();
+    AdjustmentKey cut = proposed(Lever.CUT_INTENSITY).key();
     logbook.accept(ATHLETE, cut, AFTER_THURSDAY_BOXING);
 
     assertThatIllegalStateException()
         .isThrownBy(() -> logbook.reject(ATHLETE, cut, Optional.empty(), AFTER_THURSDAY_BOXING));
+    assertThat(adjustments.decided).hasSize(1);
+  }
+
+  @Test
+  void aDecisionTheRepositoryRefusesIsNotMade() {
+    logbook.log(ATHLETE, THURSDAY_BOXING, CONDITIONING_AT_8, AFTER_THURSDAY_BOXING);
+    Adjustment cut = proposed(Lever.CUT_INTENSITY);
+    adjustments.decided.add(DecidedAdjustment.accepted(cut));
+
+    // The engine still proposes it, as it does not see decisions made after it evaluated; the
+    // repository has the last word.
+    adjustments.hideDecisions = true;
+    assertThatIllegalStateException()
+        .isThrownBy(() -> logbook.accept(ATHLETE, cut.key(), AFTER_THURSDAY_BOXING))
+        .withMessage("This Adjustment is no longer proposed");
   }
 
   @Test
   void eachWeekCountsTheDecidedAdjustmentsAndTheOccurrencesPlannedAndCompletedSoFar() {
     logbook.skip(ATHLETE, new OccurrenceKey(TUE_UPPER.id(), THURSDAY_DATE.minusDays(2)));
     logbook.log(ATHLETE, THURSDAY_BOXING, CONDITIONING_AT_8, AFTER_THURSDAY_BOXING);
-    logbook.reject(ATHLETE, proposed(Lever.EXCHANGE).id(), Optional.empty(), AFTER_THURSDAY_BOXING);
-    logbook.accept(ATHLETE, proposed(Lever.CUT_INTENSITY).id(), AFTER_THURSDAY_BOXING);
+    logbook.reject(
+        ATHLETE, proposed(Lever.EXCHANGE).key(), Optional.empty(), AFTER_THURSDAY_BOXING);
+    logbook.accept(ATHLETE, proposed(Lever.CUT_INTENSITY).key(), AFTER_THURSDAY_BOXING);
 
     // This week so far: Tuesday's skipped Upper and Thursday's logged boxing; Thursday's Full Body
     // has not started. Last week: all four planned, none logged.
@@ -325,9 +367,9 @@ class LogbookTest {
   }
 
   /** The proposal pulling {@code lever} in the Evaluation right after Thursday boxing. */
-  private ProposedAdjustment proposed(Lever lever) {
-    return logbook.evaluate(ATHLETE, AFTER_THURSDAY_BOXING).proposals().stream()
-        .filter(proposal -> proposal.adjustment().lever() == lever)
+  private Adjustment proposed(Lever lever) {
+    return logbook.evaluate(ATHLETE, AFTER_THURSDAY_BOXING).adjustments().stream()
+        .filter(proposal -> proposal.lever() == lever)
         .findFirst()
         .orElseThrow();
   }
@@ -464,47 +506,32 @@ class LogbookTest {
   }
 
   /**
-   * The Adjustments behind the repository double: pending proposals, superseded by each Evaluation,
-   * and decisions in the order they were made.
+   * The Adjustments behind the repository double: decisions in the order they were made, each
+   * Adjustment decided at most once.
    */
   private static final class InMemoryAdjustments implements AdjustmentRepository {
-    private final Map<Long, Adjustment> pending = new LinkedHashMap<>();
     private final List<DecidedAdjustment> decided = new ArrayList<>();
-    private long nextId = 1;
+
+    /** Hides the decisions from Evaluations, as if they landed while one was running. */
+    private boolean hideDecisions;
 
     @Override
-    public List<ProposedAdjustment> replacePending(
-        AthleteId athlete, List<Adjustment> proposals, LocalDateTime now) {
-      Map<Long, Adjustment> kept = new LinkedHashMap<>();
-      List<ProposedAdjustment> stored = new ArrayList<>();
-      for (Adjustment proposal : proposals) {
-        long id =
-            pending.entrySet().stream()
-                .filter(entry -> entry.getValue().isSameAs(proposal))
-                .map(Map.Entry::getKey)
-                .findFirst()
-                .orElseGet(() -> nextId++);
-        kept.put(id, proposal);
-        stored.add(new ProposedAdjustment(id, proposal));
-      }
-      pending.clear();
-      pending.putAll(kept);
-      return stored;
+    public boolean accept(AthleteId athlete, Adjustment adjustment, LocalDateTime now) {
+      return decide(DecidedAdjustment.accepted(adjustment));
     }
 
     @Override
-    public boolean accept(AthleteId athlete, long id, LocalDateTime now) {
-      return decide(id, DecidedAdjustment::accepted);
-    }
-
-    @Override
-    public boolean reject(AthleteId athlete, long id, Optional<String> reason, LocalDateTime now) {
-      return decide(id, adjustment -> DecidedAdjustment.rejected(adjustment, reason));
+    public boolean reject(
+        AthleteId athlete, Adjustment adjustment, Optional<String> reason, LocalDateTime now) {
+      return decide(DecidedAdjustment.rejected(adjustment, reason));
     }
 
     @Override
     public List<DecidedAdjustment> decidedTargeting(
         AthleteId athlete, LocalDate from, LocalDate to) {
+      if (hideDecisions) {
+        return List.of();
+      }
       return decided.stream()
           .filter(d ->
               !d.adjustment().target().date().isBefore(from)
@@ -512,12 +539,11 @@ class LogbookTest {
           .toList();
     }
 
-    private boolean decide(long id, Function<Adjustment, DecidedAdjustment> decision) {
-      Adjustment adjustment = pending.remove(id);
-      if (adjustment == null) {
+    private boolean decide(DecidedAdjustment decision) {
+      if (decided.stream().anyMatch(d -> d.adjustment().isSameAs(decision.adjustment()))) {
         return false;
       }
-      decided.add(decision.apply(adjustment));
+      decided.add(decision);
       return true;
     }
   }

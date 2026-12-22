@@ -1,12 +1,15 @@
 package com.athleteengine.web;
 
 import com.athleteengine.engine.Adjustment;
+import com.athleteengine.engine.AdjustmentKey;
+import com.athleteengine.engine.AdjustmentRule;
 import com.athleteengine.engine.AthleteId;
 import com.athleteengine.engine.AthleteRepository;
 import com.athleteengine.engine.Cut;
-import com.athleteengine.engine.EvaluatedWeek;
+import com.athleteengine.engine.Evaluation;
 import com.athleteengine.engine.FixedSession;
 import com.athleteengine.engine.IntensityCut;
+import com.athleteengine.engine.Lever;
 import com.athleteengine.engine.Logbook;
 import com.athleteengine.engine.LoggedSession;
 import com.athleteengine.engine.MissingLog;
@@ -14,7 +17,6 @@ import com.athleteengine.engine.OccurrenceKey;
 import com.athleteengine.engine.PlannedSession;
 import com.athleteengine.engine.PrescribedSession;
 import com.athleteengine.engine.Prescription;
-import com.athleteengine.engine.ProposedAdjustment;
 import com.athleteengine.engine.SessionContent;
 import com.athleteengine.engine.SessionExchange;
 import com.athleteengine.engine.SessionLog;
@@ -31,6 +33,7 @@ import java.util.NoSuchElementException;
 import java.util.Optional;
 import java.util.regex.Pattern;
 import java.util.stream.Collectors;
+import java.util.stream.IntStream;
 import org.springframework.format.annotation.DateTimeFormat;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Controller;
@@ -40,13 +43,15 @@ import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
+import org.springframework.web.server.ResponseStatusException;
 import org.springframework.web.servlet.ModelAndView;
 
 /**
  * The page of one Session occurrence: its Effective content, log it once it has started, or mark it
  * as skipped, and see the engine's current Evaluation (the Adjustments for the next 24 h, or what
  * to log first), accepting or rejecting each Adjustment. The Adjustments are grouped into those
- * that change this occurrence and the others, none hidden. Every visit re-evaluates; saving or
+ * that change this occurrence and the others, none hidden. Every visit re-evaluates and stores
+ * nothing; a decision names its Adjustment by rule, Lever and occurrences (ADR 0008). Saving or
  * deciding returns to the page, so the outcome shows on the same screen.
  */
 @Controller
@@ -147,18 +152,23 @@ class SessionOccurrenceController {
   }
 
   /**
-   * Accepts the proposal {@code id} and returns to the page. When the engine no longer proposes it,
-   * re-renders the page in its current state with a notice (409).
+   * Accepts the proposal named by its rule, Lever and occurrences, and returns to the page. When
+   * the engine no longer proposes it, re-renders the page in its current state with a notice (409).
    */
-  @PostMapping("/adjustments/{id}/accept")
+  @PostMapping("/adjustments/accept")
   ModelAndView accept(
       @PathVariable("sessionId") String sessionId,
       @PathVariable("date") @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate date,
-      @PathVariable("id") long id) {
+      @RequestParam("rule") AdjustmentRule rule,
+      @RequestParam("lever") Lever lever,
+      @RequestParam("occurrenceSession") List<String> occurrenceSessions,
+      @RequestParam("occurrenceDate") @DateTimeFormat(iso = DateTimeFormat.ISO.DATE)
+          List<LocalDate> occurrenceDates) {
     AthleteId athlete = athletes.soleAthlete();
     OccurrenceKey key = new OccurrenceKey(sessionId, date);
+    AdjustmentKey adjustment = adjustmentKey(rule, lever, occurrenceSessions, occurrenceDates);
     try {
-      logbook.accept(athlete, id, LocalDateTime.now(clock));
+      logbook.accept(athlete, adjustment, LocalDateTime.now(clock));
     } catch (IllegalStateException e) {
       return conflict(athlete, key, e.getMessage());
     }
@@ -166,24 +176,49 @@ class SessionOccurrenceController {
   }
 
   /**
-   * Rejects the proposal {@code id}, with the Athlete's optional {@code reason}, and returns to the
-   * page. When the engine no longer proposes it, re-renders the page in its current state with a
-   * notice (409).
+   * Rejects the proposal named by its rule, Lever and occurrences, with the Athlete's optional
+   * {@code reason}, and returns to the page. When the engine no longer proposes it, re-renders the
+   * page in its current state with a notice (409).
    */
-  @PostMapping("/adjustments/{id}/reject")
+  @PostMapping("/adjustments/reject")
   ModelAndView reject(
       @PathVariable("sessionId") String sessionId,
       @PathVariable("date") @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate date,
-      @PathVariable("id") long id,
+      @RequestParam("rule") AdjustmentRule rule,
+      @RequestParam("lever") Lever lever,
+      @RequestParam("occurrenceSession") List<String> occurrenceSessions,
+      @RequestParam("occurrenceDate") @DateTimeFormat(iso = DateTimeFormat.ISO.DATE)
+          List<LocalDate> occurrenceDates,
       @RequestParam("reason") Optional<String> reason) {
     AthleteId athlete = athletes.soleAthlete();
     OccurrenceKey key = new OccurrenceKey(sessionId, date);
+    AdjustmentKey adjustment = adjustmentKey(rule, lever, occurrenceSessions, occurrenceDates);
     try {
-      logbook.reject(athlete, id, reason, LocalDateTime.now(clock));
+      logbook.reject(athlete, adjustment, reason, LocalDateTime.now(clock));
     } catch (IllegalStateException e) {
       return conflict(athlete, key, e.getMessage());
     }
     return new ModelAndView("redirect:" + Labels.path(key));
+  }
+
+  /**
+   * The Adjustment a decision form names: each occurrence is a planned Session id and the date at
+   * the same position.
+   *
+   * @throws ResponseStatusException (400) when the ids and dates do not pair up
+   */
+  private static AdjustmentKey adjustmentKey(
+      AdjustmentRule rule, Lever lever, List<String> sessions, List<LocalDate> dates) {
+    if (sessions.size() != dates.size()) {
+      throw new ResponseStatusException(
+          HttpStatus.BAD_REQUEST, "each occurrence needs a planned Session id and a date");
+    }
+    return new AdjustmentKey(
+        rule,
+        lever,
+        IntStream.range(0, sessions.size())
+            .mapToObj(i -> new OccurrenceKey(sessions.get(i), dates.get(i)))
+            .toList());
   }
 
   @ExceptionHandler(NoSuchElementException.class)
@@ -214,7 +249,7 @@ class SessionOccurrenceController {
     boolean skipped = logbook.isSkipped(athlete, key);
     boolean open = log.isEmpty() && !skipped;
     var planned = occurrence.planned();
-    EvaluatedWeek week = logbook.evaluate(athlete, now);
+    Evaluation week = logbook.evaluate(athlete, now);
     Optional<SessionContent> effective = week.effectiveContent(key);
     ModelAndView page = new ModelAndView("occurrence", status);
 
@@ -243,10 +278,10 @@ class SessionOccurrenceController {
         "missingLogs",
         week.missingLogs().stream().map(SessionOccurrenceController::missing).toList());
     Map<Boolean, List<AdjustmentView>> adjustments =
-        week.proposals().stream()
+        week.adjustments().stream()
             .collect(
                 Collectors.partitioningBy(
-                    proposal -> proposal.adjustment().changes(key),
+                    proposal -> proposal.changes(key),
                     Collectors.mapping(
                         proposal -> adjustment(key, proposal), Collectors.toList())));
     page.addObject("adjustmentsForThis", adjustments.get(true));
@@ -310,19 +345,22 @@ class SessionOccurrenceController {
         missing.unlogged().map(occurrence -> Labels.path(occurrence.key())).orElse(null));
   }
 
-  /** The proposal as shown on the page of {@code key}, with the paths deciding it from there. */
-  private static AdjustmentView adjustment(OccurrenceKey key, ProposedAdjustment proposal) {
-    Adjustment adjustment = proposal.adjustment();
+  /**
+   * The proposal as shown on the page of {@code key}, with the paths deciding it from there and the
+   * fields naming it.
+   */
+  private static AdjustmentView adjustment(OccurrenceKey key, Adjustment adjustment) {
     String lever =
         switch (adjustment) {
           case SessionExchange exchange -> "Exchange";
           case VolumeCut cut -> "Cut volume";
           case IntensityCut cut -> "Cut intensity";
         };
-    String decisionPath = Labels.path(key) + "/adjustments/" + proposal.id();
+    String decisionPath = Labels.path(key) + "/adjustments";
     return new AdjustmentView(
         decisionPath + "/accept",
         decisionPath + "/reject",
+        adjustment.key(),
         lever,
         adjustment.occurrences().stream()
             .map(occurrence ->
@@ -350,9 +388,13 @@ class SessionOccurrenceController {
    */
   record LogForm(Integer effort, Integer minutes, String sessionType) {}
 
+  /**
+   * @param key what names the Adjustment in its decision forms
+   */
   record AdjustmentView(
       String acceptPath,
       String rejectPath,
+      AdjustmentKey key,
       String lever,
       List<String> occurrences,
       String reason,

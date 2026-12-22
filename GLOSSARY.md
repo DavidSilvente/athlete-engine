@@ -83,11 +83,11 @@ A change the engine proposes, with its reason, to a planned, non-fixed Session i
 _Avoid_: Recommendation, suggestion, modification
 
 **Decided Adjustment**:
-An Adjustment the Athlete has accepted or rejected; a pending proposal is not one. The engine never proposes a decided Adjustment again, and only accepted ones change Effective content. A rejected exchange blocks more than its own pairing: the engine proposes no other exchange of that Session occurrence, with any partner, and the partner stays free for other occurrences. It stays with its Session occurrence through Plan edits, and lapses if that occurrence leaves the Plan. An accepted exchange stays with each of its two occurrences on its own: an occurrence keeps it while the Plan as it was at that occurrence's start still has the partner, not Fixed, on the partner's day. A rejected exchange lapses only with the occurrence it targeted: its partner leaving the Plan does not reopen exchanges of that occurrence.
+An Adjustment the Athlete has accepted or rejected; a proposal is not one until then, and is never stored (ADR 0008). The engine never proposes a decided Adjustment again, and only accepted ones change Effective content. A rejected exchange blocks more than its own pairing: the engine proposes no other exchange of that Session occurrence, with any partner, and the partner stays free for other occurrences. It stays with its Session occurrence through Plan edits, and lapses if that occurrence leaves the Plan. An accepted exchange stays with each of its two occurrences on its own: an occurrence keeps it while the Plan as it was at that occurrence's start still has the partner, not Fixed, on the partner's day. A rejected exchange lapses only with the occurrence it targeted: its partner leaving the Plan does not reopen exchanges of that occurrence.
 _Avoid_: Resolved adjustment, answered adjustment
 
 **Acceptance rate**:
-Of the Adjustments targeting a week's Session occurrences that the Athlete decided, the share they accepted. Pending proposals, including superseded ones, never count; Decided Adjustments that later lapsed still do.
+Of the Adjustments targeting a week's Session occurrences that the Athlete decided, the share they accepted. Proposals not yet decided never count; Decided Adjustments that later lapsed still do.
 _Avoid_: Hit rate, approval rate
 
 **Adherence**:

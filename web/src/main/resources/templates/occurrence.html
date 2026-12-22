@@ -107,15 +107,25 @@
         </li>
       </ul>
       <form method="post" th:action="@{${adjustment.acceptPath}}">
+        <th:block th:replace="~{::adjustmentKey(${adjustment})}"></th:block>
         <button type="submit">Accept</button>
       </form>
       <form method="post" th:action="@{${adjustment.rejectPath}}">
+        <th:block th:replace="~{::adjustmentKey(${adjustment})}"></th:block>
         <label>Why not? <small>(optional)</small>
           <input type="text" name="reason" maxlength="500">
         </label>
         <button type="submit" class="secondary">Reject</button>
       </form>
     </article>
+    <th:block th:fragment="adjustmentKey(adjustment)">
+      <input type="hidden" name="rule" th:value="${adjustment.key.rule}">
+      <input type="hidden" name="lever" th:value="${adjustment.key.lever}">
+      <th:block th:each="occurrence : ${adjustment.key.occurrences}">
+        <input type="hidden" name="occurrenceSession" th:value="${occurrence.plannedSessionId}">
+        <input type="hidden" name="occurrenceDate" th:value="${occurrence.date}">
+      </th:block>
+    </th:block>
   </th:block>
 </body>
 </html>

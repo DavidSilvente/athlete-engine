@@ -8,6 +8,8 @@ import java.io.UnsupportedEncodingException;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.ZoneId;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import org.junit.jupiter.api.Test;
@@ -20,6 +22,7 @@ import org.springframework.context.annotation.Import;
 import org.springframework.context.annotation.Primary;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
+import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.test.context.jdbc.Sql;
 import org.springframework.test.web.servlet.assertj.MockMvcTester;
 import org.springframework.test.web.servlet.assertj.MvcTestResult;
@@ -52,6 +55,7 @@ class SessionOccurrencePageIT {
   private static final String OTHER_ADJUSTMENTS = "Other Adjustments in the next 24 h";
 
   @Autowired MockMvcTester mvc;
+  @Autowired JdbcClient jdbc;
 
   @Test
   void requiresLogin() {
@@ -374,14 +378,52 @@ class SessionOccurrencePageIT {
   @Test
   void decidingAProposalTheEngineNoLongerMakesShowsThePageAndTheNotice() {
     logThursdayBoxing("Conditioning", 8);
-    String accept = decisionPath(THU_FULL_BODY, "Cut intensity", "accept");
+    DecisionForm accept = DecisionForm.on(body(THU_FULL_BODY), "Cut intensity", "accept");
     skip(THU_FULL_BODY);
 
-    assertThat(mvc.post().uri(accept).with(user("athlete")).with(csrf()))
+    assertThat(submit(accept))
         .hasStatus(HttpStatus.CONFLICT)
         .bodyText()
         .contains("This Adjustment is no longer proposed")
         .contains("<h1>Gym · Full Body</h1>");
+  }
+
+  @Test
+  void decidingTheSameProposalTwiceShowsThePageAndTheNotice() {
+    logThursdayBoxing("Conditioning", 8);
+    DecisionForm reject = DecisionForm.on(body(THU_FULL_BODY), "Exchange", "reject");
+    assertThat(submit(reject)).hasRedirectedUrl(THU_FULL_BODY);
+
+    assertThat(submit(reject))
+        .hasStatus(HttpStatus.CONFLICT)
+        .bodyText()
+        .contains("This Adjustment is no longer proposed");
+  }
+
+  @Test
+  void aDecisionNamingNoAdjustmentIsABadRequest() {
+    logThursdayBoxing("Conditioning", 8);
+
+    assertThat(
+            mvc.post()
+                .uri(THU_FULL_BODY + "/adjustments/accept")
+                .with(user("athlete"))
+                .with(csrf())
+                .param("rule", "R3_SYSTEMIC")
+                .param("lever", "CUT_INTENSITY")
+                .param("occurrenceSession", "thu-full-body")
+                .exchange())
+        .hasStatus(HttpStatus.BAD_REQUEST);
+  }
+
+  @Test
+  void viewingThePagesStoresNoAdjustment() {
+    logThursdayBoxing("Conditioning", 8);
+
+    assertThat(group(THU_FULL_BODY, FOR_THIS_SESSION)).contains("Exchange", "Cut intensity");
+    assertThat(body(SAT_UPPER)).contains("Exchange");
+    assertThat(body("/plan")).contains("Gym · Full Body");
+    assertThat(jdbc.sql("select count(*) from adjustment").query(Long.class).single()).isZero();
   }
 
   @Test
@@ -425,29 +467,20 @@ class SessionOccurrencePageIT {
     return group.group(1);
   }
 
-  /**
-   * The path of the {@code decision} ("accept" or "reject") form of the Adjustment headed {@code
-   * lever} on the page at {@code uri}; fails if absent.
-   */
-  private String decisionPath(String uri, String lever, String decision) {
-    Matcher form =
-        Pattern.compile(
-                "(?s)<h3>"
-                    + Pattern.quote(lever)
-                    + "</h3>.*?action=\"([^\"]*/adjustments/\\d+/"
-                    + decision
-                    + ")\"")
-            .matcher(body(uri));
-    assertThat(form.find()).as("%s has a %s form for %s", uri, decision, lever).isTrue();
-    return form.group(1);
-  }
-
   /** Posts the {@code decision} form of the Adjustment headed {@code lever} on {@code uri}. */
   private MvcTestResult decide(String uri, String lever, String decision, String... params) {
-    var request =
-        mvc.post().uri(decisionPath(uri, lever, decision)).with(user("athlete")).with(csrf());
+    DecisionForm form = DecisionForm.on(body(uri), lever, decision);
+    List<String[]> all = new ArrayList<>(form.params());
     for (int i = 0; i < params.length; i += 2) {
-      request = request.param(params[i], params[i + 1]);
+      all.add(new String[] {params[i], params[i + 1]});
+    }
+    return submit(new DecisionForm(form.action(), all));
+  }
+
+  private MvcTestResult submit(DecisionForm form) {
+    var request = mvc.post().uri(form.action()).with(user("athlete")).with(csrf());
+    for (String[] param : form.params()) {
+      request = request.param(param[0], param[1]);
     }
     return request.exchange();
   }
