@@ -204,7 +204,7 @@ class SessionOccurrenceController {
         evaluation.adjustments().stream()
             .collect(
                 Collectors.partitioningBy(
-                    adjustment -> changes(adjustment, key),
+                    adjustment -> adjustment.changes(key),
                     Collectors.mapping(
                         SessionOccurrenceController::adjustment, Collectors.toList())));
     page.addObject("adjustmentsForThis", adjustments.get(true));
@@ -247,11 +247,6 @@ class SessionOccurrenceController {
         missing.discipline().map(d -> d.name()).orElse("Unplanned session"),
         what,
         missing.unlogged().map(occurrence -> Labels.path(occurrence.key())).orElse(null));
-  }
-
-  /** Whether {@code adjustment} changes the occurrence {@code key}: its target or its partner. */
-  private static boolean changes(Adjustment adjustment, OccurrenceKey key) {
-    return adjustment.occurrences().stream().anyMatch(occurrence -> occurrence.key().equals(key));
   }
 
   private static AdjustmentView adjustment(Adjustment adjustment) {
