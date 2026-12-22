@@ -13,21 +13,31 @@ import java.util.Optional;
 public interface AdjustmentRepository {
 
   /**
-   * Accepts {@code adjustment} at {@code now}, after every Adjustment accepted before.
-   *
-   * @return false, changing nothing, when an Adjustment the same as it (see {@link
-   *     Adjustment#isSameAs}) is already decided
+   * The Athlete's decision on an Adjustment, made when {@link #decide} asks for it, under the
+   * Athlete's lock.
    */
-  boolean accept(AthleteId athlete, Adjustment adjustment, LocalDateTime now);
+  @FunctionalInterface
+  interface Decision {
+
+    /**
+     * The decided Adjustment, made from what is stored now; empty when the engine no longer
+     * proposes it.
+     */
+    Optional<DecidedAdjustment> make();
+  }
 
   /**
-   * Rejects {@code adjustment} at {@code now}, with the Athlete's optional reason.
+   * Stores the decision that {@code decision} makes, at {@code now}, as one unit under the
+   * Athlete's lock: no other decision for the Athlete is checked or stored between the moment
+   * {@code decision} is made and the moment its decision is stored. {@code decision} reads the
+   * Athlete's data as stored at that point, including decisions stored just before under the same
+   * lock, through the other ports, whose reads must see what this one has stored; it may throw, and
+   * then nothing is stored. An accepted decision comes after every Adjustment accepted before.
    *
-   * @return false, changing nothing, when an Adjustment the same as it (see {@link
-   *     Adjustment#isSameAs}) is already decided
+   * @return false, storing nothing, when {@code decision} makes no decision, or an Adjustment the
+   *     same as its own (see {@link Adjustment#isSameAs}) is already decided
    */
-  boolean reject(
-      AthleteId athlete, Adjustment adjustment, Optional<String> reason, LocalDateTime now);
+  boolean decide(AthleteId athlete, LocalDateTime now, Decision decision);
 
   /**
    * The decided Adjustments whose target is dated from {@code from} (inclusive) to {@code to}

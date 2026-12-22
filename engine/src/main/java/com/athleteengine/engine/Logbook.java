@@ -20,8 +20,8 @@ import java.util.stream.Collectors;
  * The core loop over the engine's ports: the Athlete logs or skips a Session occurrence, the engine
  * evaluates their week from what is stored, and the Athlete accepts or rejects what it proposes.
  * Each Evaluation passes the engine the week's decided Adjustments and stores nothing: a proposal
- * is decided by its {@link AdjustmentKey}, evaluating again to check the engine still makes it (ADR
- * 0008).
+ * is decided by its {@link AdjustmentKey}, evaluating again, under the Athlete's lock on decisions,
+ * to check the engine still makes it (ADR 0008).
  */
 public final class Logbook {
 
@@ -141,10 +141,7 @@ public final class Logbook {
    *     already decided
    */
   public void accept(AthleteId athlete, AdjustmentKey key, LocalDateTime now) {
-    Adjustment proposal = proposed(athlete, key, now);
-    if (!adjustments.accept(athlete, proposal, now)) {
-      throw new IllegalStateException(NO_LONGER_PROPOSED);
-    }
+    decide(athlete, now, () -> proposed(athlete, key, now).map(DecidedAdjustment::accepted));
   }
 
   /**
@@ -157,22 +154,33 @@ public final class Logbook {
   public void reject(
       AthleteId athlete, AdjustmentKey key, Optional<String> reason, LocalDateTime now) {
     Optional<String> given = reason.map(String::strip).filter(text -> !text.isEmpty());
-    Adjustment proposal = proposed(athlete, key, now);
-    if (!adjustments.reject(athlete, proposal, given, now)) {
+    decide(
+        athlete,
+        now,
+        () ->
+            proposed(athlete, key, now)
+                .map(proposal -> DecidedAdjustment.rejected(proposal, given)));
+  }
+
+  /**
+   * Stores {@code decision}, which the repository makes under the Athlete's lock, so that the check
+   * that the engine still proposes the Adjustment and the decision's storing are one unit: a
+   * decision stored meanwhile is seen, not raced (#66).
+   *
+   * @throws IllegalStateException when it makes none, or its Adjustment is already decided
+   */
+  private void decide(
+      AthleteId athlete, LocalDateTime now, AdjustmentRepository.Decision decision) {
+    if (!adjustments.decide(athlete, now, decision)) {
       throw new IllegalStateException(NO_LONGER_PROPOSED);
     }
   }
 
-  /**
-   * The Adjustment {@code key} as the engine, evaluating now, proposes it.
-   *
-   * @throws IllegalStateException when it does not propose it
-   */
-  private Adjustment proposed(AthleteId athlete, AdjustmentKey key, LocalDateTime now) {
+  /** The Adjustment {@code key} as the engine, evaluating now, proposes it, if it does. */
+  private Optional<Adjustment> proposed(AthleteId athlete, AdjustmentKey key, LocalDateTime now) {
     return evaluate(athlete, now).adjustments().stream()
         .filter(proposal -> proposal.key().equals(key))
-        .findFirst()
-        .orElseThrow(() -> new IllegalStateException(NO_LONGER_PROPOSED));
+        .findFirst();
   }
 
   /**
