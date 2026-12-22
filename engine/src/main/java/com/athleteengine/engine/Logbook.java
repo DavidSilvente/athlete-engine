@@ -7,16 +7,20 @@ import java.time.DayOfWeek;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.temporal.TemporalAdjusters;
+import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
 import java.util.NoSuchElementException;
 import java.util.Optional;
 import java.util.OptionalInt;
+import java.util.Set;
+import java.util.stream.Collectors;
 
 /**
- * The core loop over the engine's ports: the Athlete logs or skips a Session occurrence, and the
- * engine evaluates their week from what is stored. No Adjustment is decided yet, so none is passed
- * to the engine.
+ * The core loop over the engine's ports: the Athlete logs or skips a Session occurrence, the engine
+ * evaluates their week from what is stored, and the Athlete accepts or rejects what it proposes.
+ * Each Evaluation passes the engine the week's decided Adjustments and supersedes the pending
+ * proposals with its own.
  */
 public final class Logbook {
 
@@ -24,18 +28,23 @@ public final class Logbook {
   private final PlanRepository plans;
   private final LoggedSessionRepository logs;
   private final SkippedSessionRepository skips;
+  private final AdjustmentRepository adjustments;
   private final AdjustmentEngine engine;
+
+  private static final String NO_LONGER_PROPOSED = "This Adjustment is no longer proposed";
 
   public Logbook(
       AthleteRepository athletes,
       PlanRepository plans,
       LoggedSessionRepository logs,
       SkippedSessionRepository skips,
+      AdjustmentRepository adjustments,
       AdjustmentEngine engine) {
     this.athletes = requireNonNull(athletes);
     this.plans = requireNonNull(plans);
     this.logs = requireNonNull(logs);
     this.skips = requireNonNull(skips);
+    this.adjustments = requireNonNull(adjustments);
     this.engine = requireNonNull(engine);
   }
 
@@ -107,19 +116,113 @@ public final class Logbook {
     return key.describe() + " is logged, so it cannot be skipped";
   }
 
-  /** The engine's Evaluation of the Athlete's week around {@code now}. */
-  public Evaluation evaluate(AthleteId athlete, LocalDateTime now) {
-    LocalDate monday = now.toLocalDate().with(TemporalAdjusters.previousOrSame(DayOfWeek.MONDAY));
+  /**
+   * The engine's Evaluation of the Athlete's week around {@code now}, given the Adjustments decided
+   * on last, this and next week (accepted ones in acceptance order, pending ones never). Its
+   * Adjustments supersede the pending proposals.
+   */
+  public EvaluatedWeek evaluate(AthleteId athlete, LocalDateTime now) {
+    LocalDate monday = mondayOf(now.toLocalDate());
     LocalDate from = monday.minusWeeks(1);
     LocalDate to = monday.plusWeeks(2);
-    return engine.evaluate(
-        plans.history(athlete),
-        logs.startedBetween(athlete, from.atStartOfDay(), to.atStartOfDay()),
-        skips.datedBetween(athlete, from, to),
-        List.of(),
-        athletes.ruleSettings(athlete),
-        athletes.disciplinePriority(athlete),
-        now);
+    Evaluation evaluation =
+        engine.evaluate(
+            plans.history(athlete),
+            logs.startedBetween(athlete, from.atStartOfDay(), to.atStartOfDay()),
+            skips.datedBetween(athlete, from, to),
+            adjustments.decidedTargeting(athlete, from, to),
+            athletes.ruleSettings(athlete),
+            athletes.disciplinePriority(athlete),
+            now);
+    return new EvaluatedWeek(
+        evaluation, adjustments.replacePending(athlete, evaluation.adjustments(), now));
+  }
+
+  /**
+   * Accepts the proposal {@code id}: it changes the Effective content of its occurrences from now
+   * on, never the Plan.
+   *
+   * @throws IllegalStateException when the engine, evaluating now, no longer proposes it
+   */
+  public void accept(AthleteId athlete, long id, LocalDateTime now) {
+    if (!isProposed(athlete, id, now) || !adjustments.accept(athlete, id, now)) {
+      throw new IllegalStateException(NO_LONGER_PROPOSED);
+    }
+  }
+
+  /**
+   * Rejects the proposal {@code id}, with the Athlete's optional reason: the engine never proposes
+   * it again.
+   *
+   * @throws IllegalStateException when the engine, evaluating now, no longer proposes it
+   */
+  public void reject(AthleteId athlete, long id, Optional<String> reason, LocalDateTime now) {
+    Optional<String> given = reason.map(String::strip).filter(text -> !text.isEmpty());
+    if (!isProposed(athlete, id, now) || !adjustments.reject(athlete, id, given, now)) {
+      throw new IllegalStateException(NO_LONGER_PROPOSED);
+    }
+  }
+
+  /** Whether the engine, evaluating now, still proposes {@code id}. */
+  private boolean isProposed(AthleteId athlete, long id, LocalDateTime now) {
+    return evaluate(athlete, now).proposals().stream().anyMatch(proposal -> proposal.id() == id);
+  }
+
+  /**
+   * How each week went, newest first, from the week the Plan's first version applies in to the week
+   * of {@code now}: see {@link WeekStats}. Empty when nothing was ever planned.
+   */
+  public List<WeekStats> weeklyStats(AthleteId athlete, LocalDateTime now) {
+    PlanHistory history = plans.history(athlete);
+    if (history.versions().isEmpty()) {
+      return List.of();
+    }
+    LocalDate first = mondayOf(history.versions().getFirst().appliesFrom().toLocalDate());
+    LocalDate end = mondayOf(now.toLocalDate()).plusWeeks(1);
+    List<SessionOccurrence> occurrences = history.occurrencesBetween(first, end);
+    Set<OccurrenceKey> logged =
+        logs.startedBetween(athlete, first.atStartOfDay(), end.atStartOfDay()).stream()
+            .flatMap(log -> log.occurrenceKey().stream())
+            .collect(Collectors.toSet());
+    Set<OccurrenceKey> skipped =
+        skips.datedBetween(athlete, first, end).stream()
+            .map(SkippedSession::occurrenceKey)
+            .collect(Collectors.toSet());
+    List<DecidedAdjustment> decided = adjustments.decidedTargeting(athlete, first, end);
+    List<WeekStats> weeks = new ArrayList<>();
+    for (LocalDate monday = end.minusWeeks(1);
+        !monday.isBefore(first);
+        monday = monday.minusWeeks(1)) {
+      LocalDate week = monday;
+      List<OccurrenceKey> planned =
+          occurrences.stream()
+              .filter(occurrence -> mondayOf(occurrence.date()).equals(week))
+              .filter(occurrence ->
+                  !occurrence.start().isAfter(now) || skipped.contains(occurrence.key()))
+              .map(SessionOccurrence::key)
+              .toList();
+      weeks.add(
+          new WeekStats(
+              week,
+              planned.size(),
+              (int) planned.stream().filter(logged::contains).count(),
+              count(decided, week, DecidedAdjustment.Status.ACCEPTED),
+              count(decided, week, DecidedAdjustment.Status.REJECTED)));
+    }
+    return weeks;
+  }
+
+  private static int count(
+      List<DecidedAdjustment> decided, LocalDate monday, DecidedAdjustment.Status status) {
+    return (int)
+        decided.stream()
+            .filter(decision -> decision.status() == status)
+            .filter(decision -> mondayOf(decision.adjustment().target().date()).equals(monday))
+            .count();
+  }
+
+  private static LocalDate mondayOf(LocalDate date) {
+    return date.with(TemporalAdjusters.previousOrSame(DayOfWeek.MONDAY));
   }
 
   /** The log of the occurrence {@code key}, if the Athlete logged it. */

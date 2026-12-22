@@ -64,6 +64,11 @@ final class EffectiveWeek {
     return Optional.ofNullable(contents.get(occurrence.key()));
   }
 
+  /** The Effective content of each non-fixed occurrence, Skipped ones included, by key. */
+  Map<OccurrenceKey, SessionContent> contents() {
+    return Map.copyOf(contents);
+  }
+
   /**
    * The occurrences after {@code target} in its own week (through Sunday), in order, whose
    * Effective content is low on {@code axis}; occurrences of Fixed or Skipped sessions never
