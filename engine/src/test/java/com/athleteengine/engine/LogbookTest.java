@@ -26,6 +26,7 @@ import java.util.Optional;
 import java.util.OptionalInt;
 import java.util.Set;
 import java.util.UUID;
+import java.util.function.Supplier;
 import org.junit.jupiter.api.Test;
 
 /** The core loop over the founder's week of 14 December 2026: log or skip, then evaluate. */
@@ -515,15 +516,17 @@ class LogbookTest {
     /** Hides the decisions from Evaluations, as if they landed while one was running. */
     private boolean hideDecisions;
 
+    /** Asks {@code decision} for the decision and stores it in one step, as the lock makes them. */
     @Override
-    public boolean accept(AthleteId athlete, Adjustment adjustment, LocalDateTime now) {
-      return decide(DecidedAdjustment.accepted(adjustment));
-    }
-
-    @Override
-    public boolean reject(
-        AthleteId athlete, Adjustment adjustment, Optional<String> reason, LocalDateTime now) {
-      return decide(DecidedAdjustment.rejected(adjustment, reason));
+    public synchronized boolean decide(
+        AthleteId athlete, LocalDateTime now, Supplier<Optional<DecidedAdjustment>> decision) {
+      Optional<DecidedAdjustment> given = decision.get();
+      if (given.isEmpty()
+          || decided.stream().anyMatch(d -> d.adjustment().isSameAs(given.get().adjustment()))) {
+        return false;
+      }
+      decided.add(given.get());
+      return true;
     }
 
     @Override
@@ -537,14 +540,6 @@ class LogbookTest {
               !d.adjustment().target().date().isBefore(from)
                   && d.adjustment().target().date().isBefore(to))
           .toList();
-    }
-
-    private boolean decide(DecidedAdjustment decision) {
-      if (decided.stream().anyMatch(d -> d.adjustment().isSameAs(decision.adjustment()))) {
-        return false;
-      }
-      decided.add(decision);
-      return true;
     }
   }
 }

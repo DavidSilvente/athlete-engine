@@ -2,6 +2,7 @@ package com.athleteengine.persistence;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import com.athleteengine.engine.Adjustment;
 import com.athleteengine.engine.AdjustmentRepository;
 import com.athleteengine.engine.AdjustmentRule;
 import com.athleteengine.engine.AthleteId;
@@ -91,8 +92,8 @@ class JdbcAdjustmentRepositoryIT {
 
   @Test
   void acceptedAdjustmentsComeBackInAcceptanceOrder() {
-    assertThat(adjustments.accept(founder, intensityCut, NOW.plusMinutes(1))).isTrue();
-    assertThat(adjustments.accept(founder, exchange, NOW.plusMinutes(2))).isTrue();
+    assertThat(accept(intensityCut, NOW.plusMinutes(1))).isTrue();
+    assertThat(accept(exchange, NOW.plusMinutes(2))).isTrue();
 
     assertThat(adjustments.decidedTargeting(founder, MONDAY, MONDAY.plusWeeks(1)))
         .containsExactly(
@@ -101,8 +102,8 @@ class JdbcAdjustmentRepositoryIT {
 
   @Test
   void acceptancesAtTheSameTimeComeBackInAcceptanceOrder() {
-    assertThat(adjustments.accept(founder, exchange, NOW)).isTrue();
-    assertThat(adjustments.accept(founder, intensityCut, NOW)).isTrue();
+    assertThat(accept(exchange, NOW)).isTrue();
+    assertThat(accept(intensityCut, NOW)).isTrue();
 
     assertThat(adjustments.decidedTargeting(founder, MONDAY, MONDAY.plusWeeks(1)))
         .containsExactly(
@@ -111,8 +112,8 @@ class JdbcAdjustmentRepositoryIT {
 
   @Test
   void acceptanceOrderIsTheOrderOfAcceptingNotTheTimeEachCarries() {
-    assertThat(adjustments.accept(founder, intensityCut, NOW.plusMinutes(2))).isTrue();
-    assertThat(adjustments.accept(founder, exchange, NOW.plusMinutes(1))).isTrue();
+    assertThat(accept(intensityCut, NOW.plusMinutes(2))).isTrue();
+    assertThat(accept(exchange, NOW.plusMinutes(1))).isTrue();
 
     assertThat(adjustments.decidedTargeting(founder, MONDAY, MONDAY.plusWeeks(1)))
         .containsExactly(
@@ -121,7 +122,7 @@ class JdbcAdjustmentRepositoryIT {
 
   @Test
   void aRejectionKeepsItsReason() {
-    assertThat(adjustments.reject(founder, volumeCut, Optional.of("I feel fresh"), NOW)).isTrue();
+    assertThat(reject(volumeCut, Optional.of("I feel fresh"), NOW)).isTrue();
 
     assertThat(adjustments.decidedTargeting(founder, MONDAY, MONDAY.plusWeeks(1)))
         .containsExactly(DecidedAdjustment.rejected(volumeCut, Optional.of("I feel fresh")));
@@ -129,7 +130,7 @@ class JdbcAdjustmentRepositoryIT {
 
   @Test
   void aDecidedAdjustmentCannotBeDecidedAgainEvenRestated() {
-    adjustments.reject(founder, exchange, Optional.empty(), NOW);
+    reject(exchange, Optional.empty(), NOW);
     IntensityCut restated =
         new IntensityCut(
             intensityCut.target(),
@@ -137,11 +138,10 @@ class JdbcAdjustmentRepositoryIT {
             ADJUSTED,
             intensityCut.rule(),
             "cut the intensity, again");
-    adjustments.accept(founder, intensityCut, NOW);
+    accept(intensityCut, NOW);
 
-    assertThat(adjustments.accept(founder, exchange, NOW.plusMinutes(1))).isFalse();
-    assertThat(adjustments.reject(founder, restated, Optional.empty(), NOW.plusMinutes(1)))
-        .isFalse();
+    assertThat(accept(exchange, NOW.plusMinutes(1))).isFalse();
+    assertThat(reject(restated, Optional.empty(), NOW.plusMinutes(1))).isFalse();
     assertThat(adjustments.decidedTargeting(founder, MONDAY, MONDAY.plusWeeks(1)))
         .containsExactlyInAnyOrder(
             DecidedAdjustment.accepted(intensityCut), DecidedAdjustment.rejected(exchange));
@@ -149,17 +149,27 @@ class JdbcAdjustmentRepositoryIT {
 
   @Test
   void anotherAdjustmentOfTheSameOccurrenceCanStillBeDecided() {
-    adjustments.reject(founder, exchange, Optional.empty(), NOW);
+    reject(exchange, Optional.empty(), NOW);
 
-    assertThat(adjustments.accept(founder, volumeCut, NOW.plusMinutes(1))).isTrue();
+    assertThat(accept(volumeCut, NOW.plusMinutes(1))).isTrue();
   }
 
   @Test
   void returnsOnlyDecisionsTargetingInsideTheSpan() {
-    adjustments.accept(founder, intensityCut, NOW);
+    accept(intensityCut, NOW);
 
     assertThat(adjustments.decidedTargeting(founder, MONDAY, THURSDAY)).isEmpty();
     assertThat(adjustments.decidedTargeting(founder, THURSDAY, THURSDAY.plusDays(1))).hasSize(1);
+  }
+
+  private boolean accept(Adjustment adjustment, LocalDateTime now) {
+    return adjustments.decide(
+        founder, now, () -> Optional.of(DecidedAdjustment.accepted(adjustment)));
+  }
+
+  private boolean reject(Adjustment adjustment, Optional<String> reason, LocalDateTime now) {
+    return adjustments.decide(
+        founder, now, () -> Optional.of(DecidedAdjustment.rejected(adjustment, reason)));
   }
 
   private static SessionOccurrence occurrence(

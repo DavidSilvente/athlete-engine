@@ -32,6 +32,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.function.Supplier;
 import org.springframework.dao.DataRetrievalFailureException;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Repository;
@@ -43,10 +44,12 @@ import org.springframework.transaction.annotation.Transactional;
  * operation and its occurrences by planned Session id and date; the reason and a cut's proposed
  * Prescription are the proposal as the engine made it when the Athlete decided it. Reading a row
  * back rebuilds its occurrences from the Plan version in force when it was proposed. Decisions for
- * one Athlete are serialised by an advisory lock, so that two requests cannot both decide the same
- * Adjustment. The lock also makes acceptance order the order decisions were stored in, which is the
- * order of their identity {@code id}: decisions come back in it, whatever {@code decided_at} the
- * caller recorded, so that time is history and orders nothing.
+ * one Athlete are serialised by an advisory lock, held from the check that the engine still
+ * proposes an Adjustment, which the caller makes inside it, to the decision's insert: two requests
+ * can neither decide the same Adjustment nor store two that conflict (#66). The lock also makes
+ * acceptance order the order decisions were stored in, which is the order of their identity {@code
+ * id}: decisions come back in it, whatever {@code decided_at} the caller recorded, so that time is
+ * history and orders nothing.
  */
 @Repository
 class JdbcAdjustmentRepository implements AdjustmentRepository {
@@ -92,15 +95,10 @@ class JdbcAdjustmentRepository implements AdjustmentRepository {
 
   @Override
   @Transactional
-  public boolean accept(AthleteId athlete, Adjustment adjustment, LocalDateTime now) {
-    return decide(athlete, DecidedAdjustment.accepted(adjustment), now);
-  }
-
-  @Override
-  @Transactional
-  public boolean reject(
-      AthleteId athlete, Adjustment adjustment, Optional<String> reason, LocalDateTime now) {
-    return decide(athlete, DecidedAdjustment.rejected(adjustment, reason), now);
+  public boolean decide(
+      AthleteId athlete, LocalDateTime now, Supplier<Optional<DecidedAdjustment>> decision) {
+    lock(athlete);
+    return decision.get().map(decided -> store(athlete, decided, now)).orElse(false);
   }
 
   @Override
@@ -119,10 +117,9 @@ class JdbcAdjustmentRepository implements AdjustmentRepository {
 
   /**
    * Stores {@code decision} at {@code now}, unless an Adjustment the same as its own (see {@link
-   * Adjustment#isSameAs}) is already decided.
+   * Adjustment#isSameAs}) is already decided. Runs under the Athlete's lock.
    */
-  private boolean decide(AthleteId athlete, DecidedAdjustment decision, LocalDateTime now) {
-    lock(athlete);
+  private boolean store(AthleteId athlete, DecidedAdjustment decision, LocalDateTime now) {
     Adjustment adjustment = decision.adjustment();
     AdjustmentKey key = adjustment.key();
     Optional<OccurrenceKey> partner = key.occurrences().stream().skip(1).findFirst();
