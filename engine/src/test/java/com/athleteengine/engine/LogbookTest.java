@@ -616,6 +616,16 @@ class LogbookTest {
       return new DisciplinePriority(List.of());
     }
 
+    @Override
+    public List<Discipline> disciplines(AthleteId athlete) {
+      throw new UnsupportedOperationException("the Logbook does not list Disciplines");
+    }
+
+    @Override
+    public void rankDisciplines(AthleteId athlete, DisciplinePriority priority) {
+      throw new UnsupportedOperationException("the Logbook does not rank Disciplines");
+    }
+
     private final List<SessionType> sessionTypes =
         new ArrayList<>(List.of(CONDITIONING, UPPER_AESTHETIC, UPPER, FULL_BODY, LOWER));
 

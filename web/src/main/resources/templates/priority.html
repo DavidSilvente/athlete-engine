@@ -1,0 +1,37 @@
+<!doctype html>
+<html lang="en" xmlns:th="http://www.thymeleaf.org">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#111827">
+  <title>Discipline priority · Athlete Engine</title>
+  <link rel="manifest" th:href="@{/manifest.webmanifest}">
+  <link rel="icon" type="image/svg+xml" th:href="@{/icons/icon.svg}">
+  <link rel="stylesheet" th:href="@{/css/app.css}">
+</head>
+<body>
+  <main>
+    <p><a th:href="@{/}">← Home</a></p>
+    <h1>Discipline priority</h1>
+    <p>Rank your Disciplines, 1 highest. When load is high, a Session of a lower-ranked Discipline
+      needs a higher effort to count as hard for a higher-ranked one. An unranked Discipline
+      outranks none and is outranked by none.</p>
+
+    <form method="post" th:action="@{/priority}" class="card">
+      <p class="error" role="alert" th:if="${error}" th:text="${error}">Give each ranked Discipline its own rank.</p>
+
+      <th:block th:each="row, status : ${rows}">
+        <input type="hidden" name="discipline" th:value="${row.discipline}">
+        <label th:for="|rank-${status.index}|" th:text="${row.discipline}">Boxing</label>
+        <select th:id="|rank-${status.index}|" name="rank">
+          <option value="" th:selected="${row.rank == ''}">Unranked</option>
+          <option th:each="rank : ${ranks > 0 ? #numbers.sequence(1, ranks) : {}}" th:value="${rank}"
+                  th:selected="${row.rank == #strings.toString(rank)}" th:text="${rank}">1</option>
+        </select>
+      </th:block>
+
+      <button type="submit">Save</button>
+    </form>
+  </main>
+</body>
+</html>
