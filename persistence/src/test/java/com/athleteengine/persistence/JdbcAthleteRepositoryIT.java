@@ -10,8 +10,10 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import com.athleteengine.engine.AthleteRepository;
 import com.athleteengine.engine.DemandProfile;
 import com.athleteengine.engine.Discipline;
+import com.athleteengine.engine.DisciplinePriority;
 import com.athleteengine.engine.RuleSettings;
 import com.athleteengine.engine.SessionType;
+import java.util.List;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.jdbc.test.autoconfigure.AutoConfigureTestDatabase;
@@ -40,6 +42,72 @@ class JdbcAthleteRepositoryIT {
   @Test
   void theFounderRanksNoDiscipline() {
     assertThat(athletes.disciplinePriority(athletes.soleAthlete()).ranking()).isEmpty();
+  }
+
+  @Test
+  void theAthletesRankingIsSavedHighestFirst() {
+    var founder = athletes.soleAthlete();
+
+    athletes.rankDisciplines(founder, new DisciplinePriority(List.of(GYM, BOXING)));
+
+    assertThat(athletes.disciplinePriority(founder).ranking()).containsExactly(GYM, BOXING);
+  }
+
+  @Test
+  void aNewRankingReplacesTheOldOneEvenSwappingRanks() {
+    var founder = athletes.soleAthlete();
+    athletes.rankDisciplines(founder, new DisciplinePriority(List.of(GYM, BOXING)));
+
+    athletes.rankDisciplines(founder, new DisciplinePriority(List.of(BOXING, GYM)));
+
+    assertThat(athletes.disciplinePriority(founder).ranking()).containsExactly(BOXING, GYM);
+  }
+
+  @Test
+  void aDisciplineLeftOutOfTheRankingIsUnranked() {
+    var founder = athletes.soleAthlete();
+    athletes.rankDisciplines(founder, new DisciplinePriority(List.of(GYM, BOXING)));
+
+    athletes.rankDisciplines(founder, new DisciplinePriority(List.of(BOXING)));
+
+    assertThat(athletes.disciplinePriority(founder).ranking()).containsExactly(BOXING);
+  }
+
+  @Test
+  void rankingADisciplineTheAthleteDoesNotHaveIsRefusedKeepingTheRanking() {
+    var founder = athletes.soleAthlete();
+    athletes.rankDisciplines(founder, new DisciplinePriority(List.of(GYM)));
+
+    assertThatIllegalArgumentException()
+        .isThrownBy(() ->
+            athletes.rankDisciplines(
+                founder, new DisciplinePriority(List.of(new Discipline("Padel"), BOXING))))
+        .withMessage("Unknown Discipline: Padel");
+    assertThat(athletes.disciplinePriority(founder).ranking()).containsExactly(GYM);
+  }
+
+  @Test
+  void rankingADisciplineTwiceInAnotherCaseIsRefusedKeepingTheRanking() {
+    var founder = athletes.soleAthlete();
+    athletes.rankDisciplines(founder, new DisciplinePriority(List.of(BOXING)));
+
+    assertThatIllegalArgumentException()
+        .isThrownBy(() ->
+            athletes.rankDisciplines(
+                founder, new DisciplinePriority(List.of(GYM, new Discipline("gym")))))
+        .withMessage("Gym is ranked twice");
+    assertThat(athletes.disciplinePriority(founder).ranking()).containsExactly(BOXING);
+  }
+
+  @Test
+  void theAthletesDisciplinesIncludeOnesDefinedLaterRankedOrNot() {
+    var founder = athletes.soleAthlete();
+    var football = new Discipline("Football");
+    athletes.defineSessionType(
+        founder, new SessionType(football, "Match", new DemandProfile(MEDIUM, HIGH, LOW)));
+    athletes.rankDisciplines(founder, new DisciplinePriority(List.of(GYM)));
+
+    assertThat(athletes.disciplines(founder)).containsExactly(BOXING, football, GYM);
   }
 
   @Test

@@ -16,6 +16,19 @@ public interface AthleteRepository {
 
   DisciplinePriority disciplinePriority(AthleteId athlete);
 
+  /** Every Discipline the Athlete has, ranked or not, by name ignoring case. */
+  List<Discipline> disciplines(AthleteId athlete);
+
+  /**
+   * Replaces the Athlete's Discipline priority with {@code priority}: the Disciplines it ranks, in
+   * its order, and every other one of theirs unranked. It applies to every Evaluation from then on.
+   * Names are compared ignoring case.
+   *
+   * @throws IllegalArgumentException when it ranks a Discipline the Athlete does not have, or one
+   *     twice in different cases; the ranking stays as it was
+   */
+  void rankDisciplines(AthleteId athlete, DisciplinePriority priority);
+
   /** Every Session type the Athlete has defined, with its Demand profile. */
   List<SessionType> sessionTypes(AthleteId athlete);
 

@@ -22,6 +22,7 @@ import java.time.Duration;
 import java.util.ArrayList;
 import java.util.EnumMap;
 import java.util.EnumSet;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -101,6 +102,46 @@ class JdbcAthleteRepository implements AthleteRepository {
             .param(athlete.value())
             .query((rs, row) -> new Discipline(rs.getString("name")))
             .list());
+  }
+
+  @Override
+  public List<Discipline> disciplines(AthleteId athlete) {
+    return jdbc.sql("select name from discipline where athlete_id = ? order by lower(name), name")
+        .param(athlete.value())
+        .query((rs, row) -> new Discipline(rs.getString("name")))
+        .list();
+  }
+
+  /**
+   * Unranks every Discipline of the Athlete first, so that new ranks never clash with old ones
+   * under the unique rank per Athlete, then ranks those in {@code priority} from 1.
+   */
+  @Override
+  @Transactional
+  public void rankDisciplines(AthleteId athlete, DisciplinePriority priority) {
+    var ranked = new HashSet<String>();
+    for (Discipline discipline : priority.ranking()) {
+      String stored =
+          jdbc.sql("select name from discipline where athlete_id = ? and lower(name) = lower(?)")
+              .params(athlete.value(), discipline.name())
+              .query(String.class)
+              .optional()
+              .orElseThrow(
+                  () -> new IllegalArgumentException("Unknown Discipline: " + discipline.name()));
+      if (!ranked.add(stored)) {
+        throw new IllegalArgumentException(stored + " is ranked twice");
+      }
+    }
+    jdbc.sql("update discipline set priority_rank = null where athlete_id = ?")
+        .param(athlete.value())
+        .update();
+    List<Discipline> ranking = priority.ranking();
+    for (int rank = 1; rank <= ranking.size(); rank++) {
+      jdbc.sql(
+              "update discipline set priority_rank = ? where athlete_id = ? and lower(name) = lower(?)")
+          .params(rank, athlete.value(), ranking.get(rank - 1).name())
+          .update();
+    }
   }
 
   @Override
