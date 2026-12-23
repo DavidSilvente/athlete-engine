@@ -98,17 +98,17 @@ class SessionOccurrenceController {
       @RequestParam("sessionType") Optional<String> sessionType) {
     AthleteId athlete = athletes.soleAthlete();
     OccurrenceKey key = new OccurrenceKey(sessionId, date);
-    Optional<Integer> effortValue = effort.flatMap(Forms::wholeNumber);
-    Optional<Integer> minutesValue = minutes.flatMap(Forms::wholeNumber);
+    Forms.EffortAndMinutes effortAndMinutes = Forms.EffortAndMinutes.parse(effort, minutes);
     Optional<String> typeName = sessionType.filter(name -> !name.isBlank());
     LogForm entered =
-        new LogForm(effortValue.orElse(null), minutesValue.orElse(null), typeName.orElse(null));
+        new LogForm(
+            effortAndMinutes.effort().orElse(null),
+            effortAndMinutes.minutes().orElse(null),
+            typeName.orElse(null));
 
-    if (effortValue.isEmpty()) {
-      return invalid(athlete, key, entered, "Choose an effort on the CR-10 scale, from 0 to 10.");
-    }
-    if (minutesValue.isEmpty()) {
-      return invalid(athlete, key, entered, "Enter the minutes as a whole number.");
+    Optional<String> refusal = effortAndMinutes.refusal();
+    if (refusal.isPresent()) {
+      return invalid(athlete, key, entered, refusal.get());
     }
     Optional<SessionType> type =
         typeName.flatMap(name ->
@@ -122,7 +122,7 @@ class SessionOccurrenceController {
       logbook.log(
           athlete,
           key,
-          new SessionLog(effortValue.get(), minutesValue.get(), type),
+          new SessionLog(effortAndMinutes.effort().get(), effortAndMinutes.minutes().get(), type),
           LocalDateTime.now(clock));
     } catch (IllegalArgumentException e) {
       return invalid(athlete, key, entered, e.getMessage());
