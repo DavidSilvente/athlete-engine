@@ -46,16 +46,16 @@
         <legend><strong>New Session type</strong> <small>(only when it isn't listed above)</small></legend>
         <label for="discipline">Discipline</label>
         <input id="discipline" type="text" name="discipline" list="disciplines" maxlength="100"
-               th:value="${form.discipline}">
+               th:value="${form.newType.discipline}">
         <datalist id="disciplines">
           <option th:each="discipline : ${disciplines}" th:value="${discipline}">
         </datalist>
         <label for="name">Name</label>
-        <input id="name" type="text" name="name" maxlength="100" th:value="${form.name}">
+        <input id="name" type="text" name="name" maxlength="100" th:value="${form.newType.name}">
         <p>Demand profile</p>
-        <th:block th:replace="~{::axis('systemic', 'Systemic', ${form.systemic})}"></th:block>
-        <th:block th:replace="~{::axis('lowerBody', 'Lower body', ${form.lowerBody})}"></th:block>
-        <th:block th:replace="~{::axis('upperBodyImpact', 'Upper body / impact', ${form.upperBodyImpact})}"></th:block>
+        <th:block th:replace="~{::axis('systemic', 'Systemic', ${form.newType.systemic})}"></th:block>
+        <th:block th:replace="~{::axis('lowerBody', 'Lower body', ${form.newType.lowerBody})}"></th:block>
+        <th:block th:replace="~{::axis('upperBodyImpact', 'Upper body / impact', ${form.newType.upperBodyImpact})}"></th:block>
       </fieldset>
 
       <button type="submit">Save</button>

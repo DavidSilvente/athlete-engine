@@ -20,6 +20,7 @@ import java.util.Optional;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Controller;
 import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.ModelAttribute;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
@@ -57,17 +58,13 @@ class UnplannedSessionController {
             null,
             null,
             null,
-            null,
-            null,
-            null,
-            null,
-            null),
+            NewSessionTypeForm.EMPTY),
         HttpStatus.OK);
   }
 
   /**
    * Logs the Unplanned session and returns to this week's Plan. A blank {@code sessionType} means a
-   * new one, named by {@code discipline} and {@code name}, with the three demand levels.
+   * new one, defined by {@code newType}.
    */
   @PostMapping
   ModelAndView log(
@@ -76,37 +73,26 @@ class UnplannedSessionController {
       @RequestParam("effort") Optional<String> effort,
       @RequestParam("minutes") Optional<String> minutes,
       @RequestParam("sessionType") Optional<String> sessionType,
-      @RequestParam("discipline") Optional<String> discipline,
-      @RequestParam("name") Optional<String> name,
-      @RequestParam("systemic") Optional<String> systemic,
-      @RequestParam("lowerBody") Optional<String> lowerBody,
-      @RequestParam("upperBodyImpact") Optional<String> upperBodyImpact) {
+      @ModelAttribute NewSessionTypeForm newType) {
     AthleteId athlete = athletes.soleAthlete();
-    Optional<Integer> effortValue = effort.flatMap(Forms::wholeNumber);
-    Optional<Integer> minutesValue = minutes.flatMap(Forms::wholeNumber);
+    Forms.EffortAndMinutes effortAndMinutes = Forms.EffortAndMinutes.parse(effort, minutes);
     Optional<String> typeName = sessionType.filter(text -> !text.isBlank());
     UnplannedForm entered =
         new UnplannedForm(
             date.orElse(null),
             time.orElse(null),
-            effortValue.orElse(null),
-            minutesValue.orElse(null),
+            effortAndMinutes.effort().orElse(null),
+            effortAndMinutes.minutes().orElse(null),
             typeName.orElse(null),
-            discipline.orElse(null),
-            name.orElse(null),
-            systemic.orElse(null),
-            lowerBody.orElse(null),
-            upperBodyImpact.orElse(null));
+            newType);
 
     Optional<LocalDateTime> start = start(date, time);
     if (start.isEmpty()) {
       return invalid(athlete, entered, "Enter the date and time it started.");
     }
-    if (effortValue.isEmpty()) {
-      return invalid(athlete, entered, "Choose an effort on the CR-10 scale, from 0 to 10.");
-    }
-    if (minutesValue.isEmpty()) {
-      return invalid(athlete, entered, "Enter the minutes as a whole number.");
+    Optional<String> refusal = effortAndMinutes.refusal();
+    if (refusal.isPresent()) {
+      return invalid(athlete, entered, refusal.get());
     }
     try {
       SessionType type;
@@ -120,22 +106,12 @@ class UnplannedSessionController {
         }
         type = chosen.get();
       } else {
-        Optional<DemandProfile> profile =
-            level(systemic)
-                .flatMap(s ->
-                    level(lowerBody)
-                        .flatMap(l -> level(upperBodyImpact).map(u -> new DemandProfile(s, l, u))));
-        type =
-            new SessionType(
-                new Discipline(discipline.orElse("").strip()),
-                name.orElse("").strip(),
-                profile.orElseThrow(() ->
-                    new IllegalArgumentException(
-                        "Choose the Demand profile: low, medium or high on each axis.")));
+        type = newType.sessionType();
       }
       logbook.logUnplanned(
           athlete,
-          new UnplannedSessionLog(start.get(), minutesValue.get(), type, effortValue.get()),
+          new UnplannedSessionLog(
+              start.get(), effortAndMinutes.minutes().get(), type, effortAndMinutes.effort().get()),
           LocalDateTime.now(clock));
     } catch (IllegalArgumentException | IllegalStateException e) {
       return invalid(athlete, entered, e.getMessage());
@@ -151,11 +127,6 @@ class UnplannedSessionController {
     } catch (DateTimeParseException e) {
       return Optional.empty();
     }
-  }
-
-  private static Optional<Level> level(Optional<String> text) {
-    return text.flatMap(value ->
-        Arrays.stream(Level.values()).filter(level -> level.name().equals(value)).findFirst());
   }
 
   private ModelAndView invalid(AthleteId athlete, UnplannedForm entered, String message) {
@@ -176,7 +147,7 @@ class UnplannedSessionController {
 
   /**
    * The values in the form: what the Athlete entered, as far as it could be parsed, or now as the
-   * start. A null field shows empty; a null {@code sessionType} chooses a new one.
+   * start. A null field shows empty; a null {@code sessionType} chooses a new one, {@code newType}.
    */
   record UnplannedForm(
       String date,
@@ -184,9 +155,45 @@ class UnplannedSessionController {
       Integer effort,
       Integer minutes,
       String sessionType,
-      String discipline,
-      String name,
-      String systemic,
-      String lowerBody,
-      String upperBodyImpact) {}
+      NewSessionTypeForm newType) {}
+
+  /**
+   * The new Session type as entered: its Discipline, name and the level of each demand axis, by
+   * {@link Level} name. A null field shows empty.
+   */
+  record NewSessionTypeForm(
+      String discipline, String name, String systemic, String lowerBody, String upperBodyImpact) {
+
+    static final NewSessionTypeForm EMPTY = new NewSessionTypeForm(null, null, null, null, null);
+
+    /**
+     * The Session type it defines.
+     *
+     * @throws IllegalArgumentException with the message for the Athlete, when it does not define
+     *     one
+     */
+    SessionType sessionType() {
+      return new SessionType(new Discipline(stripped(discipline)), stripped(name), demandProfile());
+    }
+
+    private DemandProfile demandProfile() {
+      Optional<Level> systemicLevel = level(systemic);
+      Optional<Level> lowerBodyLevel = level(lowerBody);
+      Optional<Level> upperBodyImpactLevel = level(upperBodyImpact);
+      if (systemicLevel.isEmpty() || lowerBodyLevel.isEmpty() || upperBodyImpactLevel.isEmpty()) {
+        throw new IllegalArgumentException(
+            "Choose the Demand profile: low, medium or high on each axis.");
+      }
+      return new DemandProfile(
+          systemicLevel.get(), lowerBodyLevel.get(), upperBodyImpactLevel.get());
+    }
+
+    private static String stripped(String text) {
+      return text == null ? "" : text.strip();
+    }
+
+    private static Optional<Level> level(String text) {
+      return Arrays.stream(Level.values()).filter(level -> level.name().equals(text)).findFirst();
+    }
+  }
 }
