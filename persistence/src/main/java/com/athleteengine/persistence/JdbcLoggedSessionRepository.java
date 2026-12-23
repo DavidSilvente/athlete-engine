@@ -7,6 +7,7 @@ import com.athleteengine.engine.OccurrenceConflictException;
 import com.athleteengine.engine.OccurrenceConflictException.Existing;
 import com.athleteengine.engine.OccurrenceKey;
 import com.athleteengine.engine.SessionType;
+import com.athleteengine.engine.UnplannedSessionConflictException;
 import java.time.LocalDateTime;
 import java.util.List;
 import java.util.Optional;
@@ -20,6 +21,7 @@ import org.springframework.transaction.annotation.Transactional;
 class JdbcLoggedSessionRepository implements LoggedSessionRepository {
 
   private static final String ONE_LOG_PER_OCCURRENCE = "logged_session_one_per_occurrence";
+  private static final String ONE_UNPLANNED_PER_MINUTE = "logged_session_one_unplanned_per_minute";
 
   private final JdbcClient jdbc;
 
@@ -41,6 +43,9 @@ class JdbcLoggedSessionRepository implements LoggedSessionRepository {
       // bypassed it, the index refuses it, and that is the same "already logged" conflict.
       if (key.isPresent() && violates(e, ONE_LOG_PER_OCCURRENCE)) {
         throw new OccurrenceConflictException(key.get(), Existing.LOGGED);
+      }
+      if (key.isEmpty() && violates(e, ONE_UNPLANNED_PER_MINUTE)) {
+        throw new UnplannedSessionConflictException(session.start());
       }
       throw e;
     }

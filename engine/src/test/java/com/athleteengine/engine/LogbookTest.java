@@ -18,6 +18,7 @@ import java.time.Duration;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.LocalTime;
+import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.LinkedHashSet;
@@ -143,6 +144,106 @@ class LogbookTest {
         .singleElement()
         .satisfies(logged -> assertThat(logged.type()).contains(CONDITIONING));
     assertThat(logbook.sessionTypes(ATHLETE)).doesNotContain(conditioningInLowerCase);
+  }
+
+  @Test
+  void loggingTheSameUnplannedSessionAgainStoresItOnce() {
+    logbook.logUnplanned(ATHLETE, SUNDAY_MORNING_MATCH_AT_8, AFTER_SUNDAY_MATCH);
+
+    logbook.logUnplanned(ATHLETE, SUNDAY_MORNING_MATCH_AT_8, AFTER_SUNDAY_MATCH);
+
+    assertThat(
+            logbook.unplannedSessionsBetween(
+                ATHLETE, SUNDAY_DATE.atStartOfDay(), SUNDAY_DATE.plusDays(1).atStartOfDay()))
+        .singleElement()
+        .satisfies(logged -> assertThat(logged.sessionLoad()).hasValue(720));
+  }
+
+  @Test
+  void anotherUnplannedSessionStartingTheSameMinuteIsRefusedAndDefinesNothing() {
+    logbook.logUnplanned(ATHLETE, SUNDAY_MORNING_MATCH_AT_8, AFTER_SUNDAY_MATCH);
+    SessionType padel =
+        new SessionType(
+            new Discipline("Padel"),
+            "Match",
+            new DemandProfile(Level.MEDIUM, Level.MEDIUM, Level.LOW));
+
+    assertThatIllegalArgumentException()
+        .isThrownBy(() ->
+            logbook.logUnplanned(
+                ATHLETE,
+                new UnplannedSessionLog(SUNDAY_DATE.atTime(9, 0, 30), 90, padel, 8),
+                AFTER_SUNDAY_MATCH))
+        .withMessage("An Unplanned session starting at Sun 20 Dec 09:00 is already logged");
+    assertThat(occurrences.logs).containsExactly(loggedMatchAt8());
+    assertThat(logbook.sessionTypes(ATHLETE)).doesNotContain(padel);
+  }
+
+  @Test
+  void anUnplannedSessionStartingTheSameMinuteWithOtherMinutesOrEffortIsRefused() {
+    logbook.logUnplanned(ATHLETE, SUNDAY_MORNING_MATCH_AT_8, AFTER_SUNDAY_MATCH);
+    LocalDateTime nine = SUNDAY_DATE.atTime(9, 0);
+
+    assertThatIllegalArgumentException()
+        .isThrownBy(() ->
+            logbook.logUnplanned(
+                ATHLETE, new UnplannedSessionLog(nine, 60, FOOTBALL_MATCH, 8), AFTER_SUNDAY_MATCH));
+    assertThatIllegalArgumentException()
+        .isThrownBy(() ->
+            logbook.logUnplanned(
+                ATHLETE, new UnplannedSessionLog(nine, 90, FOOTBALL_MATCH, 7), AFTER_SUNDAY_MATCH));
+    assertThat(occurrences.logs).containsExactly(loggedMatchAt8());
+  }
+
+  @Test
+  void theSameUnplannedSessionWithItsSessionTypeInAnotherCaseIsTheSameSubmission() {
+    logbook.logUnplanned(ATHLETE, SUNDAY_MORNING_MATCH_AT_8, AFTER_SUNDAY_MATCH);
+    SessionType matchInLowerCase =
+        new SessionType(new Discipline("football"), "match", FOOTBALL_MATCH.demandProfile());
+
+    logbook.logUnplanned(
+        ATHLETE,
+        new UnplannedSessionLog(SUNDAY_DATE.atTime(9, 0), 90, matchInLowerCase, 8),
+        AFTER_SUNDAY_MATCH);
+
+    assertThat(occurrences.logs).containsExactly(loggedMatchAt8());
+  }
+
+  @Test
+  void theSameUnplannedSessionLandingWhileItIsBeingLoggedIsStoredOnce() {
+    occurrences.beforeNextWrite(
+        () -> logbook.logUnplanned(ATHLETE, SUNDAY_MORNING_MATCH_AT_8, AFTER_SUNDAY_MATCH));
+
+    logbook.logUnplanned(ATHLETE, SUNDAY_MORNING_MATCH_AT_8, AFTER_SUNDAY_MATCH);
+
+    assertThat(occurrences.logs).containsExactly(loggedMatchAt8());
+  }
+
+  @Test
+  void anotherUnplannedSessionLandingWhileOneIsBeingLoggedAtTheSameStartRefusesIt() {
+    occurrences.beforeNextWrite(
+        () -> logbook.logUnplanned(ATHLETE, SUNDAY_MORNING_MATCH_AT_8, AFTER_SUNDAY_MATCH));
+
+    assertThatIllegalArgumentException()
+        .isThrownBy(() ->
+            logbook.logUnplanned(
+                ATHLETE,
+                new UnplannedSessionLog(SUNDAY_DATE.atTime(9, 0), 60, CONDITIONING, 6),
+                AFTER_SUNDAY_MATCH))
+        .withMessage("An Unplanned session starting at Sun 20 Dec 09:00 is already logged");
+    assertThat(occurrences.logs).containsExactly(loggedMatchAt8());
+  }
+
+  @Test
+  void anUnplannedSessionMayStartWhenALoggedPlannedOccurrenceStarted() {
+    logbook.log(ATHLETE, THURSDAY_BOXING, CONDITIONING_AT_8, AFTER_THURSDAY_BOXING);
+
+    logbook.logUnplanned(
+        ATHLETE,
+        new UnplannedSessionLog(THURSDAY_DATE.atTime(9, 0), 45, FOOTBALL_MATCH, 5),
+        AFTER_THURSDAY_BOXING);
+
+    assertThat(occurrences.logs).hasSize(2);
   }
 
   @Test
@@ -477,6 +578,16 @@ class LogbookTest {
         .orElseThrow();
   }
 
+  /** {@link #SUNDAY_MORNING_MATCH_AT_8} as logged. */
+  private static LoggedSession loggedMatchAt8() {
+    return new LoggedSession(
+        SUNDAY_DATE.atTime(9, 0),
+        90,
+        Optional.of(FOOTBALL_MATCH),
+        OptionalInt.of(8),
+        Optional.empty());
+  }
+
   private static PrescribedSession gym(
       String id, DayOfWeek day, SessionType type, BodyRegion region) {
     return new PrescribedSession(
@@ -547,10 +658,11 @@ class LogbookTest {
   }
 
   /**
-   * The saved logs and skips behind both repository doubles. It holds the ports' conflict rule
+   * The saved logs and skips behind both repository doubles. It holds the ports' conflict rules
    * once: a Session occurrence is logged or skipped, never both, and logged at most once; skipping
-   * it again changes nothing. {@link #beforeNextWrite} lands a concurrent request between the
-   * Logbook's up-front checks and the next write, whether a log or a skip.
+   * it again changes nothing; at most one Unplanned session starts in each minute. {@link
+   * #beforeNextWrite} lands a concurrent request between the Logbook's up-front checks and the next
+   * write, whether a log or a skip.
    */
   private static final class InMemoryOccurrences {
     private enum Write {
@@ -572,6 +684,9 @@ class LogbookTest {
         public void save(AthleteId athlete, LoggedSession session) {
           landConcurrentRequest();
           session.occurrenceKey().ifPresent(key -> claim(key, Write.LOG));
+          if (session.plannedSessionId().isEmpty() && unplannedStartingIn(session.start())) {
+            throw new UnplannedSessionConflictException(session.start());
+          }
           logs.add(session);
         }
 
@@ -617,6 +732,15 @@ class LogbookTest {
           .ifPresent(state -> {
             throw new OccurrenceConflictException(key, state);
           });
+    }
+
+    /** Whether an Unplanned session is logged starting in the minute of {@code start}. */
+    private boolean unplannedStartingIn(LocalDateTime start) {
+      LocalDateTime minute = start.truncatedTo(ChronoUnit.MINUTES);
+      return logs.stream()
+          .anyMatch(log ->
+              log.plannedSessionId().isEmpty()
+                  && log.start().truncatedTo(ChronoUnit.MINUTES).equals(minute));
     }
 
     private Optional<Existing> stateOf(OccurrenceKey key) {
