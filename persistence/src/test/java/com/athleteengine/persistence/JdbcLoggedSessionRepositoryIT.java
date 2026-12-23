@@ -14,6 +14,7 @@ import com.athleteengine.engine.Discipline;
 import com.athleteengine.engine.LoggedSession;
 import com.athleteengine.engine.LoggedSessionRepository;
 import com.athleteengine.engine.SessionType;
+import com.athleteengine.engine.UnplannedSessionConflictException;
 import java.time.LocalDateTime;
 import java.util.Optional;
 import java.util.OptionalInt;
@@ -97,14 +98,39 @@ class JdbcLoggedSessionRepositoryIT {
   }
 
   @Test
-  void unplannedLogsAreNeverRefused() {
-    var run = log(THURSDAY_9);
+  void aSecondUnplannedLogStartingInTheSameMinuteIsAConflict() {
+    logs.save(founder, log(THURSDAY_9));
 
-    logs.save(founder, run);
-    logs.save(founder, run);
-    logs.save(founder, log(THURSDAY_9.plusHours(8)));
+    assertThatExceptionOfType(UnplannedSessionConflictException.class)
+        .isThrownBy(() -> logs.save(founder, log(THURSDAY_9.plusSeconds(30))))
+        .satisfies(conflict -> assertThat(conflict.start()).isEqualTo(THURSDAY_9.plusSeconds(30)));
+  }
 
-    assertThat(logs.startedBetween(founder, THURSDAY_9, THURSDAY_9.plusDays(1))).hasSize(3);
+  @Test
+  void unplannedLogsStartingInOtherMinutesAreNotRefused() {
+    logs.save(founder, log(THURSDAY_9));
+    logs.save(founder, log(THURSDAY_9.plusMinutes(1)));
+
+    assertThat(logs.startedBetween(founder, THURSDAY_9, THURSDAY_9.plusDays(1))).hasSize(2);
+  }
+
+  @Test
+  void anUnplannedLogMayStartWhenAPlannedLogStarted() {
+    logs.save(founder, plannedLog("thu-boxing", THURSDAY_9));
+    logs.save(founder, log(THURSDAY_9));
+
+    assertThat(logs.startedBetween(founder, THURSDAY_9, THURSDAY_9.plusDays(1))).hasSize(2);
+  }
+
+  @Test
+  void theDatabaseRefusesASecondUnplannedLogInAMinuteThatBypassesTheRepository() {
+    String insert =
+        "insert into logged_session (athlete_id, started_at, minutes) values (?, ?, 60)";
+    jdbc.sql(insert).params(founder.value(), THURSDAY_9).update();
+
+    assertThatExceptionOfType(DuplicateKeyException.class)
+        .isThrownBy(
+            () -> jdbc.sql(insert).params(founder.value(), THURSDAY_9.plusSeconds(59)).update());
   }
 
   @Test

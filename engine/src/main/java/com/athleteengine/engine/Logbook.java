@@ -6,10 +6,12 @@ import com.athleteengine.engine.OccurrenceConflictException.Existing;
 import java.time.DayOfWeek;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
+import java.time.format.DateTimeFormatter;
 import java.time.temporal.TemporalAdjusters;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
+import java.util.Locale;
 import java.util.NoSuchElementException;
 import java.util.Optional;
 import java.util.OptionalInt;
@@ -33,6 +35,10 @@ public final class Logbook {
   private final AdjustmentEngine engine;
 
   private static final String NO_LONGER_PROPOSED = "This Adjustment is no longer proposed";
+
+  /** How a refusal names an Unplanned session's start, e.g. "Tue 22 Dec 18:00". */
+  private static final DateTimeFormatter UNPLANNED_START =
+      DateTimeFormatter.ofPattern("EEE d MMM HH:mm", Locale.ENGLISH);
 
   public Logbook(
       AthleteRepository athletes,
@@ -90,20 +96,63 @@ public final class Logbook {
    * its Demand profile, and its Discipline with it when new too; named as an existing one in
    * another case, it is logged with the existing one.
    *
+   * <p>The Athlete logs at most one Unplanned session per start, to the minute. When one is already
+   * logged there and it is this one (same Session type, minutes and effort), this is the same
+   * submission again: nothing is saved or defined.
+   *
    * <p>Its Session type is defined before the log is saved, not in one unit with it: should saving
    * fail, the Session type stays defined, which is harmless.
    *
-   * @throws IllegalArgumentException when its minutes or effort are invalid, or its Session type
-   *     clashes with one of that name with another Demand profile; nothing is defined then
-   * @throws IllegalStateException when it has not started yet; nothing is defined then
+   * @throws IllegalArgumentException when its minutes or effort are invalid, its Session type
+   *     clashes with one of that name with another Demand profile, or another Unplanned session is
+   *     already logged starting in its minute; nothing is defined then, unless that other one
+   *     landed concurrently, after the check
+   * @throws IllegalStateException when it has not started yet, nothing defined then; or when the
+   *     repository refused it as starting in the minute of an Unplanned session it cannot find
    */
   public void logUnplanned(AthleteId athlete, UnplannedSessionLog log, LocalDateTime now) {
     if (log.start().isAfter(now)) {
       throw new IllegalStateException(log.describe() + " has not started yet");
     }
     unplanned(log, log.type()); // refuses invalid minutes or effort before defining anything
+    if (isAlreadyLogged(athlete, log)) {
+      return;
+    }
     SessionType defined = athletes.defineSessionType(athlete, log.type());
-    logs.save(athlete, unplanned(log, defined));
+    try {
+      logs.save(athlete, unplanned(log, defined));
+    } catch (UnplannedSessionConflictException e) {
+      // One landed since the check above: the same outcome as if the check had found it.
+      if (!isAlreadyLogged(athlete, log)) {
+        throw new IllegalStateException(alreadyLogged(log), e);
+      }
+    }
+  }
+
+  /**
+   * Whether {@code log} is already logged, as the Unplanned session starting in its minute: the
+   * Athlete logs at most one per start, to the minute.
+   *
+   * @throws IllegalArgumentException when the one logged there is another Session
+   */
+  private boolean isAlreadyLogged(AthleteId athlete, UnplannedSessionLog log) {
+    LocalDateTime minute = log.minute();
+    Optional<LoggedSession> existing =
+        unplannedSessionsBetween(athlete, minute, minute.plusMinutes(1)).stream().findFirst();
+    if (existing.isPresent() && !log.isLoggedAs(existing.get())) {
+      throw new IllegalArgumentException(alreadyLogged(log));
+    }
+    return existing.isPresent();
+  }
+
+  /**
+   * Why {@code log} cannot be logged when another Unplanned session starts in its minute, whether
+   * the up-front check or the repository's conflict found it.
+   */
+  private static String alreadyLogged(UnplannedSessionLog log) {
+    return "An Unplanned session starting at "
+        + log.minute().format(UNPLANNED_START)
+        + " is already logged";
   }
 
   /** The Logged session of {@code log}, with {@code type}; refuses invalid minutes or effort. */

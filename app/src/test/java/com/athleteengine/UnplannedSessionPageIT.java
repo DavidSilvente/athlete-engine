@@ -46,7 +46,7 @@ import org.springframework.test.web.servlet.assertj.MvcTestResult;
       "delete from skipped_session",
       "delete from adjustment",
       "delete from session_type where name in ('Match', 'C', 'B · C')",
-      "delete from discipline where name in ('Football', 'A', 'A · B')"
+      "delete from discipline where name in ('Football', 'Padel', 'A', 'A · B')"
     })
 @Sql(
     executionPhase = Sql.ExecutionPhase.AFTER_TEST_METHOD,
@@ -55,7 +55,7 @@ import org.springframework.test.web.servlet.assertj.MvcTestResult;
       "delete from skipped_session",
       "delete from adjustment",
       "delete from session_type where name in ('Match', 'C', 'B · C')",
-      "delete from discipline where name in ('Football', 'A', 'A · B')"
+      "delete from discipline where name in ('Football', 'Padel', 'A', 'A · B')"
     })
 class UnplannedSessionPageIT {
 
@@ -146,6 +146,31 @@ class UnplannedSessionPageIT {
   }
 
   @Test
+  void theSameUnplannedSessionSubmittedTwiceIsLoggedOnce() {
+    assertThat(logUnplanned(footballMatch())).hasRedirectedUrl("/plan");
+    assertThat(logUnplanned(footballMatch())).hasRedirectedUrl("/plan");
+
+    assertThat(get("/plan"))
+        .bodyText()
+        .containsOnlyOnce("<small class=\"status\">Unplanned</small>");
+  }
+
+  @Test
+  void anotherUnplannedSessionStartingAtTheSameTimeIsRefusedKeepingWhatWasEntered() {
+    logUnplanned(footballMatch());
+    Map<String, String> padel = footballMatch();
+    padel.put("discipline", "Padel");
+
+    assertThat(logUnplanned(padel))
+        .hasStatus(HttpStatus.BAD_REQUEST)
+        .bodyText()
+        .contains("An Unplanned session starting at Sun 20 Dec 08:00 is already logged")
+        .contains("value=\"Padel\"", "value=\"Match\"", "value=\"90\"");
+    assertThat(get("/plan")).bodyText().containsPattern("(?s)08:00.*Football · Match.*90 min");
+    assertThat(get(UNPLANNED)).bodyText().doesNotContain("Padel");
+  }
+
+  @Test
   void aNewSessionTypeNamedAsAnExistingOneInAnotherCaseIsTheExistingOne() {
     logUnplanned(footballMatch());
     Map<String, String> lowerCase = footballMatch();
@@ -167,6 +192,7 @@ class UnplannedSessionPageIT {
   void aNewSessionTypeNamedAsAnExistingOneInAnotherCaseWithAnotherDemandProfileIsRefused() {
     logUnplanned(footballMatch());
     Map<String, String> lighter = footballMatch();
+    lighter.put("time", "09:00");
     lighter.put("discipline", "football");
     lighter.put("name", "match");
     lighter.put("lowerBody", "LOW");
@@ -179,8 +205,8 @@ class UnplannedSessionPageIT {
 
   @Test
   void ofTwoSessionTypesSharingADisplayNameTheOneChosenIsLogged() throws Exception {
-    defineLastWeek("A", "B · C", "HIGH");
-    defineLastWeek("A · B", "C", "LOW");
+    defineLastWeek("2026-12-14", "A", "B · C", "HIGH");
+    defineLastWeek("2026-12-15", "A · B", "C", "LOW");
     skip("/sessions/sat-upper/2026-12-19");
 
     assertThat(logUnplanned(withChosen(options("A · B · C").get(0)))).hasRedirectedUrl("/plan");
@@ -192,8 +218,8 @@ class UnplannedSessionPageIT {
 
   @Test
   void ofTwoSessionTypesSharingADisplayNameTheOtherOneChosenIsLogged() throws Exception {
-    defineLastWeek("A", "B · C", "HIGH");
-    defineLastWeek("A · B", "C", "LOW");
+    defineLastWeek("2026-12-14", "A", "B · C", "HIGH");
+    defineLastWeek("2026-12-15", "A · B", "C", "LOW");
     skip("/sessions/sat-upper/2026-12-19");
 
     assertThat(logUnplanned(withChosen(options("A · B · C").get(1)))).hasRedirectedUrl("/plan");
@@ -243,12 +269,12 @@ class UnplannedSessionPageIT {
   }
 
   /**
-   * Defines the Session type by logging a light Unplanned session of it last week, out of this
-   * week's look-back, with only its lower-body demand above low.
+   * Defines the Session type by logging a light Unplanned session of it on {@code date} last week,
+   * out of this week's look-back, with only its lower-body demand above low.
    */
-  private void defineLastWeek(String discipline, String name, String lowerBody) {
+  private void defineLastWeek(String date, String discipline, String name, String lowerBody) {
     Map<String, String> form = footballMatch();
-    form.put("date", "2026-12-14");
+    form.put("date", date);
     form.put("effort", "1");
     form.put("minutes", "30");
     form.put("discipline", discipline);

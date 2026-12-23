@@ -68,7 +68,8 @@ class UnplannedSessionController {
 
   /**
    * Logs the Unplanned session and returns to this week's Plan. A blank {@code sessionType} means a
-   * new one, defined by {@code newType}.
+   * new one, defined by {@code newType}. Submitting the same one again, as by a double tap, returns
+   * to the Plan too, without logging it twice.
    */
   @PostMapping
   ModelAndView log(
