@@ -7,7 +7,9 @@ import static java.util.stream.Collectors.toCollection;
 import com.athleteengine.engine.AdjustmentRule;
 import com.athleteengine.engine.AthleteId;
 import com.athleteengine.engine.AthleteRepository;
+import com.athleteengine.engine.DemandProfile;
 import com.athleteengine.engine.DemandProfile.Axis;
+import com.athleteengine.engine.DemandProfile.Level;
 import com.athleteengine.engine.Discipline;
 import com.athleteengine.engine.DisciplinePriority;
 import com.athleteengine.engine.Fraction;
@@ -109,24 +111,25 @@ class JdbcAthleteRepository implements AthleteRepository {
   }
 
   /**
-   * Adds the Discipline and the Session type unless the Athlete has them; a Session type of the
-   * same name with another Demand profile stays as it was, and is refused after the fact.
+   * Adds the Discipline and the Session type unless the Athlete has them, matching names ignoring
+   * case; a Session type of the same name with another Demand profile stays as it was, and is
+   * refused after the fact.
    */
   @Override
   @Transactional
-  public void defineSessionType(AthleteId athlete, SessionType type) {
+  public SessionType defineSessionType(AthleteId athlete, SessionType type) {
     jdbc.sql(
             """
             insert into discipline (athlete_id, name) values (?, ?)
-            on conflict (athlete_id, name) do nothing
+            on conflict (athlete_id, lower(name)) do nothing
             """)
         .params(athlete.value(), type.discipline().name())
         .update();
     jdbc.sql(
             """
             insert into session_type (discipline_id, name, systemic, lower_body, upper_body_impact)
-            select id, ?, ?, ?, ? from discipline where athlete_id = ? and name = ?
-            on conflict (discipline_id, name) do nothing
+            select id, ?, ?, ?, ? from discipline where athlete_id = ? and lower(name) = lower(?)
+            on conflict (discipline_id, lower(name)) do nothing
             """)
         .params(
             type.name(),
@@ -136,9 +139,27 @@ class JdbcAthleteRepository implements AthleteRepository {
             athlete.value(),
             type.discipline().name())
         .update();
-    if (!sessionTypes(athlete).contains(type)) {
+    SessionType defined =
+        jdbc.sql(
+                """
+                select d.name as discipline, t.name, t.systemic, t.lower_body, t.upper_body_impact
+                from session_type t join discipline d on d.id = t.discipline_id
+                where d.athlete_id = ? and lower(d.name) = lower(?) and lower(t.name) = lower(?)
+                """)
+            .params(athlete.value(), type.discipline().name(), type.name())
+            .query((rs, row) ->
+                new SessionType(
+                    new Discipline(rs.getString("discipline")),
+                    rs.getString("name"),
+                    new DemandProfile(
+                        Level.valueOf(rs.getString("systemic")),
+                        Level.valueOf(rs.getString("lower_body")),
+                        Level.valueOf(rs.getString("upper_body_impact")))))
+            .single();
+    if (!defined.demandProfile().equals(type.demandProfile())) {
       throw new IllegalArgumentException(
-          type.displayName() + " is already defined, with another Demand profile");
+          defined.displayName() + " is already defined, with another Demand profile");
     }
+    return defined;
   }
 }

@@ -130,6 +130,22 @@ class LogbookTest {
   }
 
   @Test
+  void anUnplannedSessionTypedAsAnExistingSessionTypeInAnotherCaseIsLoggedWithTheExistingOne() {
+    SessionType conditioningInLowerCase =
+        new SessionType(new Discipline("boxing"), "conditioning", CONDITIONING.demandProfile());
+
+    logbook.logUnplanned(
+        ATHLETE,
+        new UnplannedSessionLog(SUNDAY_DATE.atTime(9, 0), 60, conditioningInLowerCase, 6),
+        AFTER_SUNDAY_MATCH);
+
+    assertThat(occurrences.logs)
+        .singleElement()
+        .satisfies(logged -> assertThat(logged.type()).contains(CONDITIONING));
+    assertThat(logbook.sessionTypes(ATHLETE)).doesNotContain(conditioningInLowerCase);
+  }
+
+  @Test
   void anUnplannedSessionCannotBeLoggedBeforeItStarts() {
     LocalDateTime beforeTheMatch = SUNDAY_DATE.atTime(8, 0);
 
@@ -498,16 +514,22 @@ class LogbookTest {
     }
 
     @Override
-    public void defineSessionType(AthleteId athlete, SessionType type) {
-      if (sessionTypes.stream()
-          .anyMatch(defined ->
-              defined.displayName().equals(type.displayName()) && !defined.equals(type))) {
-        throw new IllegalArgumentException(
-            type.displayName() + " is already defined, with another Demand profile");
-      }
-      if (!sessionTypes.contains(type)) {
+    public SessionType defineSessionType(AthleteId athlete, SessionType type) {
+      Optional<SessionType> existing =
+          sessionTypes.stream()
+              .filter(defined ->
+                  defined.discipline().name().equalsIgnoreCase(type.discipline().name())
+                      && defined.name().equalsIgnoreCase(type.name()))
+              .findFirst();
+      if (existing.isEmpty()) {
         sessionTypes.add(type);
+        return type;
       }
+      if (!existing.get().demandProfile().equals(type.demandProfile())) {
+        throw new IllegalArgumentException(
+            existing.get().displayName() + " is already defined, with another Demand profile");
+      }
+      return existing.get();
     }
   }
 
