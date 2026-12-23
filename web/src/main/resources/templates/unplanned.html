@@ -39,7 +39,7 @@
       <label for="sessionType">Session type</label>
       <select id="sessionType" name="sessionType">
         <option value="" th:selected="${form.sessionType == null}">A new one, defined below</option>
-        <option th:each="type : ${sessionTypes}" th:value="${type}" th:selected="${type == form.sessionType}" th:text="${type}">Boxing · Sparring</option>
+        <option th:each="type : ${sessionTypes}" th:value="${type.value}" th:selected="${type.value == form.sessionType}" th:text="${type.label}">Boxing · Sparring</option>
       </select>
 
       <fieldset>

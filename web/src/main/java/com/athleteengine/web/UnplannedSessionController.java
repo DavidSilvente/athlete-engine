@@ -1,5 +1,7 @@
 package com.athleteengine.web;
 
+import static java.nio.charset.StandardCharsets.UTF_8;
+
 import com.athleteengine.engine.AthleteId;
 import com.athleteengine.engine.AthleteRepository;
 import com.athleteengine.engine.DemandProfile;
@@ -8,6 +10,7 @@ import com.athleteengine.engine.Discipline;
 import com.athleteengine.engine.Logbook;
 import com.athleteengine.engine.SessionType;
 import com.athleteengine.engine.UnplannedSessionLog;
+import java.net.URLEncoder;
 import java.time.Clock;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
@@ -17,6 +20,7 @@ import java.time.temporal.ChronoUnit;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Optional;
+import java.util.stream.Stream;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Controller;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -28,9 +32,9 @@ import org.springframework.web.servlet.ModelAndView;
 
 /**
  * Log an Unplanned session: when it started, its minutes, effort and Session type, either one the
- * Athlete has or a new one defined here with its Demand profile (and its Discipline, when new).
- * Saving returns to this week's Plan, which lists this week's Unplanned sessions; invalid input
- * re-renders the form with a message and the values entered (400).
+ * Athlete has or a new one defined here with its Demand profile (and its Discipline, when new), not
+ * both. Saving returns to this week's Plan, which lists this week's Unplanned sessions; invalid
+ * input re-renders the form with a message and the values entered (400).
  */
 @Controller
 @RequestMapping("/sessions/unplanned")
@@ -94,12 +98,16 @@ class UnplannedSessionController {
     if (refusal.isPresent()) {
       return invalid(athlete, entered, refusal.get());
     }
+    if (typeName.isPresent() && !newType.isBlank()) {
+      return invalid(
+          athlete, entered, "Choose a listed Session type or define a new one, not both.");
+    }
     try {
       SessionType type;
       if (typeName.isPresent()) {
         Optional<SessionType> chosen =
             logbook.sessionTypes(athlete).stream()
-                .filter(defined -> defined.displayName().equals(typeName.get()))
+                .filter(defined -> SessionTypeOption.valueFor(defined).equals(typeName.get()))
                 .findFirst();
         if (chosen.isEmpty()) {
           return invalid(athlete, entered, "Unknown Session type: " + typeName.get());
@@ -137,7 +145,7 @@ class UnplannedSessionController {
     List<SessionType> types = logbook.sessionTypes(athlete);
     ModelAndView page = new ModelAndView("unplanned", status);
     page.addObject("form", form);
-    page.addObject("sessionTypes", types.stream().map(SessionType::displayName).toList());
+    page.addObject("sessionTypes", types.stream().map(SessionTypeOption::of).toList());
     page.addObject(
         "disciplines",
         types.stream().map(type -> type.discipline().name()).distinct().sorted().toList());
@@ -146,8 +154,30 @@ class UnplannedSessionController {
   }
 
   /**
+   * A listed Session type: the {@code value} the form submits, which names its Discipline and name
+   * unambiguously however they are spelled, and the {@code label} shown, its display name.
+   */
+  record SessionTypeOption(String value, String label) {
+
+    static SessionTypeOption of(SessionType type) {
+      return new SessionTypeOption(valueFor(type), type.displayName());
+    }
+
+    /**
+     * Its Discipline and name, each URL-encoded, joined by ":", which URL encoding never leaves
+     * bare: e.g. "Boxing:Sparring".
+     */
+    static String valueFor(SessionType type) {
+      return URLEncoder.encode(type.discipline().name(), UTF_8)
+          + ":"
+          + URLEncoder.encode(type.name(), UTF_8);
+    }
+  }
+
+  /**
    * The values in the form: what the Athlete entered, as far as it could be parsed, or now as the
-   * start. A null field shows empty; a null {@code sessionType} chooses a new one, {@code newType}.
+   * start. A null field shows empty; {@code sessionType} is the chosen {@link SessionTypeOption}'s
+   * value, or null for a new one, {@code newType}.
    */
   record UnplannedForm(
       String date,
@@ -174,6 +204,12 @@ class UnplannedSessionController {
      */
     SessionType sessionType() {
       return new SessionType(new Discipline(stripped(discipline)), stripped(name), demandProfile());
+    }
+
+    /** Whether none of its fields was filled in. */
+    boolean isBlank() {
+      return Stream.of(discipline, name, systemic, lowerBody, upperBodyImpact)
+          .allMatch(field -> field == null || field.isBlank());
     }
 
     private DemandProfile demandProfile() {

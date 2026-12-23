@@ -87,7 +87,8 @@ public final class Logbook {
 
   /**
    * Records an Unplanned session the Athlete did. Its Session type, if new, is defined first with
-   * its Demand profile, and its Discipline with it when new too.
+   * its Demand profile, and its Discipline with it when new too; named as an existing one in
+   * another case, it is logged with the existing one.
    *
    * <p>Its Session type is defined before the log is saved, not in one unit with it: should saving
    * fail, the Session type stays defined, which is harmless.
@@ -100,15 +101,19 @@ public final class Logbook {
     if (log.start().isAfter(now)) {
       throw new IllegalStateException(log.describe() + " has not started yet");
     }
-    LoggedSession logged =
-        new LoggedSession(
-            log.start(),
-            log.minutes(),
-            Optional.of(log.type()),
-            OptionalInt.of(log.effort()),
-            Optional.empty());
-    athletes.defineSessionType(athlete, log.type());
-    logs.save(athlete, logged);
+    unplanned(log, log.type()); // refuses invalid minutes or effort before defining anything
+    SessionType defined = athletes.defineSessionType(athlete, log.type());
+    logs.save(athlete, unplanned(log, defined));
+  }
+
+  /** The Logged session of {@code log}, with {@code type}; refuses invalid minutes or effort. */
+  private static LoggedSession unplanned(UnplannedSessionLog log, SessionType type) {
+    return new LoggedSession(
+        log.start(),
+        log.minutes(),
+        Optional.of(type),
+        OptionalInt.of(log.effort()),
+        Optional.empty());
   }
 
   /** Records that the Athlete did not do the occurrence {@code key}, before or after its time. */
