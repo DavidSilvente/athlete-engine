@@ -6,5 +6,8 @@ import static java.util.Objects.requireNonNull;
 public record Discipline(String name) {
   public Discipline {
     requireNonNull(name);
+    if (name.isBlank()) {
+      throw new IllegalArgumentException("Name the Discipline");
+    }
   }
 }

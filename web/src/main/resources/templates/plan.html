@@ -12,10 +12,10 @@
 <body>
   <main>
     <h1>This week</h1>
-    <p><a th:href="@{/stats}">Weekly stats</a></p>
+    <p><a th:href="@{/stats}">Weekly stats</a> · <a th:href="@{/sessions/unplanned}">Log an Unplanned session</a></p>
     <section th:each="day : ${days}">
       <h2 th:text="${day.label}">Mon 14 Dec</h2>
-      <p th:if="${day.sessions.isEmpty()}">Rest</p>
+      <p th:if="${day.sessions.isEmpty() and day.unplanned.isEmpty()}">Rest</p>
       <article th:each="occurrence : ${day.sessions}">
         <h3>
           <span th:text="${occurrence.time}">09:00</span>
@@ -31,6 +31,14 @@
             <span th:text="${exercise.dose}">4 × 80% 1RM</span>
           </li>
         </ul>
+      </article>
+      <article th:each="unplanned : ${day.unplanned}">
+        <h3>
+          <span th:text="${unplanned.time}">08:00</span>
+          <span th:text="${unplanned.title}">Football · Match</span>
+          <small class="status">Unplanned</small>
+        </h3>
+        <p th:text="|${unplanned.minutes} min · ${unplanned.logged}|">90 min · effort 8 · load 720</p>
       </article>
     </section>
   </main>

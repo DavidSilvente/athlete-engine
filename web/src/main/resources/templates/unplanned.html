@@ -1,0 +1,75 @@
+<!doctype html>
+<html lang="en" xmlns:th="http://www.thymeleaf.org">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#111827">
+  <title>Log an Unplanned session · Athlete Engine</title>
+  <link rel="manifest" th:href="@{/manifest.webmanifest}">
+  <link rel="icon" type="image/svg+xml" th:href="@{/icons/icon.svg}">
+  <link rel="stylesheet" th:href="@{/css/app.css}">
+</head>
+<body>
+  <main>
+    <p><a th:href="@{/plan}">← This week</a></p>
+    <h1>Log an Unplanned session</h1>
+    <p>A Session that wasn't in the Plan still counts toward your recent load.</p>
+
+    <form method="post" th:action="@{/sessions/unplanned}" class="card">
+      <p class="error" role="alert" th:if="${error}" th:text="${error}">Enter the minutes as a whole number.</p>
+
+      <label for="date">Date</label>
+      <input id="date" type="date" name="date" required th:value="${form.date}">
+      <label for="time">Started at</label>
+      <input id="time" type="time" name="time" required th:value="${form.time}">
+      <label for="minutes">Minutes</label>
+      <input id="minutes" type="number" name="minutes" min="1" inputmode="numeric" required
+             th:value="${form.minutes}">
+
+      <fieldset>
+        <legend><strong>Effort (CR-10)</strong></legend>
+        <div class="scale">
+          <label th:each="value : ${#numbers.sequence(0, 10)}">
+            <input type="radio" name="effort" th:value="${value}" th:checked="${form.effort == value}" required>
+            <span th:text="${value}">0</span>
+          </label>
+        </div>
+      </fieldset>
+
+      <label for="sessionType">Session type</label>
+      <select id="sessionType" name="sessionType">
+        <option value="" th:selected="${form.sessionType == null}">A new one, defined below</option>
+        <option th:each="type : ${sessionTypes}" th:value="${type}" th:selected="${type == form.sessionType}" th:text="${type}">Boxing · Sparring</option>
+      </select>
+
+      <fieldset>
+        <legend><strong>New Session type</strong> <small>(only when it isn't listed above)</small></legend>
+        <label for="discipline">Discipline</label>
+        <input id="discipline" type="text" name="discipline" list="disciplines" maxlength="100"
+               th:value="${form.discipline}">
+        <datalist id="disciplines">
+          <option th:each="discipline : ${disciplines}" th:value="${discipline}">
+        </datalist>
+        <label for="name">Name</label>
+        <input id="name" type="text" name="name" maxlength="100" th:value="${form.name}">
+        <p>Demand profile</p>
+        <th:block th:replace="~{::axis('systemic', 'Systemic', ${form.systemic})}"></th:block>
+        <th:block th:replace="~{::axis('lowerBody', 'Lower body', ${form.lowerBody})}"></th:block>
+        <th:block th:replace="~{::axis('upperBodyImpact', 'Upper body / impact', ${form.upperBodyImpact})}"></th:block>
+      </fieldset>
+
+      <button type="submit">Save</button>
+    </form>
+  </main>
+  <th:block th:if="false">
+    <th:block th:fragment="axis(field, label, chosen)">
+      <label th:for="${field}" th:text="${label}">Systemic</label>
+      <select th:id="${field}" th:name="${field}">
+        <option value="" th:selected="${chosen == null}">Choose…</option>
+        <option th:each="level : ${levels}" th:value="${level}" th:selected="${level.name() == chosen}"
+                th:text="${#strings.capitalize(#strings.toLowerCase(level.name()))}">Low</option>
+      </select>
+    </th:block>
+  </th:block>
+</body>
+</html>

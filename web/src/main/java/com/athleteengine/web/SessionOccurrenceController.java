@@ -98,8 +98,8 @@ class SessionOccurrenceController {
       @RequestParam("sessionType") Optional<String> sessionType) {
     AthleteId athlete = athletes.soleAthlete();
     OccurrenceKey key = new OccurrenceKey(sessionId, date);
-    Optional<Integer> effortValue = effort.flatMap(SessionOccurrenceController::wholeNumber);
-    Optional<Integer> minutesValue = minutes.flatMap(SessionOccurrenceController::wholeNumber);
+    Optional<Integer> effortValue = effort.flatMap(Forms::wholeNumber);
+    Optional<Integer> minutesValue = minutes.flatMap(Forms::wholeNumber);
     Optional<String> typeName = sessionType.filter(name -> !name.isBlank());
     LogForm entered =
         new LogForm(effortValue.orElse(null), minutesValue.orElse(null), typeName.orElse(null));
@@ -308,14 +308,6 @@ class SessionOccurrenceController {
       return Optional.of("Adjusted: an accepted Adjustment changed the planned Prescription");
     }
     return Optional.empty();
-  }
-
-  private static Optional<Integer> wholeNumber(String text) {
-    try {
-      return Optional.of(Integer.parseInt(text.strip()));
-    } catch (NumberFormatException e) {
-      return Optional.empty();
-    }
   }
 
   /** E.g. "effort 8, 60 min, Boxing · Conditioning". */

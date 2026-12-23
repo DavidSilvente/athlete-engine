@@ -85,6 +85,32 @@ public final class Logbook {
     }
   }
 
+  /**
+   * Records an Unplanned session the Athlete did. Its Session type, if new, is defined first with
+   * its Demand profile, and its Discipline with it when new too.
+   *
+   * <p>Its Session type is defined before the log is saved, not in one unit with it: should saving
+   * fail, the Session type stays defined, which is harmless.
+   *
+   * @throws IllegalArgumentException when its minutes or effort are invalid, or its Session type
+   *     clashes with one of that name with another Demand profile; nothing is defined then
+   * @throws IllegalStateException when it has not started yet; nothing is defined then
+   */
+  public void logUnplanned(AthleteId athlete, UnplannedSessionLog log, LocalDateTime now) {
+    if (log.start().isAfter(now)) {
+      throw new IllegalStateException(log.describe() + " has not started yet");
+    }
+    LoggedSession logged =
+        new LoggedSession(
+            log.start(),
+            log.minutes(),
+            Optional.of(log.type()),
+            OptionalInt.of(log.effort()),
+            Optional.empty());
+    athletes.defineSessionType(athlete, log.type());
+    logs.save(athlete, logged);
+  }
+
   /** Records that the Athlete did not do the occurrence {@code key}, before or after its time. */
   public void skip(AthleteId athlete, OccurrenceKey key) {
     SessionOccurrence occurrence = occurrence(athlete, key);
@@ -249,6 +275,17 @@ public final class Logbook {
         .findFirst();
   }
 
+  /**
+   * The Unplanned sessions the Athlete logged starting from {@code from} (inclusive) to {@code to}
+   * (exclusive), by start.
+   */
+  public List<LoggedSession> unplannedSessionsBetween(
+      AthleteId athlete, LocalDateTime from, LocalDateTime to) {
+    return logs.startedBetween(athlete, from, to).stream()
+        .filter(logged -> logged.plannedSessionId().isEmpty())
+        .toList();
+  }
+
   /** Whether the Athlete marked the occurrence {@code key} as skipped. */
   public boolean isSkipped(AthleteId athlete, OccurrenceKey key) {
     return skips.datedBetween(athlete, key.date(), key.date().plusDays(1)).stream()
@@ -267,6 +304,15 @@ public final class Logbook {
         .orElseThrow(() ->
             new NoSuchElementException(
                 key.plannedSessionId() + " has no occurrence on " + key.date()));
+  }
+
+  /** Every Session type the Athlete has defined, by Discipline then name. */
+  public List<SessionType> sessionTypes(AthleteId athlete) {
+    return athletes.sessionTypes(athlete).stream()
+        .sorted(
+            Comparator.comparing((SessionType type) -> type.discipline().name())
+                .thenComparing(SessionType::name))
+        .toList();
   }
 
   /** The Session types the occurrence {@code key} may be logged with: those of its Discipline. */
