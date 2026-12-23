@@ -7,9 +7,11 @@ import com.athleteengine.engine.AthleteRepository;
 import com.athleteengine.engine.Evaluation;
 import com.athleteengine.engine.FixedSession;
 import com.athleteengine.engine.Logbook;
+import com.athleteengine.engine.LoggedSession;
 import com.athleteengine.engine.PlanRepository;
 import com.athleteengine.engine.SessionContent;
 import com.athleteengine.engine.SessionOccurrence;
+import com.athleteengine.engine.SessionType;
 import com.athleteengine.web.Labels.ExerciseView;
 import java.time.Clock;
 import java.time.DayOfWeek;
@@ -24,7 +26,7 @@ import org.springframework.web.bind.annotation.GetMapping;
 /**
  * This week's Plan: each Session occurrence from Monday to Sunday, as the Plan version in force at
  * its start has it (ADR 0006) with its Effective content after accepted Adjustments, whether it was
- * logged or skipped, and a link to its page.
+ * logged or skipped, and a link to its page; and the Unplanned sessions logged on each day.
  */
 @Controller
 class WeekPlanController {
@@ -49,6 +51,9 @@ class WeekPlanController {
     LocalDate monday = LocalDate.now(clock).with(previousOrSame(DayOfWeek.MONDAY));
     List<SessionOccurrence> occurrences =
         plans.history(athlete).occurrencesBetween(monday, monday.plusWeeks(1));
+    List<LoggedSession> unplanned =
+        logbook.unplannedSessionsBetween(
+            athlete, monday.atStartOfDay(), monday.plusWeeks(1).atStartOfDay());
     model.addAttribute(
         "days",
         monday
@@ -59,6 +64,10 @@ class WeekPlanController {
                     occurrences.stream()
                         .filter(occurrence -> occurrence.date().equals(date))
                         .map(occurrence -> session(athlete, occurrence, week))
+                        .toList(),
+                    unplanned.stream()
+                        .filter(logged -> logged.start().toLocalDate().equals(date))
+                        .map(WeekPlanController::unplanned)
                         .toList()))
             .toList());
     return "plan";
@@ -81,7 +90,20 @@ class WeekPlanController {
         Labels.exercises(planned, effective));
   }
 
-  record DayView(String label, List<SessionView> sessions) {}
+  /** E.g. 08:00 Football · Match, 90 min, effort 8 · load 720. */
+  private static UnplannedView unplanned(LoggedSession logged) {
+    return new UnplannedView(
+        logged.start().toLocalTime().toString(),
+        logged.type().map(SessionType::displayName).orElse("Session type not logged"),
+        logged.minutes(),
+        logged.effort().isPresent()
+            ? "effort " + logged.effort().getAsInt() + " · load " + logged.sessionLoad().getAsInt()
+            : "effort not logged");
+  }
+
+  record DayView(String label, List<SessionView> sessions, List<UnplannedView> unplanned) {}
+
+  record UnplannedView(String time, String title, int minutes, String logged) {}
 
   record SessionView(
       String path,

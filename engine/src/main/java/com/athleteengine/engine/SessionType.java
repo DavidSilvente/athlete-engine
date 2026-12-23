@@ -10,6 +10,9 @@ public record SessionType(Discipline discipline, String name, DemandProfile dema
     requireNonNull(discipline);
     requireNonNull(name);
     requireNonNull(demandProfile);
+    if (name.isBlank()) {
+      throw new IllegalArgumentException("Name the Session type");
+    }
   }
 
   /** E.g. "Boxing · Sparring". */

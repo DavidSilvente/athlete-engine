@@ -11,7 +11,7 @@ A person who trains in two or more Disciplines and follows a Plan.
 _Avoid_: User, client, trainee
 
 **Discipline**:
-A distinct mode of training the Athlete practises, such as strength training or boxing. No Discipline is privileged in the model.
+A distinct mode of training the Athlete practises, such as strength training or boxing. No Discipline is privileged in the model. Its name is unique among the Athlete's Disciplines, ignoring case.
 _Avoid_: Sport, activity, modality
 
 **Session**:
@@ -19,7 +19,7 @@ A single, bounded bout of training in exactly one Discipline, on a given day and
 _Avoid_: Workout, class, training
 
 **Session type**:
-The kind of Session within a Discipline, such as Lower or Upper for strength, or Sparring or Technique for boxing.
+The kind of Session within a Discipline, such as Lower or Upper for strength, or Sparring or Technique for boxing. Its name is unique within its Discipline, ignoring case: naming one again in another case means the existing one.
 _Avoid_: Category, tag, focus
 
 **Demand profile**:
@@ -31,7 +31,7 @@ A Session whose day and time are set by someone other than the Athlete (a coach,
 _Avoid_: Locked session, mandatory session
 
 **Unplanned session**:
-A Session the Athlete logs that was not in the Plan. It counts toward recent load like any other Session.
+A Session the Athlete logs that was not in the Plan. It counts toward recent load like any other Session. The Athlete logs at most one Unplanned session per start, to the minute: another one with the same start is the same Session logged again.
 _Avoid_: Extra session, ad-hoc workout
 
 **Logged session**:
@@ -115,5 +115,5 @@ One kind of change an Adjustment may make to a Prescription: reducing volume, re
 _Avoid_: Knob, action, option
 
 **Discipline priority**:
-The Athlete's current ranking of their Disciplines, deciding which one yields first when load is high. It is set by the Athlete and can change over time.
+The Athlete's current ranking of their Disciplines, deciding which one yields first when load is high. It is set by the Athlete and can change over time. It may rank only some Disciplines: one the Athlete has not ranked outranks none and is outranked by none, as the engine never infers a priority the Athlete has not stated. A new Discipline, including one defined while logging an Unplanned session, starts unranked until the Athlete ranks it.
 _Avoid_: Main sport, focus, goal

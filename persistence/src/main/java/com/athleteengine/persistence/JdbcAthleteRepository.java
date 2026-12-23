@@ -26,6 +26,7 @@ import java.util.Set;
 import java.util.UUID;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Repository;
+import org.springframework.transaction.annotation.Transactional;
 
 @Repository
 class JdbcAthleteRepository implements AthleteRepository {
@@ -105,5 +106,39 @@ class JdbcAthleteRepository implements AthleteRepository {
     var types = new ArrayList<SessionType>();
     Catalog.of(jdbc, athlete).sessionTypes().forEach(types::add);
     return types;
+  }
+
+  /**
+   * Adds the Discipline and the Session type unless the Athlete has them; a Session type of the
+   * same name with another Demand profile stays as it was, and is refused after the fact.
+   */
+  @Override
+  @Transactional
+  public void defineSessionType(AthleteId athlete, SessionType type) {
+    jdbc.sql(
+            """
+            insert into discipline (athlete_id, name) values (?, ?)
+            on conflict (athlete_id, name) do nothing
+            """)
+        .params(athlete.value(), type.discipline().name())
+        .update();
+    jdbc.sql(
+            """
+            insert into session_type (discipline_id, name, systemic, lower_body, upper_body_impact)
+            select id, ?, ?, ?, ? from discipline where athlete_id = ? and name = ?
+            on conflict (discipline_id, name) do nothing
+            """)
+        .params(
+            type.name(),
+            type.demandProfile().systemic().name(),
+            type.demandProfile().lowerBody().name(),
+            type.demandProfile().upperBodyImpact().name(),
+            athlete.value(),
+            type.discipline().name())
+        .update();
+    if (!sessionTypes(athlete).contains(type)) {
+      throw new IllegalArgumentException(
+          type.displayName() + " is already defined, with another Demand profile");
+    }
   }
 }

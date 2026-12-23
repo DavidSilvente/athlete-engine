@@ -1,6 +1,7 @@
 package com.athleteengine.engine;
 
 import static java.time.DayOfWeek.SATURDAY;
+import static java.time.DayOfWeek.SUNDAY;
 import static java.time.DayOfWeek.THURSDAY;
 import static java.time.DayOfWeek.TUESDAY;
 import static org.assertj.core.api.Assertions.assertThat;
@@ -67,16 +68,102 @@ class LogbookTest {
   private static final SessionLog CONDITIONING_AT_8 =
       new SessionLog(8, 60, Optional.of(CONDITIONING));
 
+  private static final SessionType LOWER =
+      new SessionType(GYM, "Lower", new DemandProfile(Level.MEDIUM, Level.HIGH, Level.LOW));
+  private static final PrescribedSession SUN_LOWER =
+      gym("sun-lower", SUNDAY, LOWER, BodyRegion.LOWER_BODY);
+  private static final LocalDate SUNDAY_DATE = LocalDate.of(2026, 12, 20);
+  private static final LocalDateTime AFTER_SUNDAY_MATCH = SUNDAY_DATE.atTime(11, 30);
+
+  private static final SessionType FOOTBALL_MATCH =
+      new SessionType(
+          new Discipline("Football"),
+          "Match",
+          new DemandProfile(Level.MEDIUM, Level.HIGH, Level.LOW));
+  private static final UnplannedSessionLog SUNDAY_MORNING_MATCH_AT_8 =
+      new UnplannedSessionLog(SUNDAY_DATE.atTime(9, 0), 90, FOOTBALL_MATCH, 8);
+
+  private final FoundersAthlete athletes = new FoundersAthlete();
   private final InMemoryOccurrences occurrences = new InMemoryOccurrences();
   private final InMemoryAdjustments adjustments = new InMemoryAdjustments();
   private final Logbook logbook =
-      new Logbook(
-          new FoundersAthlete(),
-          new FoundersPlan(new Plan(List.of(TUE_UPPER, THU_BOXING, THU_FULL_BODY, SAT_UPPER))),
-          occurrences.logs(),
-          occurrences.skips(),
-          adjustments,
-          new AdjustmentEngine());
+      logbookFor(new Plan(List.of(TUE_UPPER, THU_BOXING, THU_FULL_BODY, SAT_UPPER)));
+
+  /** A Logbook over the same Athlete, logs, skips and decisions, following {@code plan}. */
+  private Logbook logbookFor(Plan plan) {
+    return new Logbook(
+        athletes,
+        new FoundersPlan(plan),
+        occurrences.logs(),
+        occurrences.skips(),
+        adjustments,
+        new AdjustmentEngine());
+  }
+
+  @Test
+  void anUnplannedSundayMorningMatchCutsTheLowerBodySetsOfThatEveningsLower() {
+    Logbook withSundayLower =
+        logbookFor(new Plan(List.of(TUE_UPPER, THU_BOXING, THU_FULL_BODY, SAT_UPPER, SUN_LOWER)));
+    withSundayLower.skip(ATHLETE, new OccurrenceKey(SAT_UPPER.id(), SATURDAY_DATE));
+
+    withSundayLower.logUnplanned(ATHLETE, SUNDAY_MORNING_MATCH_AT_8, AFTER_SUNDAY_MATCH);
+
+    Evaluation week = withSundayLower.evaluate(ATHLETE, AFTER_SUNDAY_MATCH);
+    assertThat(week.missingLogs()).isEmpty();
+    assertThat(week.adjustments())
+        .singleElement()
+        .satisfies(adjustment -> {
+          assertThat(adjustment.rule()).isEqualTo(AdjustmentRule.R1_LOWER_BODY_CLASH);
+          assertThat(adjustment.lever()).isEqualTo(Lever.CUT_VOLUME);
+          assertThat(adjustment.occurrences())
+              .containsExactly(new SessionOccurrence(SUNDAY_DATE, SUN_LOWER));
+          assertThat(adjustment.reason())
+              .startsWith("Football · Match at effort 8 on Sun 09:00 loaded the lower body");
+        });
+  }
+
+  @Test
+  void loggingAnUnplannedSessionOfANewSessionTypeDefinesIt() {
+    logbook.logUnplanned(ATHLETE, SUNDAY_MORNING_MATCH_AT_8, AFTER_SUNDAY_MATCH);
+
+    assertThat(logbook.sessionTypes(ATHLETE)).contains(FOOTBALL_MATCH);
+  }
+
+  @Test
+  void anUnplannedSessionCannotBeLoggedBeforeItStarts() {
+    LocalDateTime beforeTheMatch = SUNDAY_DATE.atTime(8, 0);
+
+    assertThatIllegalStateException()
+        .isThrownBy(() -> logbook.logUnplanned(ATHLETE, SUNDAY_MORNING_MATCH_AT_8, beforeTheMatch))
+        .withMessage("Football · Match on 2026-12-20 at 09:00 has not started yet");
+    assertThat(logbook.sessionTypes(ATHLETE)).doesNotContain(FOOTBALL_MATCH);
+    assertThat(occurrences.logs).isEmpty();
+  }
+
+  @Test
+  void anUnplannedSessionWithAnEffortOffTheScaleIsRefusedAndDefinesNothing() {
+    UnplannedSessionLog atEleven =
+        new UnplannedSessionLog(SUNDAY_DATE.atTime(9, 0), 90, FOOTBALL_MATCH, 11);
+
+    assertThatIllegalArgumentException()
+        .isThrownBy(() -> logbook.logUnplanned(ATHLETE, atEleven, AFTER_SUNDAY_MATCH))
+        .withMessage("effort must be on the CR-10 scale: 11");
+    assertThat(logbook.sessionTypes(ATHLETE)).doesNotContain(FOOTBALL_MATCH);
+  }
+
+  @Test
+  void anUnplannedSessionTypedAsAnExistingSessionTypeWithAnotherDemandProfileIsRefused() {
+    SessionType lighterConditioning =
+        new SessionType(BOXING, "Conditioning", new DemandProfile(Level.LOW, Level.LOW, Level.LOW));
+
+    assertThatIllegalArgumentException()
+        .isThrownBy(() ->
+            logbook.logUnplanned(
+                ATHLETE,
+                new UnplannedSessionLog(SUNDAY_DATE.atTime(9, 0), 60, lighterConditioning, 6),
+                AFTER_SUNDAY_MATCH));
+    assertThat(occurrences.logs).isEmpty();
+  }
 
   @Test
   void loggingThursdayConditioningAtEightProposesTheExchangeAndTheIntensityCut() {
@@ -402,9 +489,25 @@ class LogbookTest {
       return new DisciplinePriority(List.of());
     }
 
+    private final List<SessionType> sessionTypes =
+        new ArrayList<>(List.of(CONDITIONING, UPPER_AESTHETIC, UPPER, FULL_BODY, LOWER));
+
     @Override
     public List<SessionType> sessionTypes(AthleteId athlete) {
-      return List.of(CONDITIONING, UPPER_AESTHETIC, UPPER, FULL_BODY);
+      return List.copyOf(sessionTypes);
+    }
+
+    @Override
+    public void defineSessionType(AthleteId athlete, SessionType type) {
+      if (sessionTypes.stream()
+          .anyMatch(defined ->
+              defined.displayName().equals(type.displayName()) && !defined.equals(type))) {
+        throw new IllegalArgumentException(
+            type.displayName() + " is already defined, with another Demand profile");
+      }
+      if (!sessionTypes.contains(type)) {
+        sessionTypes.add(type);
+      }
     }
   }
 
