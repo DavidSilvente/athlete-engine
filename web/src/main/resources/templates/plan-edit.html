@@ -8,6 +8,7 @@
   <link rel="manifest" th:href="@{/manifest.webmanifest}">
   <link rel="icon" type="image/svg+xml" th:href="@{/icons/icon.svg}">
   <link rel="stylesheet" th:href="@{/css/app.css}">
+  <script th:src="@{/webjars/htmx.org/dist/htmx.min.js}" defer></script>
 </head>
 <body>
   <main class="editor">
@@ -18,13 +19,15 @@
     <nav class="card" aria-label="Recurring Sessions">
       <h2>Sessions</h2>
       <p th:if="${sessions.isEmpty()}">No recurring Sessions yet.</p>
-      <ul th:unless="${sessions.isEmpty()}">
+      <!-- With htmx, switching Session swaps the page body in place: no reload, no scroll jump. -->
+      <ul th:unless="${sessions.isEmpty()}"
+          hx-boost="true" hx-select="main" hx-target="main" hx-swap="outerHTML show:none">
         <li th:each="planned : ${sessions}">
           <a th:href="@{/plan/edit(session=${planned.id})}" th:text="${planned.label}"
              th:attr="aria-current=${planned.id == form.session ? 'true' : null}">Thursday 09:00 · Boxing</a>
         </li>
       </ul>
-      <a th:href="@{/plan/edit}">Add Session</a>
+      <a th:href="@{/plan/edit}" hx-boost="true" hx-select="main" hx-target="main" hx-swap="outerHTML show:none">Add Session</a>
     </nav>
 
     <h2 th:text="${form.session.isEmpty() ? 'Add Session' : 'Edit Session'}">Edit Session</h2>
@@ -49,8 +52,12 @@
       <label for="minutes">Duration (minutes)</label>
       <input id="minutes" type="text" inputmode="numeric" name="minutes" th:value="${form.minutes}">
 
+      <!-- A Fixed Session has no Prescription, so its exercise rows stay hidden. -->
+      <!-- With htmx, adding or removing an exercise swaps only this section, keeping the scroll. -->
+      <section id="prescription" th:hidden="${form.choice().startsWith('fixed:')}"
+               hx-select="#prescription" hx-target="this" hx-swap="outerHTML show:none">
       <h3>Prescription</h3>
-      <p>Add at least one exercise for a non-fixed Session. Fixed Sessions save without a Prescription.</p>
+      <p>Add at least one exercise for a non-fixed Session.</p>
       <fieldset class="card" th:each="row, position : ${form.rows}">
         <legend th:text="|Exercise ${position.count}|">Exercise 1</legend>
         <label th:for="|name-${position.index}|">Exercise name</label>
@@ -64,14 +71,25 @@
         <label th:for="|intensity-${position.index}|">Intensity value</label>
         <input th:id="|intensity-${position.index}|" type="text" inputmode="decimal" name="intensity" th:value="${row.intensity}">
         <button type="submit" class="secondary" name="action" th:value="|remove-exercise:${position.index}|"
+                th:attr="hx-post=@{/plan/edit}"
                 th:text="|Remove exercise ${position.count}|">Remove exercise 1</button>
       </fieldset>
-      <button type="submit" class="secondary" name="action" value="add-exercise">Add exercise</button>
+      <button type="submit" class="secondary" name="action" value="add-exercise"
+              th:attr="hx-post=@{/plan/edit}">Add exercise</button>
+      </section>
       <button type="submit" name="action" value="save">Save Session</button>
       <button th:unless="${form.session.isEmpty()}" type="submit" class="secondary"
               name="action" value="remove">Remove Session</button>
     </form>
   </main>
+  <script>
+    // Delegated, so it keeps working after htmx swaps the form for another Session.
+    document.addEventListener('change', (event) => {
+      if (event.target.id === 'choice') {
+        document.getElementById('prescription').hidden = event.target.value.startsWith('fixed:');
+      }
+    });
+  </script>
 
   <template th:remove="all">
     <select th:fragment="pick(id, name, options, selected, prompt)" th:id="${id}" th:name="${name}">
