@@ -93,9 +93,10 @@ final class EffectiveWeek {
     return logged.occurrenceKey().map(contents::get).map(SessionContent::type);
   }
 
-  /** Whether an accepted Adjustment changed {@code occurrence}: an exchange with it, or a cut. */
-  boolean isAdjusted(SessionOccurrence occurrence) {
-    return accepted.stream().anyMatch(a -> a.appliesTo(occurrence.key()));
+  /** Whether an accepted exchange applies to {@code occurrence}. */
+  boolean isExchanged(SessionOccurrence occurrence) {
+    return accepted.stream()
+        .anyMatch(a -> a.adjustment() instanceof SessionExchange && a.appliesTo(occurrence.key()));
   }
 
   /**
