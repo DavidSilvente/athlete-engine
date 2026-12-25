@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="theme-color" content="#111827">
+  <meta name="theme-color" content="#f3f4f8">
   <title th:text="|${title} · ${day} · Athlete Engine|">Gym · Full Body · Thu 17 Dec</title>
   <link rel="manifest" th:href="@{/manifest.webmanifest}">
   <link rel="icon" type="image/svg+xml" th:href="@{/icons/icon.svg}">
@@ -11,19 +11,24 @@
 </head>
 <body>
   <main>
-    <p><a th:href="@{/plan}">← This week</a></p>
-    <h1 th:text="${title}">Gym · Full Body</h1>
-    <p>
-      <span th:text="${day}">Thu 17 Dec</span> ·
-      <span th:text="${time}">17:00</span> ·
-      <span th:text="|${minutes} min|">75 min</span>
-      <small th:if="${fixed}">· Fixed</small>
-    </p>
+    <p><a class="back" th:href="@{/plan}">← This week</a></p>
+    <header class="card-head">
+      <span class="badge" th:classappend="${fixed ? 'fixed' : 'prescribed'}" th:text="${badge}" aria-hidden="true">GY</span>
+      <div>
+        <h1 th:text="${title}">Gym · Full Body</h1>
+        <p class="meta">
+          <span th:text="${day}">Thu 17 Dec</span> ·
+          <span th:text="${time}">17:00</span> ·
+          <span th:text="|${minutes} min|">75 min</span>
+          <small th:if="${fixed}">· Fixed</small>
+        </p>
+      </div>
+    </header>
     <p class="status" th:if="${change}" th:text="${change}">Adjusted: an accepted Adjustment changed the planned Prescription</p>
     <p class="status" th:if="${adjustmentsNotShown}">Adjustments are not shown for occurrences before last week</p>
-    <ul th:unless="${exercises.isEmpty()}">
+    <ul class="presc card" th:unless="${exercises.isEmpty()}">
       <li th:each="exercise : ${exercises}">
-        <span th:text="${exercise.name}">Back squat</span>:
+        <span th:text="${exercise.name}">Back squat</span>
         <span th:text="${exercise.dose}">4 × 80% 1RM</span>
       </li>
     </ul>
@@ -33,87 +38,107 @@
     <p class="status" th:if="${logged}" th:text="|Logged: ${logged}|">Logged: effort 8, 60 min</p>
     <p class="status" th:if="${skipped}">Skipped</p>
 
-    <form th:if="${canLog}" method="post" th:action="@{${path} + '/log'}" class="card">
-      <h2>Log it</h2>
-      <p class="error" role="alert" th:if="${error}" th:text="${error}">effort must be on the CR-10 scale: 11</p>
-      <fieldset>
-        <legend><strong>Effort (CR-10)</strong></legend>
-        <div class="scale">
-          <label th:each="value : ${#numbers.sequence(0, 10)}">
-            <input type="radio" name="effort" th:value="${value}" th:checked="${form.effort == value}" required>
-            <span th:text="${value}">0</span>
-          </label>
-        </div>
-      </fieldset>
-      <label for="minutes">Minutes</label>
-      <input id="minutes" type="number" name="minutes" min="1" inputmode="numeric" required
-             th:value="${form.minutes}">
-      <th:block th:if="${fixed}">
-        <label for="sessionType">Session type</label>
-        <select id="sessionType" name="sessionType">
-          <option value="" disabled th:selected="${form.sessionType == null}">Choose…</option>
-          <option th:each="type : ${sessionTypes}" th:value="${type}" th:selected="${type == form.sessionType}" th:text="${type}">Sparring</option>
-          <option value="">A new one, defined below</option>
-        </select>
-        <fieldset>
-          <legend><strong>New Session type</strong> <small>(only when it isn't listed above)</small></legend>
-          <label for="name">Name</label>
-          <input id="name" type="text" name="name" maxlength="100" th:value="${form.newType.name}">
-          <p>Demand profile</p>
-          <th:block th:replace="~{unplanned :: axis('systemic', 'Systemic', ${form.newType.systemic})}"></th:block>
-          <th:block th:replace="~{unplanned :: axis('lowerBody', 'Lower body', ${form.newType.lowerBody})}"></th:block>
-          <th:block th:replace="~{unplanned :: axis('upperBodyImpact', 'Upper body / impact', ${form.newType.upperBodyImpact})}"></th:block>
-        </fieldset>
-      </th:block>
-      <button type="submit">Save</button>
-    </form>
-
-    <form th:if="${canSkip}" method="post" th:action="@{${path} + '/skip'}">
-      <button type="submit" class="secondary" th:if="${canLog}">I didn't do it</button>
-      <button type="submit" class="secondary" th:unless="${canLog}">I won't do it</button>
-    </form>
-
-    <section>
-      <h2>Adjustments</h2>
-      <th:block th:if="${!missingLogs.isEmpty()}">
-        <p><strong>Log first</strong>: the engine proposes nothing until these Sessions are logged.</p>
-        <article th:each="missing : ${missingLogs}">
-          <p>
-            <span th:text="${missing.day}">Thu 17 Dec</span>
-            <span th:text="${missing.time}">09:00</span>
-            <span th:text="${missing.discipline}">Boxing</span>:
-            <span th:text="${missing.what}">effort and Session type</span>
-          </p>
-          <th:block th:if="${missing.path}">
-            <a th:href="@{${missing.path}}">Log it</a>
-            <form method="post" th:action="@{${missing.path} + '/skip'}">
-              <input type="hidden" name="back" th:value="${path}">
-              <button type="submit" class="secondary">I didn't do it</button>
-            </form>
+    <ol class="steps">
+      <li th:if="${canLog}">
+        <h2>Log it</h2>
+        <form method="post" th:action="@{${path} + '/log'}" class="panel">
+          <p class="error" role="alert" th:if="${error}" th:text="${error}">effort must be on the CR-10 scale: 11</p>
+          <fieldset>
+            <legend><strong>Effort (CR-10)</strong></legend>
+            <div class="chips">
+              <label th:each="value : ${#numbers.sequence(0, 10)}">
+                <input type="radio" name="effort" th:value="${value}" th:checked="${form.effort == value}" required>
+                <span th:text="${value}">0</span>
+              </label>
+            </div>
+            <p class="note">0 is rest, 10 is maximal.</p>
+          </fieldset>
+          <label for="minutes">Minutes</label>
+          <input id="minutes" type="number" name="minutes" min="1" inputmode="numeric" required
+                 th:value="${form.minutes}">
+          <th:block th:if="${fixed}">
+            <label for="sessionType">Session type</label>
+            <select id="sessionType" name="sessionType">
+              <option value="" disabled th:selected="${form.sessionType == null}">Choose…</option>
+              <option th:each="type : ${sessionTypes}" th:value="${type}" th:selected="${type == form.sessionType}" th:text="${type}">Sparring</option>
+              <option value="">A new one, defined below</option>
+            </select>
+            <fieldset>
+              <legend><strong>New Session type</strong> <small>(only when it isn't listed above)</small></legend>
+              <label for="name">Name</label>
+              <input id="name" type="text" name="name" maxlength="100" th:value="${form.newType.name}">
+              <p>Demand profile</p>
+              <th:block th:replace="~{unplanned :: axis('systemic', 'Systemic', ${form.newType.systemic})}"></th:block>
+              <th:block th:replace="~{unplanned :: axis('lowerBody', 'Lower body', ${form.newType.lowerBody})}"></th:block>
+              <th:block th:replace="~{unplanned :: axis('upperBodyImpact', 'Upper body / impact', ${form.newType.upperBodyImpact})}"></th:block>
+            </fieldset>
           </th:block>
-        </article>
-      </th:block>
-      <th:block th:if="${missingLogs.isEmpty()}">
-        <p th:if="${adjustmentsForThis.isEmpty() and otherAdjustments.isEmpty()}">No Adjustments for the next 24 h.</p>
-        <section th:unless="${adjustmentsForThis.isEmpty()}">
-          <h3>For this Session</h3>
-          <article th:replace="~{::adjustment(${adjustmentsForThis})}"></article>
-        </section>
-        <section th:unless="${otherAdjustments.isEmpty()}">
-          <h3>Other Adjustments in the next 24 h</h3>
-          <article th:replace="~{::adjustment(${otherAdjustments})}"></article>
-        </section>
-      </th:block>
-    </section>
+          <button type="submit">Save</button>
+        </form>
+        <form th:if="${canSkip}" method="post" th:action="@{${path} + '/skip'}">
+          <button type="submit" class="quiet">I didn't do it</button>
+        </form>
+      </li>
+      <li>
+        <h2>Adjustments</h2>
+        <p class="meta" th:if="${missingLogs.isEmpty() and !(adjustmentsForThis.isEmpty() and otherAdjustments.isEmpty())}">Decide the proposed change</p>
+        <th:block th:if="${!missingLogs.isEmpty()}">
+          <p><strong>Log first</strong>: the engine proposes nothing until these Sessions are logged.</p>
+          <article th:each="missing : ${missingLogs}">
+            <p>
+              <span th:text="${missing.day}">Thu 17 Dec</span>
+              <span th:text="${missing.time}">09:00</span>
+              <span th:text="${missing.discipline}">Boxing</span>:
+              <span th:text="${missing.what}">effort and Session type</span>
+            </p>
+            <th:block th:if="${missing.path}">
+              <a th:href="@{${missing.path}}">Log it</a>
+              <form method="post" th:action="@{${missing.path} + '/skip'}">
+                <input type="hidden" name="back" th:value="${path}">
+                <button type="submit" class="secondary">I didn't do it</button>
+              </form>
+            </th:block>
+          </article>
+        </th:block>
+        <th:block th:if="${missingLogs.isEmpty()}">
+          <p th:if="${adjustmentsForThis.isEmpty() and otherAdjustments.isEmpty()}">No Adjustments for the next 24 h.</p>
+          <section th:unless="${adjustmentsForThis.isEmpty()}">
+            <h3>For this Session</h3>
+            <article th:replace="~{::adjustment(${adjustmentsForThis})}"></article>
+          </section>
+          <section th:unless="${otherAdjustments.isEmpty()}">
+            <h3>Other Adjustments in the next 24 h</h3>
+            <article th:replace="~{::adjustment(${otherAdjustments})}"></article>
+          </section>
+        </th:block>
+      </li>
+      <li th:if="${canSkip and !canLog}">
+        <h2>Log it after training</h2>
+        <p class="meta">You can log it once it starts.</p>
+        <form method="post" th:action="@{${path} + '/skip'}">
+          <button type="submit" class="secondary">I won't do it</button>
+        </form>
+      </li>
+    </ol>
   </main>
   <th:block th:if="false">
     <article th:fragment="adjustment(adjustments)" th:each="adjustment : ${adjustments}">
       <h3 th:text="${adjustment.lever}">Exchange</h3>
       <p th:text="${#strings.listJoin(adjustment.occurrences, ' ⇄ ')}">Thu 17 Dec Gym · Full Body ⇄ Sat 19 Dec Gym · Upper</p>
       <p class="reason" th:text="${adjustment.reason}">Reason</p>
-      <ul th:unless="${adjustment.proposed.isEmpty()}">
+      <table class="compare" th:unless="${adjustment.comparison.isEmpty()}">
+        <thead><tr><th scope="col">Exercise</th><th scope="col">Plan</th><th scope="col">Proposed</th></tr></thead>
+        <tbody>
+          <tr th:each="exercise : ${adjustment.comparison}">
+            <th scope="row" th:text="${exercise.name}">Back squat</th>
+            <td th:text="${exercise.planned}">4 × 80% 1RM</td>
+            <td class="now" th:text="${exercise.proposed}">4 × 72% 1RM</td>
+          </tr>
+        </tbody>
+      </table>
+      <ul class="presc" th:if="${adjustment.comparison.isEmpty() and !adjustment.proposed.isEmpty()}">
         <li th:each="exercise : ${adjustment.proposed}">
-          <span th:text="${exercise.name}">Back squat</span>:
+          <span th:text="${exercise.name}">Back squat</span>
           <span th:text="${exercise.dose}">4 × 72% 1RM</span>
         </li>
       </ul>

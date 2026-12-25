@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="theme-color" content="#111827">
+  <meta name="theme-color" content="#f3f4f8">
   <title>Not found · Athlete Engine</title>
   <link rel="manifest" th:href="@{/manifest.webmanifest}">
   <link rel="icon" type="image/svg+xml" th:href="@{/icons/icon.svg}">
@@ -11,7 +11,7 @@
 </head>
 <body>
   <main>
-    <p><a th:href="@{/plan}">← This week</a></p>
+    <p><a class="back" th:href="@{/plan}">← This week</a></p>
     <h1>Not found</h1>
     <p th:text="${message}">There is no such Session occurrence.</p>
   </main>

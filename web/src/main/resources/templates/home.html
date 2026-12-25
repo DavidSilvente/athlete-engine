@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="theme-color" content="#111827">
+  <meta name="theme-color" content="#f3f4f8">
   <title>Athlete Engine</title>
   <link rel="manifest" th:href="@{/manifest.webmanifest}">
   <link rel="icon" type="image/svg+xml" th:href="@{/icons/icon.svg}">
@@ -12,12 +12,87 @@
 </head>
 <body>
   <main>
-    <h1>Athlete Engine</h1>
-    <p><a th:href="@{/plan}">This week's Plan</a></p>
-    <p><a th:href="@{/sessions/unplanned}">Log an Unplanned session</a></p>
-    <p><a th:href="@{/stats}">Weekly stats</a></p>
-    <p><a th:href="@{/priority}">Discipline priority</a></p>
-    <button hx-get="/status" hx-target="this" hx-swap="outerHTML">Check engine</button>
+    <p class="greet" th:text="${greeting}">Thursday 17 December</p>
+    <h1>
+      <a th:if="${next}" th:href="@{${next.path}}" th:text="${next.headline}">Today: Gym · Full Body at 17:00</a>
+      <span th:unless="${next}">Nothing planned ahead</span>
+    </h1>
+
+    <section class="decision" th:if="${decision}" aria-labelledby="decision-title">
+      <h2 id="decision-title" th:text="${decision.title}">Log first</h2>
+      <p th:text="${decision.line}">1 Session to log before the engine proposes anything</p>
+      <a th:if="${decision.path}" th:href="@{${decision.path}}" th:text="${decision.action}">Log it</a>
+    </section>
+
+    <nav class="strip" aria-label="Days of this week">
+      <a th:each="day : ${strip}" th:href="@{|/plan#${day.date}|}"
+         th:attr="aria-current=${day.isToday ? 'date' : null}">
+        <span th:text="${day.weekday}">Mon</span>
+        <b th:text="${day.dayOfMonth}">14</b>
+        <span class="marks">
+          <th:block th:each="occurrence : ${day.sessions}">
+            <i th:classappend="|${occurrence.fixed ? 'fixed' : 'prescribed'} ${occurrence.status == 'Logged' ? 'done' : ''}|" aria-hidden="true"></i>
+            <span class="sr-only" th:text="|${occurrence.title}, ${occurrence.fixed ? 'Fixed' : 'prescribed'}, ${occurrence.status == 'Logged' ? 'logged' : 'not logged'};|">Boxing, Fixed, logged;</span>
+          </th:block>
+          <th:block th:each="unplanned : ${day.unplanned}">
+            <i class="done" aria-hidden="true"></i>
+            <span class="sr-only" th:text="|${unplanned.title}, Unplanned, logged;|">Football · Match, Unplanned, logged;</span>
+          </th:block>
+        </span>
+      </a>
+    </nav>
+
+    <section class="today">
+      <h2>Today <small th:text="${today.label}">Thu 17 Dec</small></h2>
+      <p class="rest" th:if="${today.sessions.isEmpty() and today.unplanned.isEmpty()}">Rest</p>
+      <th:block th:each="occurrence : ${today.sessions}">
+        <a th:replace="~{::card(${occurrence}, '')}"></a>
+      </th:block>
+      <div class="card" th:each="unplanned : ${today.unplanned}">
+        <span class="title" th:text="${unplanned.title}">Football · Match</span>
+        <span class="meta" th:text="|${unplanned.time} · ${unplanned.minutes} min · ${unplanned.logged}|">08:00 · 90 min · effort 8</span>
+        <span class="chip">Unplanned</span>
+      </div>
+    </section>
+
+    <section class="coming" th:unless="${coming.isEmpty()}">
+      <h2>Coming up</h2>
+      <th:block th:each="day : ${coming}">
+        <th:block th:each="occurrence : ${day.sessions}">
+          <a th:replace="~{::card(${occurrence}, |${day.label} · |)}"></a>
+        </th:block>
+      </th:block>
+    </section>
+
+    <h2>This week <small th:text="${adherence}">adherence 0 of 4</small></h2>
+    <nav class="links" aria-label="More">
+      <a th:href="@{/plan}">Full week</a>
+      <a th:href="@{/sessions/unplanned}">Log Unplanned</a>
+      <a th:href="@{/stats}">Stats</a>
+      <a th:href="@{/plan/edit}">Edit Plan</a>
+      <a th:href="@{/priority}">Priority</a>
+    </nav>
+    <button class="quiet" hx-get="/status" hx-target="this" hx-swap="outerHTML">Check engine</button>
   </main>
+
+  <th:block th:if="false">
+    <a class="card" th:fragment="card(occurrence, date)" th:href="@{${occurrence.path}}">
+      <span class="card-head">
+        <span class="badge" th:classappend="${occurrence.fixed ? 'fixed' : 'prescribed'}" th:text="${occurrence.badge}" aria-hidden="true">BO</span>
+        <span>
+          <span class="title" th:text="${occurrence.title}">Boxing</span>
+          <span class="meta" th:if="${occurrence.logged}" th:text="|${date}${occurrence.time} · ${occurrence.logged}|">09:00 · effort 8, 60 min</span>
+          <span class="meta" th:unless="${occurrence.logged}" th:text="|${date}${occurrence.time} · ${occurrence.minutes} min|">09:00 · 60 min</span>
+        </span>
+        <span class="chip" th:classappend="${#strings.toLowerCase(occurrence.chip)}" th:text="${occurrence.chip}">Planned</span>
+      </span>
+      <span class="presc" th:if="${occurrence.logged == null and !occurrence.exercises.isEmpty()}">
+        <span th:each="exercise : ${occurrence.exercises}">
+          <span th:text="${exercise.name}">Back squat</span>
+          <span th:text="${exercise.dose}">4 × 80% 1RM</span>
+        </span>
+      </span>
+    </a>
+  </th:block>
 </body>
 </html>
