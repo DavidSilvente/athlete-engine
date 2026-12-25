@@ -27,6 +27,7 @@ import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.test.context.jdbc.Sql;
 import org.springframework.test.web.servlet.assertj.MockMvcTester;
 import org.springframework.test.web.servlet.assertj.MvcTestResult;
+import org.springframework.transaction.annotation.Transactional;
 
 /**
  * The core loop on the founder's seeded week, on Thursday 17 December 2026 at 10:30 in Madrid,
@@ -158,6 +159,75 @@ class SessionOccurrencePageIT {
             "<option value=\"Sparring\">",
             "<option value=\"Conditioning\">")
         .doesNotContain("<option value=\"Full Body\">");
+  }
+
+  @Test
+  @Transactional
+  void aNewFixedSessionTypeDrivesTheAdjustmentWithItsDemandProfile() {
+    assertThat(logNewType("Footwork", "8", "")).hasRedirectedUrl(THU_BOXING);
+    assertThat(body(THU_BOXING)).contains("Logged: effort 8, 60 min, Boxing · Footwork");
+    assertThat(group(THU_FULL_BODY, FOR_THIS_SESSION))
+        .contains("Exchange", "Boxing · Footwork at effort 8 on Thu 09:00 loaded the lower body")
+        .doesNotContain("Cut intensity");
+    assertThat(body("/sessions/unplanned")).contains("Boxing · Footwork");
+    assertThat(body("/sessions/tue-boxing/2026-12-15"))
+        .contains(
+            "name=\"name\"", "name=\"systemic\"", "name=\"lowerBody\"", "name=\"upperBodyImpact\"")
+        .doesNotContain("name=\"discipline\"", "name=\"sessionType\" required");
+  }
+
+  @Test
+  @Transactional
+  void aFixedSessionCanBeLoggedWhenItsDisciplineHasNoTypes() {
+    jdbc.sql(
+            "delete from session_type where discipline_id = (select id from discipline where name = 'Boxing')")
+        .update();
+    assertThat(body(THU_BOXING))
+        .contains("New Session type", "Demand profile")
+        .doesNotContain("Sparring");
+    assertThat(
+            logThursday(
+                new String[][] {
+                  {"effort", "5"},
+                  {"minutes", "60"},
+                  {"sessionType", ""},
+                  {"name", "Drills"},
+                  {"systemic", "LOW"},
+                  {"lowerBody", "HIGH"},
+                  {"upperBodyImpact", "LOW"}
+                }))
+        .hasRedirectedUrl(THU_BOXING);
+    assertThat(body(THU_BOXING)).contains("Logged: effort 5, 60 min, Boxing · Drills");
+  }
+
+  @Test
+  void invalidEffortPreservesTheNewTypeFieldsWithoutDefiningTheType() {
+    assertThat(logNewType("Intervals", "11", ""))
+        .hasStatus(HttpStatus.BAD_REQUEST)
+        .bodyText()
+        .contains(
+            "effort must be on the CR-10 scale: 11",
+            "value=\"Intervals\"",
+            "value=\"HIGH\" selected");
+    assertThat(body("/sessions/unplanned")).doesNotContain("Boxing · Intervals");
+    assertThat(body(THU_BOXING)).doesNotContain("Logged:");
+  }
+
+  @Test
+  void aListedAndANewTypeCannotBothBeLogged() {
+    assertThat(logNewType("Rounds", "6", "Sparring"))
+        .hasStatus(HttpStatus.BAD_REQUEST)
+        .bodyText()
+        .contains("Choose a listed Session type or define a new one, not both.");
+    assertThat(body(THU_BOXING)).doesNotContain("Logged:", "Rounds");
+  }
+
+  private MvcTestResult logNewType(String name, String effort, String listed) {
+    return logThursday(
+        new String[][] {
+          {"effort", effort}, {"minutes", "60"}, {"sessionType", listed}, {"discipline", "Gym"},
+          {"name", name}, {"systemic", "LOW"}, {"lowerBody", "HIGH"}, {"upperBodyImpact", "LOW"}
+        });
   }
 
   @Test
@@ -373,6 +443,41 @@ class SessionOccurrencePageIT {
   }
 
   @Test
+  void theVolumeCutAfterAnExchangeNamesSaturdayFullBody() {
+    logThursdayBoxing("Conditioning", 8);
+    assertThat(decide(THU_FULL_BODY, "Exchange", "accept")).hasRedirectedUrl(THU_FULL_BODY);
+
+    clock.moveTo(Instant.parse("2026-12-18T20:00:00Z"));
+    assertThat(skip("/sessions/fri-boxing/2026-12-18")).hasStatus3xxRedirection();
+    Matcher conditioning =
+        Pattern.compile("<option value=\"([^\"]+)\">Boxing · Conditioning</option>")
+            .matcher(body("/sessions/unplanned"));
+    assertThat(conditioning.find()).isTrue();
+    assertThat(
+            mvc.post()
+                .uri("/sessions/unplanned")
+                .with(user("athlete"))
+                .with(csrf())
+                .param("date", "2026-12-18")
+                .param("time", "19:00")
+                .param("minutes", "60")
+                .param("effort", "8")
+                .param("sessionType", conditioning.group(1)))
+        .hasRedirectedUrl("/plan");
+
+    Matcher cut =
+        Pattern.compile("(?s)<h3>Cut volume</h3>(.*?)</article>")
+            .matcher(group(SAT_UPPER, FOR_THIS_SESSION));
+    assertThat(cut.find()).isTrue();
+    assertThat(cut.group(1))
+        .contains(
+            "Boxing · Conditioning at effort 8 on Fri 19:00 loaded the lower body, and Gym · Full Body loads it too",
+            "Back squat",
+            "Romanian deadlift",
+            "<p>Sat 19 Dec Gym · Full Body</p>");
+  }
+
+  @Test
   void rejectingTheExchangeWithAReasonProposesTheVolumeCutInstead() {
     logThursdayBoxing("Conditioning", 8);
 
@@ -567,6 +672,10 @@ class SessionOccurrencePageIT {
         .param("effort", String.valueOf(effort))
         .param("minutes", "60")
         .param("sessionType", type)
+        .param("name", "")
+        .param("systemic", "")
+        .param("lowerBody", "")
+        .param("upperBodyImpact", "")
         .exchange();
   }
 

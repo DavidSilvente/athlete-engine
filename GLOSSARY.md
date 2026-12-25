@@ -39,7 +39,7 @@ A Session the Athlete has recorded as done, with its effort rating, its duration
 _Avoid_: Entry, record, workout log
 
 **Missing log**:
-A recent Session whose effort rating or Session type the Athlete has not yet logged. While one exists, the engine proposes no Adjustments and asks for the log instead.
+A Session that started within the look-back window before now and whose effort rating or Session type the Athlete has not yet logged. This window is measured from now, not from a planned Session. While one exists, the engine proposes no Adjustments and asks for the log instead.
 _Avoid_: Incomplete session, pending session
 
 **Skipped session**:
@@ -53,7 +53,7 @@ The internal load of one Session: the Athlete's post-session effort rating (CR-1
 _Avoid_: sRPE score, strain, training load (when meaning one Session)
 
 **Hard session**:
-A Session within the look-back window whose effort rating reaches the Athlete's threshold for hard. Hardness is judged against each planned Session: the threshold is raised when the planned Session's Discipline outranks the recent Session's in the Discipline priority.
+A Logged session whose effort rating reaches the Athlete's threshold for hard and whose start falls within the look-back window measured back from the planned Session's start, including the exact boundary. Hardness is judged against each planned Session: the threshold is raised when the planned Session's Discipline outranks the recent Session's in the Discipline priority.
 _Avoid_: Intense session, heavy session, tough session
 
 ### Planning
