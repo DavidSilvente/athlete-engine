@@ -1,5 +1,8 @@
 package com.athleteengine.persistence;
 
+import static com.athleteengine.engine.PlanEditConflictException.Reason.EFFECTIVE_TIME_NOT_AVAILABLE;
+import static com.athleteengine.engine.PlanEditConflictException.Reason.STALE_BASE;
+import static java.time.temporal.ChronoUnit.MICROS;
 import static java.util.stream.Collectors.groupingBy;
 import static java.util.stream.Collectors.mapping;
 import static java.util.stream.Collectors.toList;
@@ -11,8 +14,9 @@ import com.athleteengine.engine.Intensity;
 import com.athleteengine.engine.Intensity.PercentOfOneRepMax;
 import com.athleteengine.engine.Intensity.RepsInReserve;
 import com.athleteengine.engine.Plan;
+import com.athleteengine.engine.PlanEditConflictException;
+import com.athleteengine.engine.PlanEditRepository;
 import com.athleteengine.engine.PlanHistory;
-import com.athleteengine.engine.PlanRepository;
 import com.athleteengine.engine.PlanVersion;
 import com.athleteengine.engine.PlannedSession;
 import com.athleteengine.engine.PrescribedExercise;
@@ -20,6 +24,7 @@ import com.athleteengine.engine.PrescribedSession;
 import com.athleteengine.engine.Prescription;
 import java.sql.ResultSet;
 import java.sql.SQLException;
+import java.time.Clock;
 import java.time.DayOfWeek;
 import java.time.Duration;
 import java.time.LocalDateTime;
@@ -27,13 +32,14 @@ import java.time.LocalTime;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import org.springframework.dao.DuplicateKeyException;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Repository;
 import org.springframework.transaction.annotation.Transactional;
 
 @Repository
-class JdbcPlanRepository implements PlanRepository {
+class JdbcPlanRepository implements PlanEditRepository {
 
   private final JdbcClient jdbc;
 
@@ -44,17 +50,26 @@ class JdbcPlanRepository implements PlanRepository {
   @Override
   @Transactional(readOnly = true)
   public PlanHistory history(AthleteId athlete) {
+    // Anchor the read before loading children: a concurrent append cannot add a partial snapshot.
+    Map<Long, LocalDateTime> versions = new LinkedHashMap<>();
+    jdbc.sql("select id, applies_from from plan_version where athlete_id = ?")
+        .param(athlete.value())
+        .query((rs, row) ->
+            Map.entry(rs.getLong("id"), rs.getObject("applies_from", LocalDateTime.class)))
+        .list()
+        .forEach(entry -> versions.put(entry.getKey(), entry.getValue()));
+    if (versions.isEmpty()) {
+      return new PlanHistory(List.of());
+    }
     var catalog = Catalog.of(jdbc, athlete);
     Map<SessionKey, List<PrescribedExercise>> exercises =
         jdbc
             .sql(
                 """
-                select e.* from prescribed_exercise e
-                join plan_version v on v.id = e.plan_version_id
-                where v.athlete_id = ?
-                order by e.position
+                select * from prescribed_exercise where plan_version_id in (:versions)
+                order by position
                 """)
-            .param(athlete.value())
+            .param("versions", versions.keySet())
             .query((rs, row) -> Map.entry(SessionKey.of(rs), exercise(rs)))
             .list()
             .stream()
@@ -63,24 +78,15 @@ class JdbcPlanRepository implements PlanRepository {
         jdbc
             .sql(
                 """
-                select s.* from planned_session s
-                join plan_version v on v.id = s.plan_version_id
-                where v.athlete_id = ?
-                order by s.position
+                select * from planned_session where plan_version_id in (:versions)
+                order by position
                 """)
-            .param(athlete.value())
+            .param("versions", versions.keySet())
             .query((rs, row) ->
                 Map.entry(rs.getLong("plan_version_id"), session(rs, catalog, exercises)))
             .list()
             .stream()
             .collect(groupingBy(Map.Entry::getKey, mapping(Map.Entry::getValue, toList())));
-    Map<Long, LocalDateTime> versions = new LinkedHashMap<>();
-    jdbc.sql("select id, applies_from from plan_version where athlete_id = ?")
-        .param(athlete.value())
-        .query((rs, row) ->
-            Map.entry(rs.getLong("id"), rs.getObject("applies_from", LocalDateTime.class)))
-        .list()
-        .forEach(entry -> versions.put(entry.getKey(), entry.getValue()));
     return new PlanHistory(
         versions.entrySet().stream()
             .map(version ->
@@ -93,6 +99,11 @@ class JdbcPlanRepository implements PlanRepository {
   @Override
   @Transactional
   public void save(AthleteId athlete, PlanVersion version) {
+    lockPlan(athlete);
+    insertVersion(athlete, version);
+  }
+
+  private long insertVersion(AthleteId athlete, PlanVersion version) {
     var catalog = Catalog.of(jdbc, athlete);
     long versionId;
     try {
@@ -109,6 +120,64 @@ class JdbcPlanRepository implements PlanRepository {
     for (int position = 0; position < planned.size(); position++) {
       insert(versionId, position, planned.get(position), catalog);
     }
+    return versionId;
+  }
+
+  @Override
+  @Transactional
+  public PlanVersion appendEdit(
+      AthleteId athlete, Optional<LocalDateTime> base, Plan proposed, Clock clock) {
+    lockPlan(athlete);
+    var latest =
+        jdbc.sql(
+                """
+                select applies_from from plan_version where athlete_id = ?
+                order by applies_from desc limit 1
+                """)
+            .param(athlete.value())
+            .query(LocalDateTime.class)
+            .optional();
+    if (!latest.equals(base)) {
+      throw new PlanEditConflictException(STALE_BASE);
+    }
+    var initial = effectiveTime(clock);
+    if (latest.isPresent() && !initial.isAfter(latest.get())) {
+      throw new PlanEditConflictException(EFFECTIVE_TIME_NOT_AVAILABLE);
+    }
+    long versionId = insertVersion(athlete, new PlanVersion(initial, proposed));
+    // Any snapshot insert can block across a Session start. Finalize only this uncommitted row.
+    var effective = effectiveTime(clock);
+    if (effective.isBefore(initial)) {
+      throw new PlanEditConflictException(EFFECTIVE_TIME_NOT_AVAILABLE);
+    }
+    if (effective.isAfter(initial)) {
+      jdbc.sql("update plan_version set applies_from = ? where id = ?")
+          .params(effective, versionId)
+          .update();
+    }
+    return new PlanVersion(effective, proposed);
+  }
+
+  private static LocalDateTime effectiveTime(Clock clock) {
+    var now = LocalDateTime.now(clock);
+    if (now.isAfter(LocalDateTime.of(294276, 12, 31, 23, 59, 59, 999_999_000))) {
+      // Ceiling would exceed PostgreSQL's last finite timestamp.
+      throw new PlanEditConflictException(EFFECTIVE_TIME_NOT_AVAILABLE);
+    }
+    var effective = now.truncatedTo(MICROS);
+    if (effective.isBefore(now)) {
+      effective = effective.plus(1, MICROS);
+    }
+    return effective;
+  }
+
+  private void lockPlan(AthleteId athlete) {
+    // The Athlete exists even before their first version. This lock does not block foreign-key
+    // references to the Athlete; it only excludes other writers taking the same row lock.
+    jdbc.sql("select id from athlete where id = ? for no key update")
+        .param(athlete.value())
+        .query((rs, row) -> rs.getObject(1))
+        .single();
   }
 
   private void insert(long versionId, int position, PlannedSession planned, Catalog catalog) {

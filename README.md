@@ -11,6 +11,12 @@ A training decision engine for athletes combining multiple Disciplines. See `GLO
 | `persistence` | Persistence adapter: PostgreSQL, Flyway migrations (schema and the founder's seed), JDBC repositories for the engine's ports. |
 | `app` | Spring Boot application wiring the above. |
 
+## Edit the recurring Plan
+
+Open **Edit recurring Plan** from **This week** (`/plan`). Add, edit, or remove one recurring Session at a time. Choose an existing Discipline for a Fixed session or an existing Session type for a non-fixed Session. Non-fixed Sessions need at least one exercise; enter its body region, sets, and a target in RIR or % 1RM.
+
+Saving creates a new Plan version immediately. Sessions that already started keep the Plan they started with. If someone saved a newer version while the form was open, reload the current Plan before reapplying your changes.
+
 ## Build
 
 Requires Docker (Testcontainers). Java 25 is provisioned by the Gradle toolchain if missing.
