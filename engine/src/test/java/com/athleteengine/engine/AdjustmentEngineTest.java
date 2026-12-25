@@ -1486,7 +1486,7 @@ class AdjustmentEngineTest {
   }
 
   @Test
-  void thursdayFullBodyWithAnAcceptedIntensityCutIsNoExchangeTargetSoLowerBodySetsAreCut() {
+  void thursdayFullBodyWithAnAcceptedIntensityCutCanStillBeExchanged() {
     Evaluation evaluation =
         evaluate(
             FOUNDERS_WEEK,
@@ -1500,11 +1500,15 @@ class AdjustmentEngineTest {
     assertThat(evaluation.adjustments())
         .singleElement()
         .isInstanceOfSatisfying(
-            VolumeCut.class, cut -> assertThat(cut.target()).isEqualTo(THURSDAY_FULL_BODY));
+            SessionExchange.class,
+            exchange -> {
+              assertThat(exchange.target()).isEqualTo(THURSDAY_FULL_BODY);
+              assertThat(exchange.partner()).isEqualTo(SATURDAY_UPPER);
+            });
   }
 
   @Test
-  void saturdayUpperWithAnAcceptedVolumeCutIsNoExchangePartnerSoLowerBodySetsAreCut() {
+  void saturdayUpperWithAnAcceptedVolumeCutCanStillBeAnExchangePartner() {
     Evaluation evaluation =
         evaluate(
             FOUNDERS_WEEK,
@@ -1519,7 +1523,11 @@ class AdjustmentEngineTest {
     assertThat(evaluation.adjustments())
         .singleElement()
         .isInstanceOfSatisfying(
-            VolumeCut.class, cut -> assertThat(cut.target()).isEqualTo(THURSDAY_FULL_BODY));
+            SessionExchange.class,
+            exchange -> {
+              assertThat(exchange.target()).isEqualTo(THURSDAY_FULL_BODY);
+              assertThat(exchange.partner()).isEqualTo(SATURDAY_UPPER);
+            });
   }
 
   @Test

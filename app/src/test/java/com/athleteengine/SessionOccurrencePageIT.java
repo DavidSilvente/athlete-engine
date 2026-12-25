@@ -14,6 +14,8 @@ import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.context.TestConfiguration;
@@ -438,6 +440,27 @@ class SessionOccurrencePageIT {
         .contains("<h1>Gym · Upper</h1>", "Exchanged")
         .containsPattern("(?s)<h1>.*Bench press.*4 × 80% 1RM.*<h2>Adjustments</h2>");
     assertThat(body(SAT_UPPER)).contains("<h1>Gym · Full Body</h1>");
+    assertThat(body("/plan"))
+        .containsPattern("(?s)Thu 17 Dec.*17:00.*Gym · Upper.*Sat 19 Dec.*Gym · Full Body");
+  }
+
+  @ParameterizedTest
+  @CsvSource({"Cut intensity, Exchange", "Exchange, Cut intensity"})
+  void acceptingTheExchangeAndIntensityCutInEitherOrderGivesTheSameWeek(
+      String first, String second) {
+    assertThat(logThursdayBoxing("Conditioning", 8)).hasRedirectedUrl(THU_BOXING);
+    String proposals = body(THU_FULL_BODY);
+    DecisionForm acceptFirst = DecisionForm.on(proposals, first, "accept");
+    DecisionForm acceptSecond = DecisionForm.on(proposals, second, "accept");
+
+    assertThat(submit(acceptFirst)).hasRedirectedUrl(THU_FULL_BODY);
+    assertThat(submit(acceptSecond)).hasRedirectedUrl(THU_FULL_BODY);
+
+    assertThat(body(THU_FULL_BODY))
+        .containsPattern("(?s)<h1>Gym · Upper</h1>.*Bench press.*4 × 72% 1RM")
+        .doesNotContain("<h3>Exchange</h3>", "<h3>Cut intensity</h3>");
+    assertThat(body(SAT_UPPER))
+        .containsPattern("(?s)<h1>Gym · Full Body</h1>.*Back squat.*4 × 80% 1RM");
     assertThat(body("/plan"))
         .containsPattern("(?s)Thu 17 Dec.*17:00.*Gym · Upper.*Sat 19 Dec.*Gym · Full Body");
   }

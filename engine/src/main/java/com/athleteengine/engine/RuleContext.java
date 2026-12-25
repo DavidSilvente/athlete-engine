@@ -82,11 +82,12 @@ final class RuleContext {
   }
 
   /**
-   * Whether {@code occurrence} may take part in a new exchange: no accepted Adjustment changed it,
-   * and no earlier target claimed it as partner in this Evaluation.
+   * Whether {@code occurrence} may take part in a new exchange: no accepted exchange applies to it,
+   * and no earlier target claimed it as partner in this Evaluation. Cuts stay with the occurrence
+   * and do not prevent an exchange.
    */
   boolean exchangeable(SessionOccurrence occurrence) {
-    return !week.isAdjusted(occurrence) && !claimedPartners.contains(occurrence);
+    return !week.isExchanged(occurrence) && !claimedPartners.contains(occurrence);
   }
 
   /** Whether the target's own Demand profile is high on {@code axis}. */
