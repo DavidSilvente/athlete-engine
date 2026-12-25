@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="theme-color" content="#111827">
+  <meta name="theme-color" content="#f3f4f8">
   <title>Log an Unplanned session · Athlete Engine</title>
   <link rel="manifest" th:href="@{/manifest.webmanifest}">
   <link rel="icon" type="image/svg+xml" th:href="@{/icons/icon.svg}">
@@ -11,7 +11,7 @@
 </head>
 <body>
   <main>
-    <p><a th:href="@{/plan}">← This week</a></p>
+    <p><a class="back" th:href="@{/plan}">← This week</a></p>
     <h1>Log an Unplanned session</h1>
     <p>A Session that wasn't in the Plan still counts toward your recent load.</p>
 
@@ -28,12 +28,13 @@
 
       <fieldset>
         <legend><strong>Effort (CR-10)</strong></legend>
-        <div class="scale">
+        <div class="chips">
           <label th:each="value : ${#numbers.sequence(0, 10)}">
             <input type="radio" name="effort" th:value="${value}" th:checked="${form.effort == value}" required>
             <span th:text="${value}">0</span>
           </label>
         </div>
+        <p class="note">0 is rest, 10 is maximal.</p>
       </fieldset>
 
       <label for="sessionType">Session type</label>

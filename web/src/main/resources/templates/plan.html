@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="theme-color" content="#111827">
+  <meta name="theme-color" content="#f3f4f8">
   <title>This week · Athlete Engine</title>
   <link rel="manifest" th:href="@{/manifest.webmanifest}">
   <link rel="icon" type="image/svg+xml" th:href="@{/icons/icon.svg}">
@@ -11,12 +11,17 @@
 </head>
 <body>
   <main>
+    <p><a class="back" th:href="@{/}">← Today</a></p>
     <h1>This week</h1>
-    <p><a th:href="@{/plan/edit}">Edit recurring Plan</a> · <a th:href="@{/stats}">Weekly stats</a> · <a th:href="@{/sessions/unplanned}">Log an Unplanned session</a></p>
-    <section th:each="day : ${days}">
+    <nav class="links" aria-label="More">
+      <a th:href="@{/plan/edit}">Edit recurring Plan</a>
+      <a th:href="@{/stats}">Weekly stats</a>
+      <a th:href="@{/sessions/unplanned}">Log an Unplanned session</a>
+    </nav>
+    <section class="day" th:each="day : ${days}" th:id="${day.date}">
       <h2 th:text="${day.label}">Mon 14 Dec</h2>
-      <p th:if="${day.sessions.isEmpty() and day.unplanned.isEmpty()}">Rest</p>
-      <article th:each="occurrence : ${day.sessions}">
+      <p class="rest" th:if="${day.sessions.isEmpty() and day.unplanned.isEmpty()}">Rest</p>
+      <article th:each="occurrence : ${day.sessions}" th:classappend="${occurrence.fixed ? 'fixed' : 'prescribed'}">
         <h3>
           <span th:text="${occurrence.time}">09:00</span>
           <a th:href="@{${occurrence.path}}" th:text="${occurrence.title}">Boxing</a>
@@ -25,9 +30,9 @@
                  th:text="${occurrence.status}">Logged</small>
         </h3>
         <p th:text="|${occurrence.minutes} min|">60 min</p>
-        <ul th:unless="${occurrence.exercises.isEmpty()}">
+        <ul class="presc" th:unless="${occurrence.exercises.isEmpty()}">
           <li th:each="exercise : ${occurrence.exercises}">
-            <span th:text="${exercise.name}">Back squat</span>:
+            <span th:text="${exercise.name}">Back squat</span>
             <span th:text="${exercise.dose}">4 × 80% 1RM</span>
           </li>
         </ul>

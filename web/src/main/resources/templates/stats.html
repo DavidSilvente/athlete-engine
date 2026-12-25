@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="theme-color" content="#111827">
+  <meta name="theme-color" content="#f3f4f8">
   <title>Weekly stats · Athlete Engine</title>
   <link rel="manifest" th:href="@{/manifest.webmanifest}">
   <link rel="icon" type="image/svg+xml" th:href="@{/icons/icon.svg}">
@@ -11,7 +11,7 @@
 </head>
 <body>
   <main>
-    <p><a th:href="@{/plan}">← This week</a></p>
+    <p><a class="back" th:href="@{/plan}">← This week</a></p>
     <h1>Weekly stats</h1>
     <p>Adherence counts the Sessions planned so far: started, or skipped beforehand. The acceptance rate counts the Adjustments you accepted or rejected.</p>
     <p th:if="${weeks.isEmpty()}">Nothing planned yet.</p>

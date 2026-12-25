@@ -1,15 +1,19 @@
 package com.athleteengine.web;
 
+import com.athleteengine.engine.Adjustment;
 import com.athleteengine.engine.FixedSession;
 import com.athleteengine.engine.Intensity;
 import com.athleteengine.engine.Intensity.PercentOfOneRepMax;
 import com.athleteengine.engine.Intensity.RepsInReserve;
+import com.athleteengine.engine.IntensityCut;
 import com.athleteengine.engine.OccurrenceKey;
 import com.athleteengine.engine.PlannedSession;
 import com.athleteengine.engine.PrescribedExercise;
 import com.athleteengine.engine.PrescribedSession;
 import com.athleteengine.engine.Prescription;
 import com.athleteengine.engine.SessionContent;
+import com.athleteengine.engine.SessionExchange;
+import com.athleteengine.engine.VolumeCut;
 import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.time.format.DateTimeFormatter;
@@ -28,6 +32,22 @@ final class Labels {
   /** E.g. "Thu 17 Dec". */
   static String day(LocalDate date) {
     return DAY.format(date);
+  }
+
+  /** The Lever of an Adjustment, as the pages name it. */
+  static String lever(Adjustment adjustment) {
+    return switch (adjustment) {
+      case SessionExchange exchange -> "Exchange";
+      case VolumeCut cut -> "Cut volume";
+      case IntensityCut cut -> "Cut intensity";
+    };
+  }
+
+  /** The Discipline's first two letters, e.g. "BO". */
+  static String badge(PlannedSession planned, Optional<SessionContent> effective) {
+    String discipline =
+        effective.map(content -> content.type().discipline()).orElseGet(planned::discipline).name();
+    return discipline.substring(0, Math.min(2, discipline.length())).toUpperCase(Locale.ENGLISH);
   }
 
   /** E.g. "Boxing" for a Fixed session, "Gym · Full Body" for a planned one. */

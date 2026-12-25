@@ -3,24 +3,19 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="theme-color" content="#111827">
+  <meta name="theme-color" content="#f3f4f8">
   <title>Recurring Plan · Athlete Engine</title>
   <link rel="manifest" th:href="@{/manifest.webmanifest}">
   <link rel="icon" type="image/svg+xml" th:href="@{/icons/icon.svg}">
   <link rel="stylesheet" th:href="@{/css/app.css}">
-  <style>
-    main { overflow-wrap: anywhere; }
-    fieldset { min-inline-size: 0; }
-    input[type=text] { width: 100%; box-sizing: border-box; font: inherit; padding: .6rem; }
-  </style>
 </head>
 <body>
-  <main>
-    <p><a th:href="@{/plan}">← This week</a></p>
+  <main class="editor">
+    <p><a class="back" th:href="@{/plan}">← This week</a></p>
     <h1>Recurring Plan</h1>
     <p>Changes take effect immediately when you save or remove a Session. Sessions that have
       already started keep the Plan that was in force at their start.</p>
-    <nav aria-label="Recurring Sessions">
+    <nav class="card" aria-label="Recurring Sessions">
       <h2>Sessions</h2>
       <p th:if="${sessions.isEmpty()}">No recurring Sessions yet.</p>
       <ul th:unless="${sessions.isEmpty()}">

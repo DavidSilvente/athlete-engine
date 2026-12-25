@@ -19,7 +19,6 @@ import com.athleteengine.engine.PlannedSession;
 import com.athleteengine.engine.PrescribedSession;
 import com.athleteengine.engine.Prescription;
 import com.athleteengine.engine.SessionContent;
-import com.athleteengine.engine.SessionExchange;
 import com.athleteengine.engine.SessionLog;
 import com.athleteengine.engine.SessionOccurrence;
 import com.athleteengine.engine.SessionType;
@@ -300,7 +299,9 @@ class SessionOccurrenceController {
     page.addObject("fixed", fixed);
     page.addObject("levels", List.of(Level.values()));
     page.addObject("minutes", planned.duration().toMinutes());
-    page.addObject("exercises", Labels.exercises(planned, effective));
+    List<ExerciseView> exercises = Labels.exercises(planned, effective);
+    page.addObject("badge", Labels.badge(planned, effective));
+    page.addObject("exercises", exercises);
     page.addObject("change", change(planned, effective).orElse(null));
     page.addObject("adjustmentsNotShown", !fixed && week.span().startsAfter(key));
     page.addObject("logged", log.map(SessionOccurrenceController::logged).orElse(null));
@@ -327,7 +328,8 @@ class SessionOccurrenceController {
                 Collectors.partitioningBy(
                     proposal -> proposal.changes(key),
                     Collectors.mapping(
-                        proposal -> adjustment(key, proposal, week), Collectors.toList())));
+                        proposal -> adjustment(key, proposal, week, exercises),
+                        Collectors.toList())));
     page.addObject("adjustmentsForThis", adjustments.get(true));
     page.addObject("otherAdjustments", adjustments.get(false));
     return page;
@@ -337,8 +339,7 @@ class SessionOccurrenceController {
    * How accepted Adjustments changed the occurrence from the Plan: it took another Session type in
    * an exchange, or its Prescription was cut; empty when unchanged.
    */
-  private static Optional<String> change(
-      PlannedSession planned, Optional<SessionContent> effective) {
+  static Optional<String> change(PlannedSession planned, Optional<SessionContent> effective) {
     if (!(planned instanceof PrescribedSession prescribed) || effective.isEmpty()) {
       return Optional.empty();
     }
@@ -352,7 +353,7 @@ class SessionOccurrenceController {
   }
 
   /** E.g. "effort 8, 60 min, Boxing · Conditioning". */
-  private static String logged(LoggedSession log) {
+  static String logged(LoggedSession log) {
     String effort =
         log.effort().isPresent() ? "effort " + log.effort().getAsInt() : "effort not logged";
     return effort
@@ -386,19 +387,24 @@ class SessionOccurrenceController {
    * fields naming it.
    */
   private static AdjustmentView adjustment(
-      OccurrenceKey key, Adjustment adjustment, Evaluation week) {
-    String lever =
-        switch (adjustment) {
-          case SessionExchange exchange -> "Exchange";
-          case VolumeCut cut -> "Cut volume";
-          case IntensityCut cut -> "Cut intensity";
-        };
+      OccurrenceKey key, Adjustment adjustment, Evaluation week, List<ExerciseView> current) {
     String decisionPath = Labels.path(key) + "/adjustments";
+    List<ExerciseView> proposed =
+        adjustment instanceof Cut cut ? Labels.exercises(proposed(cut)) : List.of();
+    // A cut keeps every exercise in order, so this occurrence's doses pair up by position.
+    List<ComparisonView> comparison =
+        adjustment.changes(key)
+            ? IntStream.range(0, proposed.size())
+                .mapToObj(i ->
+                    new ComparisonView(
+                        proposed.get(i).name(), current.get(i).dose(), proposed.get(i).dose()))
+                .toList()
+            : List.of();
     return new AdjustmentView(
         decisionPath + "/accept",
         decisionPath + "/reject",
         adjustment.key(),
-        lever,
+        Labels.lever(adjustment),
         adjustment.occurrences().stream()
             .map(occurrence ->
                 Labels.day(occurrence.date())
@@ -406,7 +412,8 @@ class SessionOccurrenceController {
                     + Labels.title(occurrence.planned(), week.effectiveContent(occurrence.key())))
             .toList(),
         adjustment.reason(),
-        adjustment instanceof Cut cut ? Labels.exercises(proposed(cut)) : List.of());
+        proposed,
+        comparison);
   }
 
   private static Prescription proposed(Cut cut) {
@@ -437,5 +444,8 @@ class SessionOccurrenceController {
       String lever,
       List<String> occurrences,
       String reason,
-      List<ExerciseView> proposed) {}
+      List<ExerciseView> proposed,
+      List<ComparisonView> comparison) {}
+
+  record ComparisonView(String name, String planned, String proposed) {}
 }
