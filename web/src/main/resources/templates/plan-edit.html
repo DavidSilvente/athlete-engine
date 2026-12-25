@@ -1,0 +1,91 @@
+<!doctype html>
+<html lang="en" xmlns:th="http://www.thymeleaf.org">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#111827">
+  <title>Recurring Plan · Athlete Engine</title>
+  <link rel="manifest" th:href="@{/manifest.webmanifest}">
+  <link rel="icon" type="image/svg+xml" th:href="@{/icons/icon.svg}">
+  <link rel="stylesheet" th:href="@{/css/app.css}">
+  <style>
+    main { overflow-wrap: anywhere; }
+    fieldset { min-inline-size: 0; }
+    input[type=text] { width: 100%; box-sizing: border-box; font: inherit; padding: .6rem; }
+  </style>
+</head>
+<body>
+  <main>
+    <p><a th:href="@{/plan}">← This week</a></p>
+    <h1>Recurring Plan</h1>
+    <p>Changes take effect immediately when you save or remove a Session. Sessions that have
+      already started keep the Plan that was in force at their start.</p>
+    <nav aria-label="Recurring Sessions">
+      <h2>Sessions</h2>
+      <p th:if="${sessions.isEmpty()}">No recurring Sessions yet.</p>
+      <ul th:unless="${sessions.isEmpty()}">
+        <li th:each="planned : ${sessions}">
+          <a th:href="@{/plan/edit(session=${planned.id})}" th:text="${planned.label}"
+             th:attr="aria-current=${planned.id == form.session ? 'true' : null}">Thursday 09:00 · Boxing</a>
+        </li>
+      </ul>
+      <a th:href="@{/plan/edit}">Add Session</a>
+    </nav>
+
+    <h2 th:text="${form.session.isEmpty() ? 'Add Session' : 'Edit Session'}">Edit Session</h2>
+    <form method="post" th:action="@{/plan/edit}" class="card">
+      <input type="hidden" name="base" th:value="${form.base}">
+      <input type="hidden" name="session" th:value="${form.session}">
+      <!-- Pressing Enter in a field must save, not remove an exercise. -->
+      <button type="submit" name="action" value="save" hidden>Save Session</button>
+      <p th:if="${error}" class="error" role="alert" th:text="${error}">The Plan has changed.</p>
+      <p th:if="${conflict}">
+        <a th:if="${reloadSession}" th:href="@{/plan/edit(session=${form.session})}">Reload current Session</a>
+        <a th:unless="${reloadSession}" th:href="@{/plan/edit}">Reload current Plan</a>.
+        Reloading discards this draft.
+      </p>
+
+      <label for="choice">Session kind</label>
+      <select th:replace="~{::pick('choice', 'choice', ${choices}, ${form.choice}, 'Choose a kind')}"></select>
+      <label for="day">Day</label>
+      <select th:replace="~{::pick('day', 'day', ${days}, ${form.day}, 'Choose a day')}"></select>
+      <label for="time">Start time (24-hour, e.g. 09:00)</label>
+      <input id="time" type="text" name="time" th:value="${form.time}">
+      <label for="minutes">Duration (minutes)</label>
+      <input id="minutes" type="text" inputmode="numeric" name="minutes" th:value="${form.minutes}">
+
+      <h3>Prescription</h3>
+      <p>Add at least one exercise for a non-fixed Session. Fixed Sessions save without a Prescription.</p>
+      <fieldset class="card" th:each="row, position : ${form.rows}">
+        <legend th:text="|Exercise ${position.count}|">Exercise 1</legend>
+        <label th:for="|name-${position.index}|">Exercise name</label>
+        <input th:id="|name-${position.index}|" type="text" name="name" th:value="${row.name}">
+        <label th:for="|region-${position.index}|">Body region</label>
+        <select th:replace="~{::pick(|region-${position.index}|, 'region', ${regions}, ${row.region}, 'Choose a region')}"></select>
+        <label th:for="|sets-${position.index}|">Sets</label>
+        <input th:id="|sets-${position.index}|" type="text" inputmode="numeric" name="sets" th:value="${row.sets}">
+        <label th:for="|kind-${position.index}|">Intensity kind</label>
+        <select th:replace="~{::pick(|kind-${position.index}|, 'intensityKind', ${intensities}, ${row.kind}, 'Choose an intensity kind')}"></select>
+        <label th:for="|intensity-${position.index}|">Intensity value</label>
+        <input th:id="|intensity-${position.index}|" type="text" inputmode="decimal" name="intensity" th:value="${row.intensity}">
+        <button type="submit" class="secondary" name="action" th:value="|remove-exercise:${position.index}|"
+                th:text="|Remove exercise ${position.count}|">Remove exercise 1</button>
+      </fieldset>
+      <button type="submit" class="secondary" name="action" value="add-exercise">Add exercise</button>
+      <button type="submit" name="action" value="save">Save Session</button>
+      <button th:unless="${form.session.isEmpty()}" type="submit" class="secondary"
+              name="action" value="remove">Remove Session</button>
+    </form>
+  </main>
+
+  <template th:remove="all">
+    <select th:fragment="pick(id, name, options, selected, prompt)" th:id="${id}" th:name="${name}">
+      <option value="" th:selected="${selected.isEmpty()}" th:text="${prompt}">Choose</option>
+      <option th:if="${!selected.isEmpty() and !#lists.contains(options.![value], selected)}"
+              th:value="${selected}" selected th:text="|Unavailable: ${selected}|">Unavailable</option>
+      <option th:each="option : ${options}" th:value="${option.value}" th:selected="${option.value == selected}"
+              th:text="${option.label}">Choice</option>
+    </select>
+  </template>
+</body>
+</html>

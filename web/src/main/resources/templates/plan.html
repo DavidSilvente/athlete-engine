@@ -12,7 +12,7 @@
 <body>
   <main>
     <h1>This week</h1>
-    <p><a th:href="@{/stats}">Weekly stats</a> · <a th:href="@{/sessions/unplanned}">Log an Unplanned session</a></p>
+    <p><a th:href="@{/plan/edit}">Edit recurring Plan</a> · <a th:href="@{/stats}">Weekly stats</a> · <a th:href="@{/sessions/unplanned}">Log an Unplanned session</a></p>
     <section th:each="day : ${days}">
       <h2 th:text="${day.label}">Mon 14 Dec</h2>
       <p th:if="${day.sessions.isEmpty() and day.unplanned.isEmpty()}">Rest</p>
