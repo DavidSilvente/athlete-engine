@@ -373,6 +373,41 @@ class SessionOccurrencePageIT {
   }
 
   @Test
+  void theVolumeCutAfterAnExchangeNamesSaturdayFullBody() {
+    logThursdayBoxing("Conditioning", 8);
+    assertThat(decide(THU_FULL_BODY, "Exchange", "accept")).hasRedirectedUrl(THU_FULL_BODY);
+
+    clock.moveTo(Instant.parse("2026-12-18T20:00:00Z"));
+    assertThat(skip("/sessions/fri-boxing/2026-12-18")).hasStatus3xxRedirection();
+    Matcher conditioning =
+        Pattern.compile("<option value=\"([^\"]+)\">Boxing · Conditioning</option>")
+            .matcher(body("/sessions/unplanned"));
+    assertThat(conditioning.find()).isTrue();
+    assertThat(
+            mvc.post()
+                .uri("/sessions/unplanned")
+                .with(user("athlete"))
+                .with(csrf())
+                .param("date", "2026-12-18")
+                .param("time", "19:00")
+                .param("minutes", "60")
+                .param("effort", "8")
+                .param("sessionType", conditioning.group(1)))
+        .hasRedirectedUrl("/plan");
+
+    Matcher cut =
+        Pattern.compile("(?s)<h3>Cut volume</h3>(.*?)</article>")
+            .matcher(group(SAT_UPPER, FOR_THIS_SESSION));
+    assertThat(cut.find()).isTrue();
+    assertThat(cut.group(1))
+        .contains(
+            "Boxing · Conditioning at effort 8 on Fri 19:00 loaded the lower body, and Gym · Full Body loads it too",
+            "Back squat",
+            "Romanian deadlift",
+            "<p>Sat 19 Dec Gym · Full Body</p>");
+  }
+
+  @Test
   void rejectingTheExchangeWithAReasonProposesTheVolumeCutInstead() {
     logThursdayBoxing("Conditioning", 8);
 

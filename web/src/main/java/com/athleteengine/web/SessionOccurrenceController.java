@@ -286,7 +286,7 @@ class SessionOccurrenceController {
                 Collectors.partitioningBy(
                     proposal -> proposal.changes(key),
                     Collectors.mapping(
-                        proposal -> adjustment(key, proposal), Collectors.toList())));
+                        proposal -> adjustment(key, proposal, week), Collectors.toList())));
     page.addObject("adjustmentsForThis", adjustments.get(true));
     page.addObject("otherAdjustments", adjustments.get(false));
     return page;
@@ -344,7 +344,8 @@ class SessionOccurrenceController {
    * The proposal as shown on the page of {@code key}, with the paths deciding it from there and the
    * fields naming it.
    */
-  private static AdjustmentView adjustment(OccurrenceKey key, Adjustment adjustment) {
+  private static AdjustmentView adjustment(
+      OccurrenceKey key, Adjustment adjustment, Evaluation week) {
     String lever =
         switch (adjustment) {
           case SessionExchange exchange -> "Exchange";
@@ -359,7 +360,9 @@ class SessionOccurrenceController {
         lever,
         adjustment.occurrences().stream()
             .map(occurrence ->
-                Labels.day(occurrence.date()) + " " + Labels.title(occurrence.planned()))
+                Labels.day(occurrence.date())
+                    + " "
+                    + Labels.title(occurrence.planned(), week.effectiveContent(occurrence.key())))
             .toList(),
         adjustment.reason(),
         adjustment instanceof Cut cut ? Labels.exercises(proposed(cut)) : List.of());
