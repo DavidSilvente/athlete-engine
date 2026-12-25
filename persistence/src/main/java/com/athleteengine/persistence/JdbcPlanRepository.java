@@ -103,7 +103,7 @@ class JdbcPlanRepository implements PlanEditRepository {
     insertVersion(athlete, version);
   }
 
-  private void insertVersion(AthleteId athlete, PlanVersion version) {
+  private long insertVersion(AthleteId athlete, PlanVersion version) {
     var catalog = Catalog.of(jdbc, athlete);
     long versionId;
     try {
@@ -120,6 +120,7 @@ class JdbcPlanRepository implements PlanEditRepository {
     for (int position = 0; position < planned.size(); position++) {
       insert(versionId, position, planned.get(position), catalog);
     }
+    return versionId;
   }
 
   @Override
@@ -139,7 +140,25 @@ class JdbcPlanRepository implements PlanEditRepository {
     if (!latest.equals(base)) {
       throw new PlanEditConflictException(STALE_BASE);
     }
-    // An occurrence can start while waiting for the lock, or in the last fractional microsecond.
+    var initial = effectiveTime(clock);
+    if (latest.isPresent() && !initial.isAfter(latest.get())) {
+      throw new PlanEditConflictException(EFFECTIVE_TIME_NOT_AVAILABLE);
+    }
+    long versionId = insertVersion(athlete, new PlanVersion(initial, proposed));
+    // Any snapshot insert can block across a Session start. Finalize only this uncommitted row.
+    var effective = effectiveTime(clock);
+    if (effective.isBefore(initial)) {
+      throw new PlanEditConflictException(EFFECTIVE_TIME_NOT_AVAILABLE);
+    }
+    if (effective.isAfter(initial)) {
+      jdbc.sql("update plan_version set applies_from = ? where id = ?")
+          .params(effective, versionId)
+          .update();
+    }
+    return new PlanVersion(effective, proposed);
+  }
+
+  private static LocalDateTime effectiveTime(Clock clock) {
     var now = LocalDateTime.now(clock);
     if (now.isAfter(LocalDateTime.of(294276, 12, 31, 23, 59, 59, 999_999_000))) {
       // Ceiling would exceed PostgreSQL's last finite timestamp.
@@ -149,12 +168,7 @@ class JdbcPlanRepository implements PlanEditRepository {
     if (effective.isBefore(now)) {
       effective = effective.plus(1, MICROS);
     }
-    if (latest.isPresent() && !effective.isAfter(latest.get())) {
-      throw new PlanEditConflictException(EFFECTIVE_TIME_NOT_AVAILABLE);
-    }
-    var stored = new PlanVersion(effective, proposed);
-    insertVersion(athlete, stored);
-    return stored;
+    return effective;
   }
 
   private void lockPlan(AthleteId athlete) {

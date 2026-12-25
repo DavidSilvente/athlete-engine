@@ -223,6 +223,48 @@ class JdbcPlanRepositoryIT {
   }
 
   @Test
+  @Transactional(propagation = Propagation.NOT_SUPPORTED)
+  void removalBlockedOnVersionInsertKeepsTheOccurrenceVisibleAcrossCommit() throws Exception {
+    var start = SEEDED_FROM.withHour(9);
+    var zone = ZoneOffset.UTC;
+    var now = new AtomicReference<>(start.minusSeconds(1).toInstant(zone));
+    InstantSource source = now::get;
+    var editor = new PlanEditor(athletes, edits, source.withZone(zone));
+    var locked = new CompletableFuture<Integer>();
+    var release = new CountDownLatch(1);
+    try (var pool = Executors.newFixedThreadPool(2)) {
+      var holder =
+          pool.submit(() ->
+              new TransactionTemplate(transactions)
+                  .executeWithoutResult(status -> {
+                    jdbc.sql("lock table plan_version in share mode").update();
+                    locked.complete(
+                        jdbc.sql("select pg_backend_pid()").query(Integer.class).single());
+                    await(release);
+                  }));
+      int pid = locked.get(5, TimeUnit.SECONDS);
+      var writer =
+          pool.submit(() -> editor.remove(founder, Optional.of(SEEDED_FROM), "mon-boxing"));
+      try {
+        awaitBlockedBy(pid, writer);
+        now.set(start.plusSeconds(1).toInstant(zone));
+        var monday = start.toLocalDate();
+        assertThat(plans.history(founder).occurrencesBetween(monday, monday.plusDays(1)))
+            .extracting(occurrence -> occurrence.planned().id())
+            .containsExactly("mon-boxing");
+      } finally {
+        release.countDown();
+      }
+      holder.get(5, TimeUnit.SECONDS);
+      assertRemovalKeptMonday(writer.get(5, TimeUnit.SECONDS), start.plusSeconds(1));
+    } finally {
+      jdbc.sql("delete from plan_version where athlete_id = ? and applies_from in (?, ?)")
+          .params(founder.value(), start.minusSeconds(1), start.plusSeconds(1))
+          .update();
+    }
+  }
+
+  @Test
   void removalHalfAMicrosecondAfterTheStartKeepsTheOccurrence() {
     var start = SEEDED_FROM.withHour(9);
     var editor = new PlanEditor(athletes, edits, clockAt(start.plusNanos(500)));
