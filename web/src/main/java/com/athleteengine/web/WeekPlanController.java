@@ -106,18 +106,9 @@ class WeekPlanController {
 
   /** What the Athlete has pending: Sessions to log first, otherwise Adjustments to decide. */
   private static Optional<DecisionView> decision(Evaluation week) {
-    int missing = week.missingLogs().size();
-    if (missing > 0) {
-      return Optional.of(
-          new DecisionView(
-              "Log first",
-              count(missing, "Session") + " to log before the engine proposes anything",
-              week.missingLogs().stream()
-                  .flatMap(log -> log.unlogged().stream())
-                  .findFirst()
-                  .map(occurrence -> Labels.path(occurrence.key()))
-                  .orElse(null),
-              "Log it"));
+    Optional<DecisionView> logFirst = logFirst(week);
+    if (logFirst.isPresent()) {
+      return logFirst;
     }
     return week.adjustments().stream()
         .findFirst()
@@ -133,6 +124,24 @@ class WeekPlanController {
               Labels.path(first.key()),
               "Review");
         });
+  }
+
+  /** The Sessions to log before the engine proposes anything, if any is missing. */
+  static Optional<DecisionView> logFirst(Evaluation week) {
+    int missing = week.missingLogs().size();
+    if (missing == 0) {
+      return Optional.empty();
+    }
+    return Optional.of(
+        new DecisionView(
+            "Log first",
+            count(missing, "Session") + " to log before the engine proposes anything",
+            week.missingLogs().stream()
+                .flatMap(log -> log.unlogged().stream())
+                .findFirst()
+                .map(occurrence -> Labels.path(occurrence.key()))
+                .orElse(null),
+            "Log it"));
   }
 
   private static String count(int number, String noun) {
