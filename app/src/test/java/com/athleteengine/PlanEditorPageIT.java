@@ -80,6 +80,7 @@ class PlanEditorPageIT {
             "already started",
             "Add Session",
             "href=\"/plan/edit?session=thu-full-body\"",
+            "hx-boost=\"true\" hx-select=\"main\" hx-target=\"main\" hx-swap=\"outerHTML show:none\"",
             "name=\"_csrf\"")
         .doesNotContain(FULL_BODY, "Mon 14 Dec");
     assertVersions(1);
@@ -95,7 +96,8 @@ class PlanEditorPageIT {
     assertThat(page(url))
         .hasStatusOk()
         .bodyText()
-        .contains("value=\"42\"", "value=\"fixed:Boxing\" selected");
+        .contains("value=\"42\"", "value=\"fixed:Boxing\" selected")
+        .containsPattern("<section id=\"prescription\"[^>]* hidden");
     assertThat(page("/plan")).bodyText().contains("/sessions/" + id + "/2026-12-18", "42 min");
 
     tick(1);
@@ -115,7 +117,8 @@ class PlanEditorPageIT {
             "value=\"82.5\"",
             "value=\"PERCENT\" selected",
             "value=\"RIR\" selected")
-        .containsPattern("(?s)value=\"Squat, pause\".*value=\"Row\"");
+        .containsPattern("(?s)value=\"Squat, pause\".*value=\"Row\"")
+        .doesNotContainPattern("<section id=\"prescription\"[^>]* hidden");
     assertThat(page("/sessions/" + id + "/2026-12-18"))
         .hasStatusOk()
         .bodyText()
@@ -153,7 +156,11 @@ class PlanEditorPageIT {
             "value=\"LOWER_BODY\" selected",
             "value=\"type:3:Gym:Full Body\" selected",
             "Exercise 2",
-            "value=\"2\"");
+            "value=\"2\"",
+            "hx-select=\"#prescription\" hx-target=\"this\" hx-swap=\"outerHTML show:none\"")
+        .containsPattern("<script src=\"/webjars/htmx\\.org/[^\"]+/htmx\\.min\\.js\"")
+        .containsPattern("(?s)(<button [^>]*hx-post=\"/plan/edit\"[^>]*>.*){3}")
+        .doesNotContain("formaction");
     assertThat(
             friday("remove-exercise:0", base, "", PRESCRIBED, "wrong")
                 .param("name", "Deadlift, pause", "Bench")
