@@ -18,9 +18,10 @@ import java.util.stream.Stream;
 /**
  * Entry point of the engine: given the Plan's history, logged and Skipped sessions, the Adjustments
  * the Athlete decided, Rule settings, Discipline priority and "now", proposes Adjustments for the
- * non-fixed Sessions starting in the next 24 h. If any Session in the look-back window lacks its
- * effort or Session type, it proposes nothing and reports the missing logs instead. Skipped
- * sessions are left out entirely: no Missing log, no target, no partner.
+ * non-fixed Sessions starting in the next 24 h. The look-back window ends at each target's start
+ * for hard Sessions, but at now for Missing logs. If any log is missing, the engine proposes
+ * nothing and reports the missing logs instead. Skipped sessions are left out entirely: no Missing
+ * log, no target, no partner.
  *
  * <p>Rules see each occurrence's effective content (see {@link EffectiveWeek}), not the Plan's. A
  * rule with an accepted Adjustment on an occurrence proposes nothing more for it, and a rejected
@@ -157,7 +158,7 @@ public final class AdjustmentEngine {
         RuleContext context =
             new RuleContext(
                 target,
-                hardFor(week.content(target).orElseThrow(), recent, settings, priority),
+                hardFor(target, week, recent, settings, priority),
                 week,
                 claimedPartners,
                 settings);
@@ -183,12 +184,15 @@ public final class AdjustmentEngine {
    * raised when the target's Discipline outranks theirs.
    */
   private static List<RecentSession> hardFor(
-      SessionContent target,
+      SessionOccurrence target,
+      EffectiveWeek week,
       List<RecentSession> recent,
       RuleSettings settings,
       DisciplinePriority priority) {
-    Discipline targetDiscipline = target.type().discipline();
+    Discipline targetDiscipline = week.content(target).orElseThrow().type().discipline();
+    LocalDateTime windowStart = target.start().minus(settings.lookBackWindow());
     return recent.stream()
+        .filter(s -> !s.start().isBefore(windowStart))
         .filter(s ->
             s.effort()
                 >= (priority.outranks(targetDiscipline, s.type().discipline())

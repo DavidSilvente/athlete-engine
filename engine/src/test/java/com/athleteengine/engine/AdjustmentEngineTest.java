@@ -504,6 +504,66 @@ class AdjustmentEngineTest {
   }
 
   @Test
+  void mondayLowerDoesNotAffectWednesdayRegardlessOfWhenTuesdayIsEvaluated() {
+    LoggedSession monday =
+        new LoggedSession(
+            TUESDAY_DATE.minusDays(1).atTime(18, 0),
+            60,
+            Optional.of(LOWER),
+            OptionalInt.of(8),
+            Optional.empty());
+    PrescribedSession wednesday =
+        new PrescribedSession(
+            "wed-lower",
+            LOWER,
+            WEDNESDAY,
+            LocalTime.of(16, 0),
+            Duration.ofMinutes(60),
+            SUN_LOWER.prescription());
+
+    for (LocalDateTime now : List.of(TUESDAY_DATE.atTime(17, 0), TUESDAY_DATE.atTime(18, 1))) {
+      Evaluation evaluation =
+          evaluate(
+              new Plan(List.of(wednesday)),
+              List.of(monday),
+              List.of(),
+              List.of(),
+              onlyLowerBodyClash(),
+              GYM_FIRST,
+              now);
+
+      assertThat(evaluation.missingLogs()).isEmpty();
+      assertThat(evaluation.adjustments()).isEmpty();
+    }
+  }
+
+  @Test
+  void aSessionExactlyOneWindowBeforeTheFirstTargetCountsOnlyForThatTarget() {
+    LoggedSession wednesday =
+        new LoggedSession(
+            THURSDAY_DATE.minusDays(1).atTime(17, 0),
+            60,
+            Optional.of(LOWER),
+            OptionalInt.of(7),
+            Optional.empty());
+
+    Evaluation evaluation =
+        evaluate(
+            new Plan(List.of(THU_FULL_BODY, THU_EVENING_LOWER)),
+            List.of(wednesday),
+            List.of(),
+            List.of(),
+            onlyLowerBodyClash(),
+            GYM_FIRST,
+            AFTER_THURSDAY_BOXING);
+
+    assertThat(evaluation.missingLogs()).isEmpty();
+    assertThat(evaluation.adjustments())
+        .extracting(Adjustment::target)
+        .containsExactly(THURSDAY_FULL_BODY);
+  }
+
+  @Test
   void hardConditioningExchangesThursdayFullBodyWithSaturdayUpper() {
     Evaluation evaluation =
         evaluate(
@@ -1341,10 +1401,10 @@ class AdjustmentEngineTest {
     Evaluation evaluation =
         evaluate(
             FOUNDERS_WEEK,
-            List.of(boxingLogged("fri-boxing", FRIDAY_DATE, CONDITIONING, 8)),
+            thursdayGymAndFridayConditioning(),
             List.of(),
             List.of(DecidedAdjustment.accepted(exchange(THURSDAY_FULL_BODY, SATURDAY_UPPER))),
-            onlyLowerBodyClash(),
+            morningToNextEveningWindow(),
             BOXING_FIRST,
             FRIDAY_EVENING);
 
@@ -1377,10 +1437,10 @@ class AdjustmentEngineTest {
     Evaluation evaluation =
         evaluate(
             week,
-            List.of(boxingLogged("fri-boxing", FRIDAY_DATE, CONDITIONING, 8)),
+            thursdayGymAndFridayConditioning(),
             List.of(),
             List.of(DecidedAdjustment.accepted(exchange(THURSDAY_FULL_BODY, SATURDAY_UPPER))),
-            onlyLowerBodyClash(),
+            morningToNextEveningWindow(),
             BOXING_FIRST,
             FRIDAY_EVENING);
 
@@ -1397,12 +1457,12 @@ class AdjustmentEngineTest {
     Evaluation evaluation =
         evaluate(
             FOUNDERS_WEEK,
-            List.of(boxingLogged("fri-boxing", FRIDAY_DATE, CONDITIONING, 8)),
+            thursdayGymAndFridayConditioning(),
             List.of(),
             List.of(
                 DecidedAdjustment.accepted(exchange(THURSDAY_FULL_BODY, SATURDAY_UPPER)),
                 DecidedAdjustment.accepted(intensityCut(THURSDAY_FULL_BODY))),
-            onlyLowerBodyClash(),
+            morningToNextEveningWindow(),
             BOXING_FIRST,
             FRIDAY_EVENING);
 
@@ -1714,10 +1774,10 @@ class AdjustmentEngineTest {
     Evaluation onSaturday =
         evaluate(
             edited,
-            List.of(boxingLogged("fri-boxing", FRIDAY_DATE, CONDITIONING, 8)),
+            thursdayGymAndFridayConditioning(),
             List.of(),
             decided,
-            onlyLowerBodyClash(),
+            morningToNextEveningWindow(),
             BOXING_FIRST,
             FRIDAY_EVENING);
 
@@ -1869,7 +1929,7 @@ class AdjustmentEngineTest {
             List.of(
                 DecidedAdjustment.accepted(
                     volumeCut(THURSDAY_FULL_BODY, BodyRegion.LOWER_BODY, R1))),
-            onlyLowerBodyClash(),
+            morningToNextEveningWindow(),
             BOXING_FIRST,
             THURSDAY_DATE.atTime(18, 0));
 
@@ -2227,6 +2287,22 @@ class AdjustmentEngineTest {
 
   private static SessionExchange exchange(SessionOccurrence target, SessionOccurrence partner) {
     return new SessionExchange(target, partner, R1, "decided");
+  }
+
+  /** From boxing at 09:00 to the next day's gym Session at 17:00. */
+  private static RuleSettings morningToNextEveningWindow() {
+    return onlyLowerBodyClash().toBuilder().lookBackWindow(Duration.ofHours(32)).build();
+  }
+
+  private static List<LoggedSession> thursdayGymAndFridayConditioning() {
+    LoggedSession thursdayGym =
+        new LoggedSession(
+            THURSDAY_DATE.atTime(17, 0),
+            75,
+            Optional.empty(),
+            OptionalInt.of(5),
+            Optional.of(THU_FULL_BODY.id()));
+    return List.of(thursdayGym, boxingLogged("fri-boxing", FRIDAY_DATE, CONDITIONING, 8));
   }
 
   private static RuleSettings fourDayWindow() {
