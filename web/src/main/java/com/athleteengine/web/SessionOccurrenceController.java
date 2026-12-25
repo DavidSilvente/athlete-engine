@@ -6,6 +6,7 @@ import com.athleteengine.engine.AdjustmentRule;
 import com.athleteengine.engine.AthleteId;
 import com.athleteengine.engine.AthleteRepository;
 import com.athleteengine.engine.Cut;
+import com.athleteengine.engine.DemandProfile.Level;
 import com.athleteengine.engine.Evaluation;
 import com.athleteengine.engine.FixedSession;
 import com.athleteengine.engine.IntensityCut;
@@ -24,6 +25,7 @@ import com.athleteengine.engine.SessionOccurrence;
 import com.athleteengine.engine.SessionType;
 import com.athleteengine.engine.VolumeCut;
 import com.athleteengine.web.Labels.ExerciseView;
+import com.athleteengine.web.UnplannedSessionController.NewSessionTypeForm;
 import java.time.Clock;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
@@ -37,8 +39,10 @@ import java.util.stream.IntStream;
 import org.springframework.format.annotation.DateTimeFormat;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Controller;
+import org.springframework.transaction.support.TransactionOperations;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.ModelAttribute;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
@@ -67,7 +71,14 @@ class SessionOccurrenceController {
   private final Logbook logbook;
   private final Clock clock;
 
-  SessionOccurrenceController(AthleteRepository athletes, Logbook logbook, Clock clock) {
+  private final TransactionOperations transactions;
+
+  SessionOccurrenceController(
+      AthleteRepository athletes,
+      Logbook logbook,
+      Clock clock,
+      TransactionOperations transactions) {
+    this.transactions = transactions;
     this.athletes = athletes;
     this.logbook = logbook;
     this.clock = clock;
@@ -95,7 +106,11 @@ class SessionOccurrenceController {
       @PathVariable("date") @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate date,
       @RequestParam("effort") Optional<String> effort,
       @RequestParam("minutes") Optional<String> minutes,
-      @RequestParam("sessionType") Optional<String> sessionType) {
+      @RequestParam("sessionType") Optional<String> sessionType,
+      @ModelAttribute NewSessionTypeForm fields) {
+    NewSessionTypeForm newType =
+        new NewSessionTypeForm(
+            null, fields.name(), fields.systemic(), fields.lowerBody(), fields.upperBodyImpact());
     AthleteId athlete = athletes.soleAthlete();
     OccurrenceKey key = new OccurrenceKey(sessionId, date);
     Forms.EffortAndMinutes effortAndMinutes = Forms.EffortAndMinutes.parse(effort, minutes);
@@ -104,11 +119,16 @@ class SessionOccurrenceController {
         new LogForm(
             effortAndMinutes.effort().orElse(null),
             effortAndMinutes.minutes().orElse(null),
-            typeName.orElse(null));
+            typeName.orElse(null),
+            newType);
 
     Optional<String> refusal = effortAndMinutes.refusal();
     if (refusal.isPresent()) {
       return invalid(athlete, key, entered, refusal.get());
+    }
+    if (typeName.isPresent() && !newType.isBlank()) {
+      return invalid(
+          athlete, key, entered, "Choose a listed Session type or define a new one, not both.");
     }
     Optional<SessionType> type =
         typeName.flatMap(name ->
@@ -119,11 +139,29 @@ class SessionOccurrenceController {
       return invalid(athlete, key, entered, "Unknown Session type: " + typeName.get());
     }
     try {
-      logbook.log(
-          athlete,
-          key,
-          new SessionLog(effortAndMinutes.effort().get(), effortAndMinutes.minutes().get(), type),
-          LocalDateTime.now(clock));
+      int rating = effortAndMinutes.effort().get();
+      int duration = effortAndMinutes.minutes().get();
+      LocalDateTime now = LocalDateTime.now(clock);
+      if (newType.isBlank()) {
+        logbook.log(athlete, key, new SessionLog(rating, duration, type), now);
+      } else {
+        if (!(logbook.occurrence(athlete, key).planned() instanceof FixedSession fixed)) {
+          return invalid(
+              athlete, key, entered, "Only a Fixed session can define a new Session type here.");
+        }
+        SessionType proposed =
+            new NewSessionTypeForm(
+                    fixed.discipline().name(),
+                    newType.name(),
+                    newType.systemic(),
+                    newType.lowerBody(),
+                    newType.upperBodyImpact())
+                .sessionType();
+        transactions.executeWithoutResult(status -> {
+          SessionType defined = athletes.defineSessionType(athlete, proposed);
+          logbook.log(athlete, key, new SessionLog(rating, duration, Optional.of(defined)), now);
+        });
+      }
     } catch (IllegalArgumentException e) {
       return invalid(athlete, key, entered, e.getMessage());
     } catch (IllegalStateException e) {
@@ -260,6 +298,7 @@ class SessionOccurrenceController {
     page.addObject("time", planned.time().toString());
     page.addObject("title", Labels.title(planned, effective));
     page.addObject("fixed", fixed);
+    page.addObject("levels", List.of(Level.values()));
     page.addObject("minutes", planned.duration().toMinutes());
     page.addObject("exercises", Labels.exercises(planned, effective));
     page.addObject("change", change(planned, effective).orElse(null));
@@ -275,7 +314,9 @@ class SessionOccurrenceController {
             : List.of());
     page.addObject(
         "form",
-        entered.orElseGet(() -> new LogForm(null, (int) planned.duration().toMinutes(), null)));
+        entered.orElseGet(() ->
+            new LogForm(
+                null, (int) planned.duration().toMinutes(), null, NewSessionTypeForm.EMPTY)));
 
     page.addObject(
         "missingLogs",
@@ -384,7 +425,7 @@ class SessionOccurrenceController {
    * The values in the log form: what the Athlete entered, as far as it could be parsed, or the
    * planned minutes. A null field shows empty.
    */
-  record LogForm(Integer effort, Integer minutes, String sessionType) {}
+  record LogForm(Integer effort, Integer minutes, String sessionType, NewSessionTypeForm newType) {}
 
   /**
    * @param key what names the Adjustment in its decision forms

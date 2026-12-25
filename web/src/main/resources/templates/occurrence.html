@@ -48,12 +48,22 @@
       <label for="minutes">Minutes</label>
       <input id="minutes" type="number" name="minutes" min="1" inputmode="numeric" required
              th:value="${form.minutes}">
-      <th:block th:unless="${sessionTypes.isEmpty()}">
+      <th:block th:if="${fixed}">
         <label for="sessionType">Session type</label>
-        <select id="sessionType" name="sessionType" required>
+        <select id="sessionType" name="sessionType">
           <option value="" disabled th:selected="${form.sessionType == null}">Choose…</option>
           <option th:each="type : ${sessionTypes}" th:value="${type}" th:selected="${type == form.sessionType}" th:text="${type}">Sparring</option>
+          <option value="">A new one, defined below</option>
         </select>
+        <fieldset>
+          <legend><strong>New Session type</strong> <small>(only when it isn't listed above)</small></legend>
+          <label for="name">Name</label>
+          <input id="name" type="text" name="name" maxlength="100" th:value="${form.newType.name}">
+          <p>Demand profile</p>
+          <th:block th:replace="~{unplanned :: axis('systemic', 'Systemic', ${form.newType.systemic})}"></th:block>
+          <th:block th:replace="~{unplanned :: axis('lowerBody', 'Lower body', ${form.newType.lowerBody})}"></th:block>
+          <th:block th:replace="~{unplanned :: axis('upperBodyImpact', 'Upper body / impact', ${form.newType.upperBodyImpact})}"></th:block>
+        </fieldset>
       </th:block>
       <button type="submit">Save</button>
     </form>
