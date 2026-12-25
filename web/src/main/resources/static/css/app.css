@@ -99,6 +99,11 @@ legend { font-weight: 700; padding: 0; margin-bottom: .5rem; }
 .chips input:checked + span { background: var(--accent); border-color: var(--accent); color: #fff; }
 .chips input:focus-visible + span { outline: 3px solid var(--accent); outline-offset: 2px; }
 .note { margin-top: .375rem; font-size: .75rem; }
+/* The New Session type fields show only once "A new one" is the chosen Session type. */
+@supports selector(:has(*)) {
+  form:has(#sessionType) .new-type { display: none; }
+  form:has(#sessionType option[value=""]:checked:not([disabled])) .new-type { display: block; }
+}
 
 button { font: 700 1rem var(--font); width: 100%; min-height: 48px; margin-top: .75rem; padding: .5rem 1rem; color: #fff; background: var(--accent); border: 1px solid var(--accent); border-radius: 14px; cursor: pointer; }
 button.secondary { background: var(--surface); color: var(--ink); border-color: var(--edge); }

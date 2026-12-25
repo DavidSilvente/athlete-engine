@@ -72,6 +72,18 @@ class UnplannedSessionPageIT {
   }
 
   @Test
+  void theNewTypeFieldsExplainWhatEachDemandAxisDoes() {
+    assertThat(get(UNPLANNED))
+        .bodyText()
+        .contains(
+            "class=\"new-type\"",
+            "How hard this kind of Session is on each area.",
+            "Whole-body fatigue.",
+            "Legs.",
+            "Arms, shoulders and blows taken.");
+  }
+
+  @Test
   void aSundayMorningFootballMatchAtEightCutsTheLowerBodySetsOfSundayLower() {
     skip("/sessions/sat-upper/2026-12-19");
 
