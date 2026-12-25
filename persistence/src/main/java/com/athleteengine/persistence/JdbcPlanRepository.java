@@ -24,6 +24,7 @@ import com.athleteengine.engine.PrescribedSession;
 import com.athleteengine.engine.Prescription;
 import java.sql.ResultSet;
 import java.sql.SQLException;
+import java.time.Clock;
 import java.time.DayOfWeek;
 import java.time.Duration;
 import java.time.LocalDateTime;
@@ -124,7 +125,7 @@ class JdbcPlanRepository implements PlanEditRepository {
   @Override
   @Transactional
   public PlanVersion appendEdit(
-      AthleteId athlete, Optional<LocalDateTime> base, PlanVersion proposed) {
+      AthleteId athlete, Optional<LocalDateTime> base, Plan proposed, Clock clock) {
     lockPlan(athlete);
     var latest =
         jdbc.sql(
@@ -138,12 +139,20 @@ class JdbcPlanRepository implements PlanEditRepository {
     if (!latest.equals(base)) {
       throw new PlanEditConflictException(STALE_BASE);
     }
-    // PostgreSQL timestamps are microsecond-precise. Floor rather than round into the future.
-    var effective = proposed.appliesFrom().truncatedTo(MICROS);
+    // An occurrence can start while waiting for the lock, or in the last fractional microsecond.
+    var now = LocalDateTime.now(clock);
+    if (now.isAfter(LocalDateTime.of(294276, 12, 31, 23, 59, 59, 999_999_000))) {
+      // Ceiling would exceed PostgreSQL's last finite timestamp.
+      throw new PlanEditConflictException(EFFECTIVE_TIME_NOT_AVAILABLE);
+    }
+    var effective = now.truncatedTo(MICROS);
+    if (effective.isBefore(now)) {
+      effective = effective.plus(1, MICROS);
+    }
     if (latest.isPresent() && !effective.isAfter(latest.get())) {
       throw new PlanEditConflictException(EFFECTIVE_TIME_NOT_AVAILABLE);
     }
-    var stored = new PlanVersion(effective, proposed.plan());
+    var stored = new PlanVersion(effective, proposed);
     insertVersion(athlete, stored);
     return stored;
   }

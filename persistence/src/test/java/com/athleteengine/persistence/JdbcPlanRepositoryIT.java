@@ -24,6 +24,7 @@ import com.athleteengine.engine.Intensity.RepsInReserve;
 import com.athleteengine.engine.Plan;
 import com.athleteengine.engine.PlanEditConflictException;
 import com.athleteengine.engine.PlanEditRepository;
+import com.athleteengine.engine.PlanEditor;
 import com.athleteengine.engine.PlanRepository;
 import com.athleteengine.engine.PlanVersion;
 import com.athleteengine.engine.PlannedSession;
@@ -31,9 +32,12 @@ import com.athleteengine.engine.PrescribedExercise;
 import com.athleteengine.engine.PrescribedSession;
 import com.athleteengine.engine.Prescription;
 import com.athleteengine.engine.SessionType;
+import java.time.Clock;
 import java.time.Duration;
+import java.time.InstantSource;
 import java.time.LocalDateTime;
 import java.time.LocalTime;
+import java.time.ZoneOffset;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
@@ -43,6 +47,7 @@ import java.util.concurrent.ExecutionException;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicReference;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -175,16 +180,85 @@ class JdbcPlanRepositoryIT {
   }
 
   @Test
-  void guardedAndLegacySavesShareHistoryAndSubMicrosecondInstantsDoNotRoundUp() {
-    var before = plans.history(founder).versions().getFirst();
-    var proposed =
-        new PlanVersion(SEEDED_FROM.plusDays(2).withNano(123_456_789), new Plan(List.of()));
-    var saved = edits.appendEdit(founder, Optional.of(SEEDED_FROM), proposed);
+  void removalWaitingAcrossTheStartKeepsTheOccurrence() throws Exception {
+    var start = SEEDED_FROM.withHour(9);
+    var zone = ZoneOffset.ofHours(-3);
+    var now = new AtomicReference<>(start.minusSeconds(1).toInstant(zone));
+    InstantSource source = now::get;
+    var editor = new PlanEditor(athletes, edits, source.withZone(zone));
+    var locked = new CompletableFuture<Integer>();
+    var release = new CountDownLatch(1);
+    try (var pool = Executors.newFixedThreadPool(2)) {
+      var holder =
+          pool.submit(() ->
+              new TransactionTemplate(transactions)
+                  .executeWithoutResult(status -> {
+                    locked.complete(
+                        jdbc.sql("select pg_backend_pid() from athlete where id = ? for update")
+                            .param(founder.value())
+                            .query(Integer.class)
+                            .single());
+                    await(release);
+                  }));
+      try {
+        int pid = locked.get(5, TimeUnit.SECONDS);
+        var advance =
+            pool.submit(() -> {
+              try {
+                awaitBlockedBy(pid, holder);
+                now.set(start.plusSeconds(1).toInstant(zone));
+              } finally {
+                release.countDown();
+              }
+              return null;
+            });
+        var saved = editor.remove(founder, Optional.of(SEEDED_FROM), "mon-boxing");
+        advance.get(5, TimeUnit.SECONDS);
+        holder.get(5, TimeUnit.SECONDS);
+        assertRemovalKeptMonday(saved, start.plusSeconds(1));
+      } finally {
+        release.countDown();
+      }
+    }
+  }
 
-    assertThat(saved.appliesFrom()).isEqualTo(proposed.appliesFrom().withNano(123_456_000));
-    assertThatExceptionOfType(PlanEditConflictException.class)
-        .isThrownBy(() -> edits.appendEdit(founder, Optional.of(saved.appliesFrom()), proposed))
-        .satisfies(e -> assertThat(e.reason()).isEqualTo(EFFECTIVE_TIME_NOT_AVAILABLE));
+  @Test
+  void removalHalfAMicrosecondAfterTheStartKeepsTheOccurrence() {
+    var start = SEEDED_FROM.withHour(9);
+    var editor = new PlanEditor(athletes, edits, clockAt(start.plusNanos(500)));
+    var saved = editor.remove(founder, Optional.of(SEEDED_FROM), "mon-boxing");
+    assertRemovalKeptMonday(saved, start.plusNanos(1000));
+  }
+
+  private void assertRemovalKeptMonday(PlanVersion saved, LocalDateTime effective) {
+    var monday = SEEDED_FROM.toLocalDate();
+    var history = plans.history(founder);
+    assertThat(history.occurrencesBetween(monday, monday.plusDays(1)))
+        .extracting(occurrence -> occurrence.planned().id())
+        .containsExactly("mon-boxing");
+    assertThat(history.occurrencesBetween(monday.plusWeeks(1), monday.plusDays(8))).isEmpty();
+    assertThat(history.versions().getLast()).isEqualTo(saved);
+    assertThat(saved.appliesFrom()).isEqualTo(effective);
+  }
+
+  private static Clock clockAt(LocalDateTime time) {
+    return Clock.fixed(time.toInstant(ZoneOffset.UTC), ZoneOffset.UTC);
+  }
+
+  @Test
+  void guardedAndLegacySavesShareHistoryAndSubMicrosecondInstantsRoundUp() {
+    var before = plans.history(founder).versions().getFirst();
+    var proposed = SEEDED_FROM.plusDays(2).withNano(123_456_789);
+    var plan = new Plan(List.of());
+    var saved = edits.appendEdit(founder, Optional.of(SEEDED_FROM), plan, clockAt(proposed));
+
+    assertThat(saved.appliesFrom()).isEqualTo(proposed.withNano(123_457_000));
+    for (var instant : List.of(proposed, saved.appliesFrom(), LocalDateTime.MAX)) {
+      assertThatExceptionOfType(PlanEditConflictException.class)
+          .isThrownBy(() ->
+              edits.appendEdit(founder, Optional.of(saved.appliesFrom()), plan, clockAt(instant)))
+          .satisfies(e -> assertThat(e.reason()).isEqualTo(EFFECTIVE_TIME_NOT_AVAILABLE));
+    }
     assertThat(plans.history(founder).versions()).containsExactly(before, saved);
 
     var legacy = new PlanVersion(SEEDED_FROM.plusDays(3), before.plan());
@@ -194,7 +268,8 @@ class JdbcPlanRepositoryIT {
             edits.appendEdit(
                 founder,
                 Optional.of(saved.appliesFrom()),
-                new PlanVersion(SEEDED_FROM.plusDays(4), saved.plan())))
+                saved.plan(),
+                clockAt(SEEDED_FROM.plusDays(4))))
         .satisfies(e -> assertThat(e.reason()).isEqualTo(STALE_BASE));
     assertThat(plans.history(founder).versions()).containsExactly(before, saved, legacy);
   }
@@ -217,7 +292,9 @@ class JdbcPlanRepositoryIT {
                         minutes(60)))));
 
     assertThatIllegalArgumentException()
-        .isThrownBy(() -> edits.appendEdit(founder, Optional.of(SEEDED_FROM), invalid))
+        .isThrownBy(() ->
+            edits.appendEdit(
+                founder, Optional.of(SEEDED_FROM), invalid.plan(), clockAt(invalid.appliesFrom())))
         .withMessage("unknown Discipline: Unknown");
     assertThat(plans.history(founder)).isEqualTo(before);
   }
@@ -236,7 +313,12 @@ class JdbcPlanRepositoryIT {
           pool.submit(() ->
               new TransactionTemplate(transactions)
                   .execute(status -> {
-                    var saved = edits.appendEdit(firstAthlete, Optional.empty(), winner);
+                    var saved =
+                        edits.appendEdit(
+                            firstAthlete,
+                            Optional.empty(),
+                            winner.plan(),
+                            clockAt(winner.appliesFrom()));
                     holdingBackend.complete(
                         jdbc.sql("select pg_backend_pid()").query(Integer.class).single());
                     await(release);
@@ -244,10 +326,18 @@ class JdbcPlanRepositoryIT {
                   }));
       try {
         int pid = holdingBackend.get(5, TimeUnit.SECONDS);
-        var second = pool.submit(() -> edits.appendEdit(firstAthlete, Optional.empty(), loser));
+        var second =
+            pool.submit(() ->
+                edits.appendEdit(
+                    firstAthlete, Optional.empty(), loser.plan(), clockAt(loser.appliesFrom())));
         awaitBlockedBy(pid, second);
         assertThat(
-                pool.submit(() -> edits.appendEdit(otherAthlete, Optional.empty(), loser))
+                pool.submit(() ->
+                        edits.appendEdit(
+                            otherAthlete,
+                            Optional.empty(),
+                            loser.plan(),
+                            clockAt(loser.appliesFrom())))
                     .get(5, TimeUnit.SECONDS))
             .isEqualTo(loser);
         release.countDown();

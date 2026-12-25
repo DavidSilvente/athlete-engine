@@ -152,12 +152,13 @@ class PlanEditorTest {
 
     @Override
     public PlanVersion appendEdit(
-        AthleteId athlete, Optional<LocalDateTime> base, PlanVersion proposed) {
+        AthleteId athlete, Optional<LocalDateTime> base, Plan proposed, Clock clock) {
       var latest =
           versions.isEmpty() ? Optional.empty() : Optional.of(versions.getLast().appliesFrom());
       assertThat(base).isEqualTo(latest);
-      save(athlete, proposed);
-      return proposed;
+      var stored = new PlanVersion(LocalDateTime.now(clock), proposed);
+      save(athlete, stored);
+      return stored;
     }
   }
 

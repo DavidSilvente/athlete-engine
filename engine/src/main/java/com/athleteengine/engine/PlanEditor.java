@@ -41,38 +41,38 @@ public final class PlanEditor {
 
   /** The base is the displayed version's appliesFrom, or empty before the first Plan. */
   public PlanVersion add(AthleteId athlete, Optional<LocalDateTime> base, Draft draft) {
-    var now = LocalDateTime.now(clock);
     var history = plans.history(athlete);
-    var sessions = sessionsAt(history, now, base);
+    var sessions = sessionsAt(history, base);
     String id;
     do {
       id = UUID.randomUUID().toString();
     } while (history.everPlanned(id));
     sessions.add(session(id, draft));
-    return append(athlete, base, now, sessions);
+    return append(athlete, base, sessions);
   }
 
   public PlanVersion edit(AthleteId athlete, Optional<LocalDateTime> base, String id, Draft draft) {
-    var now = LocalDateTime.now(clock);
-    var sessions = sessionsAt(plans.history(athlete), now, base);
+    var sessions = sessionsAt(plans.history(athlete), base);
     sessions.set(positionOf(sessions, id), session(id, draft));
-    return append(athlete, base, now, sessions);
+    return append(athlete, base, sessions);
   }
 
   public PlanVersion remove(AthleteId athlete, Optional<LocalDateTime> base, String id) {
-    var now = LocalDateTime.now(clock);
-    var sessions = sessionsAt(plans.history(athlete), now, base);
+    var sessions = sessionsAt(plans.history(athlete), base);
     sessions.remove(positionOf(sessions, id));
-    return append(athlete, base, now, sessions);
+    return append(athlete, base, sessions);
   }
 
   private static List<PlannedSession> sessionsAt(
-      PlanHistory history, LocalDateTime now, Optional<LocalDateTime> base) {
-    var current = history.inForceAt(now);
-    if (!current.map(PlanVersion::appliesFrom).equals(base)) {
+      PlanHistory history, Optional<LocalDateTime> base) {
+    // Only the latest snapshot can be extended. The append checks it again under lock.
+    var versions = history.versions();
+    Optional<PlanVersion> latest =
+        versions.isEmpty() ? Optional.empty() : Optional.of(versions.getLast());
+    if (!latest.map(PlanVersion::appliesFrom).equals(base)) {
       throw new PlanEditConflictException(STALE_BASE);
     }
-    return new ArrayList<>(current.map(version -> version.plan().sessions()).orElseGet(List::of));
+    return new ArrayList<>(latest.map(version -> version.plan().sessions()).orElseGet(List::of));
   }
 
   private static int positionOf(List<PlannedSession> sessions, String id) {
@@ -100,10 +100,7 @@ public final class PlanEditor {
   }
 
   private PlanVersion append(
-      AthleteId athlete,
-      Optional<LocalDateTime> base,
-      LocalDateTime now,
-      List<PlannedSession> sessions) {
+      AthleteId athlete, Optional<LocalDateTime> base, List<PlannedSession> sessions) {
     var disciplines = athletes.disciplines(athlete);
     var types = athletes.sessionTypes(athlete);
     for (var planned : sessions) {
@@ -134,6 +131,6 @@ public final class PlanEditor {
         throw new IllegalArgumentException("Choose an existing Discipline");
       }
     }
-    return plans.appendEdit(athlete, base, new PlanVersion(now, new Plan(sessions)));
+    return plans.appendEdit(athlete, base, new Plan(sessions), clock);
   }
 }
