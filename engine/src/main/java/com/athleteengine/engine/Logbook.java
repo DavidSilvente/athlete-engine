@@ -337,7 +337,7 @@ public final class Logbook {
 
   private static WeekTraining training(
       List<LoggedSession> sessions, PlanHistory history, EffectiveWeek week, int hardThreshold) {
-    List<WeekTraining.HardHit> hits = new ArrayList<>();
+    List<WeekTraining.Hit> hits = new ArrayList<>();
     SortedMap<String, Integer> loadByDiscipline = new TreeMap<>();
     for (LoggedSession session : sessions) {
       if (session.effort().isEmpty()) {
@@ -352,15 +352,24 @@ public final class Logbook {
               .orElseThrow();
       loadByDiscipline.merge(discipline.name(), session.sessionLoad().getAsInt(), Integer::sum);
       int effort = session.effort().getAsInt();
-      if (effort >= hardThreshold) {
-        for (DemandProfile.Axis axis : DemandProfile.Axis.values()) {
-          if (type.filter(known -> known.isHighOn(axis)).isPresent()) {
-            hits.add(new WeekTraining.HardHit(axis, session.start().getDayOfWeek(), effort));
-          }
-        }
+      for (DemandProfile.Axis axis : DemandProfile.Axis.values()) {
+        type.flatMap(known -> loadLevel(known, axis, effort >= hardThreshold))
+            .ifPresent(level ->
+                hits.add(
+                    new WeekTraining.Hit(axis, session.start().getDayOfWeek(), effort, level)));
       }
     }
     return new WeekTraining(hits, loadByDiscipline);
+  }
+
+  /** How a Session of {@code type} loaded {@code axis}, if it did: see {@link WeekTraining}. */
+  private static Optional<WeekTraining.Level> loadLevel(
+      SessionType type, DemandProfile.Axis axis, boolean hardEffort) {
+    return switch (type.demandProfile().level(axis)) {
+      case HIGH -> Optional.of(hardEffort ? WeekTraining.Level.HARD : WeekTraining.Level.MODERATE);
+      case MEDIUM -> Optional.of(WeekTraining.Level.MODERATE).filter(level -> hardEffort);
+      case LOW -> Optional.empty();
+    };
   }
 
   private static int count(

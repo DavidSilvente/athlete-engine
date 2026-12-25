@@ -138,12 +138,23 @@ class StatsPageIT {
         .contains("<table", "<caption", "scope=\"col\"", "scope=\"row\"")
         .containsPattern("(?s)Upper body / impact.*Systemic.*Lower body");
     assertThat(text(grid))
-        .contains("M T W T F S S Total")
+        .contains("M T W T F S S Hard Mod.")
+        .contains(
+            "Each row is a body area, each column a day. A coloured cell means a Session that day"
+                + " loaded that area; the number is its effort (0–10).")
+        .contains("Hard: effort 7+ on an area rated High", "Moderate: lighter load on that area")
         .contains("Hard = effort 7 or more on a Session type rated High on that area.")
         .doesNotContain("Last week:");
-    assertThat(row(grid, "Upper body / impact")).containsExactly("9", "7", "", "", "", "", "", "2");
-    assertThat(row(grid, "Systemic")).containsExactly("9", "", "", "8", "", "", "", "2");
-    assertThat(row(grid, "Lower body")).containsExactly("", "", "", "8", "", "", "", "1");
+    assertThat(row(grid, "Upper body / impact"))
+        .containsExactly("9 hard", "7 hard", "", "8 moderate", "", "", "", "2", "2");
+    assertThat(row(grid, "Systemic"))
+        .containsExactly("9 hard", "6 moderate", "", "8 hard", "", "", "", "2", "1");
+    assertThat(row(grid, "Lower body"))
+        .containsExactly("9 moderate", "", "", "8 hard", "", "", "", "1", "1");
+    assertThat(grid)
+        .containsPattern("<td[^>]*class=\"hard\"[^>]*>\\s*<span>9</span>")
+        .containsPattern("<td[^>]*class=\"moderate\"[^>]*>\\s*<span>8</span>")
+        .contains("<span class=\"sr-only\">moderate</span>");
 
     clock.moveTo(NEXT_THURSDAY);
     assertThat(text(section(stats(), "Where the week hit")))
@@ -225,7 +236,7 @@ class StatsPageIT {
     String body = stats();
     for (String area : List.of("Upper body / impact", "Systemic", "Lower body")) {
       assertThat(row(section(body, "Where the week hit"), area))
-          .containsExactly("", "", "", "", "", "", "", "0");
+          .containsExactly("", "", "", "", "", "", "", "0", "0");
     }
     assertThat(text(section(body, "How much you trained"))).contains("Load so far 0 ");
   }

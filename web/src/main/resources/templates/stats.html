@@ -35,24 +35,33 @@
     <th:block th:if="${training}">
       <h2>Where the week hit</h2>
       <section class="card">
+        <p class="meta">Each row is a body area, each column a day. A coloured cell means a Session that day loaded that area; the number is its effort (0–10).</p>
         <table class="heat num">
-          <caption class="sr-only">Hard Sessions per area and day this week</caption>
+          <caption class="sr-only">Hard and moderate Sessions per area and day this week</caption>
           <thead>
             <tr>
               <th scope="col"><span class="sr-only">Area</span></th>
               <th scope="col" th:each="day : ${days}" th:abbr="${day.name}" th:text="${day.letter}">M</th>
-              <th scope="col">Total</th>
+              <th scope="col" class="count" abbr="Hard Sessions">Hard</th>
+              <th scope="col" class="count" abbr="Moderate Sessions">Mod.</th>
             </tr>
           </thead>
           <tbody>
             <tr th:each="area : ${areas}">
               <th scope="row" th:text="${area.name}">Systemic</th>
-              <td th:each="effort : ${area.efforts}" th:classappend="${effort.isEmpty()} ? '' : 'hard'" th:text="${effort}">8</td>
-              <td class="count" th:text="${area.total}">1</td>
+              <td th:each="cell : ${area.cells}" th:classappend="${cell.level}">
+                <th:block th:unless="${cell.level.isEmpty()}">
+                  <span th:text="${cell.effort}">8</span>
+                  <span class="sr-only" th:text="${cell.level}">hard</span>
+                </th:block>
+              </td>
+              <td class="count" th:text="${area.hard}">1</td>
+              <td class="count" th:text="${area.moderate}">0</td>
             </tr>
           </tbody>
         </table>
-        <p class="legend"><i aria-hidden="true"></i>Hard Session (its effort)</p>
+        <p class="legend"><i class="hard" aria-hidden="true"></i>Hard: effort [[${hardThreshold}]]+ on an area rated High</p>
+        <p class="legend"><i class="moderate" aria-hidden="true"></i>Moderate: lighter load on that area</p>
         <p class="note" th:text="${hardNote}">Hard = effort 7 or more on a Session type rated High on that area.</p>
       </section>
 

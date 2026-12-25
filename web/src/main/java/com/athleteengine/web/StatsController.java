@@ -22,10 +22,10 @@ import org.springframework.ui.Model;
 import org.springframework.web.bind.annotation.GetMapping;
 
 /**
- * The weekly stats: what to watch out for, where this week's hard Sessions hit and how much the
- * Athlete trained; then, for earlier weeks, newest first, whether the engine is right: the
- * acceptance rate of its Adjustments and the adherence to the Plan. Every number is a count or a
- * sum of logged facts (ADR 0001).
+ * The weekly stats: what to watch out for, where this week's Sessions hit and how much the Athlete
+ * trained; then, for earlier weeks, newest first, whether the engine is right: the acceptance rate
+ * of its Adjustments and the adherence to the Plan. Every number is a count or a sum of logged
+ * facts (ADR 0001).
  */
 @Controller
 class StatsController {
@@ -71,10 +71,12 @@ class StatsController {
             area("Upper body / impact", Axis.UPPER_BODY_IMPACT, current.training()),
             area("Systemic", Axis.SYSTEMIC, current.training()),
             area("Lower body", Axis.LOWER_BODY, current.training())));
+    int hardThreshold = athletes.ruleSettings(athlete).hardEffortThreshold();
+    model.addAttribute("hardThreshold", hardThreshold);
     model.addAttribute(
         "hardNote",
         "Hard = effort "
-            + athletes.ruleSettings(athlete).hardEffortThreshold()
+            + hardThreshold
             + " or more on a Session type rated High on that area."
             + weeks.stream().skip(1).findFirst().map(StatsController::lastWeekHits).orElse(""));
     model.addAttribute("training", training(weeks));
@@ -103,10 +105,16 @@ class StatsController {
     return new AreaView(
         name,
         Arrays.stream(DayOfWeek.values())
-            .map(day -> training.hardEffort(axis, day))
-            .map(effort -> effort.isPresent() ? String.valueOf(effort.getAsInt()) : "")
+            .map(day ->
+                training.strongest(axis, day).map(StatsController::cell).orElse(CellView.EMPTY))
             .toList(),
-        training.hardSessions(axis));
+        training.hardSessions(axis),
+        training.moderateSessions(axis));
+  }
+
+  private static CellView cell(WeekTraining.Hit hit) {
+    return new CellView(
+        String.valueOf(hit.effort()), hit.level().name().toLowerCase(Locale.ENGLISH));
   }
 
   private static String lastWeekHits(WeekStats week) {
@@ -191,9 +199,19 @@ class StatsController {
   record DayHeader(String letter, String name) {}
 
   /**
-   * @param efforts Monday to Sunday: the effort of the hard Session hitting the area, or empty
+   * @param cells Monday to Sunday
+   * @param hard how many hard Sessions loaded the area in the week
+   * @param moderate how many Sessions loaded it moderately
    */
-  record AreaView(String name, List<String> efforts, int total) {}
+  record AreaView(String name, List<CellView> cells, int hard, int moderate) {}
+
+  /**
+   * @param effort that of the strongest Session loading the area that day, or empty
+   * @param level "hard", "moderate" or, with no load, empty
+   */
+  record CellView(String effort, String level) {
+    static final CellView EMPTY = new CellView("", "");
+  }
 
   /**
    * @param lastWeek null when there is no earlier week
