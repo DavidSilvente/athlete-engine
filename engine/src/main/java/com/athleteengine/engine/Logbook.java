@@ -12,10 +12,14 @@ import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 import java.util.NoSuchElementException;
 import java.util.Optional;
 import java.util.OptionalInt;
 import java.util.Set;
+import java.util.SortedMap;
+import java.util.TreeMap;
+import java.util.function.Function;
 import java.util.stream.Collectors;
 
 /**
@@ -275,15 +279,17 @@ public final class Logbook {
     LocalDate first = mondayOf(history.versions().getFirst().appliesFrom().toLocalDate());
     LocalDate end = mondayOf(now.toLocalDate()).plusWeeks(1);
     List<SessionOccurrence> occurrences = history.occurrencesBetween(first, end);
+    List<LoggedSession> sessions =
+        logs.startedBetween(athlete, first.atStartOfDay(), end.atStartOfDay());
     Set<OccurrenceKey> logged =
-        logs.startedBetween(athlete, first.atStartOfDay(), end.atStartOfDay()).stream()
-            .flatMap(log -> log.occurrenceKey().stream())
-            .collect(Collectors.toSet());
+        sessions.stream().flatMap(log -> log.occurrenceKey().stream()).collect(Collectors.toSet());
     Set<OccurrenceKey> skipped =
         skips.datedBetween(athlete, first, end).stream()
             .map(SkippedSession::occurrenceKey)
             .collect(Collectors.toSet());
     List<DecidedAdjustment> decided = adjustments.decidedTargeting(athlete, first, end);
+    EffectiveWeek effective = effective(history, occurrences, decided);
+    int hardThreshold = athletes.ruleSettings(athlete).hardEffortThreshold();
     List<WeekStats> weeks = new ArrayList<>();
     for (LocalDate monday = end.minusWeeks(1);
         !monday.isBefore(first);
@@ -302,9 +308,59 @@ public final class Logbook {
               planned.size(),
               (int) planned.stream().filter(logged::contains).count(),
               count(decided, week, DecidedAdjustment.Status.ACCEPTED),
-              count(decided, week, DecidedAdjustment.Status.REJECTED)));
+              count(decided, week, DecidedAdjustment.Status.REJECTED),
+              training(
+                  sessions.stream()
+                      .filter(session -> mondayOf(session.start().toLocalDate()).equals(week))
+                      .toList(),
+                  history,
+                  effective,
+                  hardThreshold)));
     }
     return weeks;
+  }
+
+  /** The effective content of {@code occurrences}, to tell what each log without a type was. */
+  private static EffectiveWeek effective(
+      PlanHistory history, List<SessionOccurrence> occurrences, List<DecidedAdjustment> decided) {
+    Map<OccurrenceKey, SessionOccurrence> nonFixed =
+        occurrences.stream()
+            .filter(occurrence -> occurrence.planned() instanceof PrescribedSession)
+            .collect(Collectors.toMap(SessionOccurrence::key, Function.identity()));
+    return new EffectiveWeek(
+        occurrences,
+        List.of(),
+        AdjustmentEngine.stillApplying(decided, nonFixed, history),
+        List.of(),
+        history);
+  }
+
+  private static WeekTraining training(
+      List<LoggedSession> sessions, PlanHistory history, EffectiveWeek week, int hardThreshold) {
+    List<WeekTraining.HardHit> hits = new ArrayList<>();
+    SortedMap<String, Integer> loadByDiscipline = new TreeMap<>();
+    for (LoggedSession session : sessions) {
+      if (session.effort().isEmpty()) {
+        continue;
+      }
+      Optional<PlannedSession> planned =
+          session.plannedSessionId().flatMap(id -> history.sessionAt(id, session.start()));
+      Optional<SessionType> type = AdjustmentEngine.typeOf(session, week, planned);
+      Discipline discipline =
+          type.map(SessionType::discipline)
+              .or(() -> planned.map(PlannedSession::discipline))
+              .orElseThrow();
+      loadByDiscipline.merge(discipline.name(), session.sessionLoad().getAsInt(), Integer::sum);
+      int effort = session.effort().getAsInt();
+      if (effort >= hardThreshold) {
+        for (DemandProfile.Axis axis : DemandProfile.Axis.values()) {
+          if (type.filter(known -> known.isHighOn(axis)).isPresent()) {
+            hits.add(new WeekTraining.HardHit(axis, session.start().getDayOfWeek(), effort));
+          }
+        }
+      }
+    }
+    return new WeekTraining(hits, loadByDiscipline);
   }
 
   private static int count(
