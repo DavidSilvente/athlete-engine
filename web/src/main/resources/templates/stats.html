@@ -13,13 +13,107 @@
   <main>
     <p><a class="back" th:href="@{/plan}">← This week</a></p>
     <h1>Weekly stats</h1>
-    <p>Adherence counts the Sessions planned so far: started, or skipped beforehand. The acceptance rate counts the Adjustments you accepted or rejected.</p>
-    <p th:if="${weeks.isEmpty()}">Nothing planned yet.</p>
-    <article th:each="week : ${weeks}">
-      <h2 th:text="|Week of ${week.monday}|">Week of Mon 14 Dec</h2>
-      <p>Adherence: <span th:text="${week.adherence}">3 of 4 completed (75%)</span></p>
-      <p>Acceptance rate: <span th:text="${week.acceptance}">1 of 2 accepted (50%)</span></p>
-    </article>
+    <p class="meta under-title" th:if="${range}" th:text="${range}">Week of Mon 21 Dec · up to Sat 26 Dec</p>
+
+    <section class="decision" aria-labelledby="care-title">
+      <h2 id="care-title">Watch out today</h2>
+      <th:block th:if="${logFirst}">
+        <p th:text="${logFirst.title}">Log first</p>
+        <small th:text="${logFirst.line}">1 Session to log before the engine proposes anything</small>
+        <a th:if="${logFirst.path}" th:href="@{${logFirst.path}}" th:text="${logFirst.action}">Log it</a>
+      </th:block>
+      <th:block th:each="alert : ${alerts}">
+        <p th:text="${alert.line}">Cut volume: Thu 17 Dec Gym · Upper</p>
+        <small th:text="${alert.reason}">The reason</small>
+        <a th:href="@{${alert.path}}">Decide on the Session</a>
+      </th:block>
+      <p th:if="${logFirst == null and alerts.isEmpty()}">Nothing to watch out for: no Adjustments proposed for the next 24 h.</p>
+    </section>
+
+    <p th:if="${training == null}">Nothing planned yet.</p>
+
+    <th:block th:if="${training}">
+      <h2>Where the week hit</h2>
+      <section class="card">
+        <p class="meta">Each row is a body area, each column a day. A coloured cell means a Session that day loaded that area; the number is its effort (0–10).</p>
+        <table class="heat num">
+          <caption class="sr-only">Hard and moderate Sessions per area and day this week</caption>
+          <thead>
+            <tr>
+              <th scope="col"><span class="sr-only">Area</span></th>
+              <th scope="col" th:each="day : ${days}" th:abbr="${day.name}" th:text="${day.letter}">M</th>
+              <th scope="col" class="count" abbr="Hard Sessions">Hard</th>
+              <th scope="col" class="count" abbr="Moderate Sessions">Mod.</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr th:each="area : ${areas}">
+              <th scope="row" th:text="${area.name}">Systemic</th>
+              <td th:each="cell : ${area.cells}" th:classappend="${cell.level}">
+                <th:block th:unless="${cell.level.isEmpty()}">
+                  <span th:text="${cell.effort}">8</span>
+                  <span class="sr-only" th:text="${cell.level}">hard</span>
+                </th:block>
+              </td>
+              <td class="count" th:text="${area.hard}">1</td>
+              <td class="count" th:text="${area.moderate}">0</td>
+            </tr>
+          </tbody>
+        </table>
+        <p class="legend"><i class="hard" aria-hidden="true"></i>Hard: effort [[${hardThreshold}]]+ on an area rated High</p>
+        <p class="legend"><i class="moderate" aria-hidden="true"></i>Moderate: lighter load on that area</p>
+        <p class="note" th:text="${hardNote}">Hard = effort 7 or more on a Session type rated High on that area.</p>
+      </section>
+
+      <h2>How much you trained</h2>
+      <section class="card num">
+        <div class="stat">
+          <span>
+            <span class="meta">Load so far</span><br>
+            <b th:text="${training.load}">3,265</b>
+            <span class="meta" th:if="${training.lastWeek}" th:text="${training.lastWeek}">vs 3,290 last week</span>
+          </span>
+          <span class="spark" role="img" th:attr="aria-label=${training.trendLabel}">
+            <i th:each="height : ${training.heights}" th:style="|height:${height}%|"></i>
+          </span>
+        </div>
+        <div class="stat" th:each="discipline : ${training.disciplines}">
+          <span>
+            <span class="meta" th:text="${discipline.name}">Boxing</span><br>
+            <b th:text="${discipline.load}">1,800</b>
+          </span>
+          <span class="load-share" aria-hidden="true"><span th:style="|width:${discipline.share}%|"></span></span>
+        </div>
+        <div class="stat">
+          <span>
+            <span class="meta">Adherence</span><br>
+            <b th:text="${training.adherence ?: 'Nothing planned so far'}">7 of 7</b>
+          </span>
+          <span class="meta" th:if="${training.adherencePercent}" th:text="${training.adherencePercent}">100%</span>
+        </div>
+        <div class="stat">
+          <span>
+            <span class="meta">Adjustments accepted</span><br>
+            <b th:text="${training.acceptance ?: 'No Adjustments decided'}">2 of 3</b>
+          </span>
+          <span class="meta" th:if="${training.acceptancePercent}" th:text="${training.acceptancePercent}">67%</span>
+        </div>
+        <p class="note">Load = effort (0–10) × minutes.</p>
+        <p class="note">Adherence counts the Sessions planned so far: started, or skipped beforehand. The acceptance rate counts the Adjustments you accepted or rejected.</p>
+      </section>
+    </th:block>
+
+    <th:block th:unless="${earlier.isEmpty()}">
+      <section>
+        <h2>Earlier weeks</h2>
+        <article th:each="week : ${earlier}">
+          <h3 th:text="|Week of ${week.monday}|">Week of Mon 14 Dec</h3>
+          <p>Adherence: <span th:text="${week.adherence}">3 of 4 completed (75%)</span></p>
+          <p>Acceptance rate: <span th:text="${week.acceptance}">1 of 2 accepted (50%)</span></p>
+          <p>Load: <span class="num" th:text="${week.load}">3,290</span></p>
+        </article>
+      </section>
+    </th:block>
   </main>
 </body>
 </html>
