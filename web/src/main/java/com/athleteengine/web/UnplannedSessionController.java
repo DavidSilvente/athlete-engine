@@ -208,7 +208,7 @@ class UnplannedSessionController {
     }
 
     /** Whether none of its fields was filled in. */
-    boolean isBlank() {
+    public boolean isBlank() {
       return Stream.of(discipline, name, systemic, lowerBody, upperBodyImpact)
           .allMatch(field -> field == null || field.isBlank());
     }

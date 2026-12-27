@@ -43,7 +43,7 @@
         <option th:each="type : ${sessionTypes}" th:value="${type.value}" th:selected="${type.value == form.sessionType}" th:text="${type.label}">Boxing · Sparring</option>
       </select>
 
-      <fieldset>
+      <fieldset class="new-type">
         <legend><strong>New Session type</strong> <small>(only when it isn't listed above)</small></legend>
         <label for="discipline">Discipline</label>
         <input id="discipline" type="text" name="discipline" list="disciplines" maxlength="100"
@@ -53,19 +53,24 @@
         </datalist>
         <label for="name">Name</label>
         <input id="name" type="text" name="name" maxlength="100" th:value="${form.newType.name}">
-        <p>Demand profile</p>
-        <th:block th:replace="~{::axis('systemic', 'Systemic', ${form.newType.systemic})}"></th:block>
-        <th:block th:replace="~{::axis('lowerBody', 'Lower body', ${form.newType.lowerBody})}"></th:block>
-        <th:block th:replace="~{::axis('upperBodyImpact', 'Upper body / impact', ${form.newType.upperBodyImpact})}"></th:block>
+        <th:block th:replace="~{::demandProfile(${form.newType})}"></th:block>
       </fieldset>
 
       <button type="submit">Save</button>
     </form>
   </main>
   <th:block th:if="false">
-    <th:block th:fragment="axis(field, label, chosen)">
+    <th:block th:fragment="demandProfile(newType)">
+      <p><strong>Demand profile</strong></p>
+      <p class="note">How hard this kind of Session is on each area. When you log it as a hard Session, the engine uses this to propose Adjustments to the Sessions that follow.</p>
+      <th:block th:replace="~{unplanned :: axis('systemic', 'Systemic', ${newType.systemic}, 'Whole-body fatigue. High, at a high effort, cuts the intensity of the next Session, whatever it is.')}"></th:block>
+      <th:block th:replace="~{unplanned :: axis('lowerBody', 'Lower body', ${newType.lowerBody}, 'Legs. High moves a following leg-heavy Session to a lighter day, or cuts its lower-body volume.')}"></th:block>
+      <th:block th:replace="~{unplanned :: axis('upperBodyImpact', 'Upper body / impact', ${newType.upperBodyImpact}, 'Arms, shoulders and blows taken. High cuts the upper-body volume of a following upper-heavy Session.')}"></th:block>
+    </th:block>
+    <th:block th:fragment="axis(field, label, chosen, hint)">
       <label th:for="${field}" th:text="${label}">Systemic</label>
-      <select th:id="${field}" th:name="${field}">
+      <p class="note" th:id="|${field}-hint|" th:text="${hint}">Whole-body fatigue.</p>
+      <select th:id="${field}" th:name="${field}" th:attr="aria-describedby=|${field}-hint|">
         <option value="" th:selected="${chosen == null}">Choose…</option>
         <option th:each="level : ${levels}" th:value="${level}" th:selected="${level.name() == chosen}"
                 th:text="${#strings.capitalize(#strings.toLowerCase(level.name()))}">Low</option>

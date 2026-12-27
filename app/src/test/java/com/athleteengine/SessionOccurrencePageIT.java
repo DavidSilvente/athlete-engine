@@ -210,9 +210,21 @@ class SessionOccurrencePageIT {
         .contains(
             "effort must be on the CR-10 scale: 11",
             "value=\"Intervals\"",
-            "value=\"HIGH\" selected");
+            "value=\"HIGH\" selected",
+            "<option value=\"\" selected=\"selected\">A new one, defined below</option>");
     assertThat(body("/sessions/unplanned")).doesNotContain("Boxing · Intervals");
     assertThat(body(THU_BOXING)).doesNotContain("Logged:");
+  }
+
+  @Test
+  void theNewTypeFieldsExplainWhatEachDemandAxisDoes() {
+    assertThat(body(THU_BOXING))
+        .contains(
+            "class=\"new-type\"",
+            "How hard this kind of Session is on each area.",
+            "Whole-body fatigue.",
+            "Legs.",
+            "Arms, shoulders and blows taken.");
   }
 
   @Test
