@@ -106,12 +106,7 @@ public final class AdjustmentEngine {
               .map(plannedByKey::get)
               .or(() ->
                   logged.plannedSessionId().flatMap(id -> history.sessionAt(id, logged.start())));
-      // Without a Session type, a log takes its occurrence's effective one (after any exchange).
-      Optional<SessionType> type =
-          logged
-              .type()
-              .or(() -> week.effectiveTypeOf(logged))
-              .or(() -> planned.flatMap(AdjustmentEngine::prescribedType));
+      Optional<SessionType> type = typeOf(logged, week, planned);
       Set<Field> missing = EnumSet.noneOf(Field.class);
       if (logged.effort().isEmpty()) {
         missing.add(Field.EFFORT);
@@ -232,7 +227,7 @@ public final class AdjustmentEngine {
    * and are left out. A cut applies to its target; an exchange to each side whose own Plan version
    * plans the partner as a non-fixed Session on the partner's day.
    */
-  private static List<AcceptedAdjustment> stillApplying(
+  static List<AcceptedAdjustment> stillApplying(
       List<DecidedAdjustment> decided,
       Map<OccurrenceKey, SessionOccurrence> nonFixed,
       PlanHistory history) {
@@ -314,6 +309,18 @@ public final class AdjustmentEngine {
         }
       }
     }
+  }
+
+  /**
+   * The Session type {@code logged} was: its own or, without one, its occurrence's effective one
+   * (after any exchange), else the one {@code planned} prescribes.
+   */
+  static Optional<SessionType> typeOf(
+      LoggedSession logged, EffectiveWeek week, Optional<PlannedSession> planned) {
+    return logged
+        .type()
+        .or(() -> week.effectiveTypeOf(logged))
+        .or(() -> planned.flatMap(AdjustmentEngine::prescribedType));
   }
 
   private static Optional<SessionType> prescribedType(PlannedSession planned) {
