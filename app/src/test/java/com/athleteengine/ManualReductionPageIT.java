@@ -4,12 +4,17 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.user;
 
+import com.athleteengine.engine.AthleteRepository;
+import com.athleteengine.engine.ManualReductionRepository;
 import java.nio.charset.StandardCharsets;
 import java.time.Instant;
+import java.time.LocalDate;
+import java.util.List;
 import java.util.regex.Pattern;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
@@ -34,6 +39,8 @@ class ManualReductionPageIT {
 
   @Autowired MockMvcTester mvc;
   @Autowired SessionOccurrencePageIT.MovableClock clock;
+  @Autowired ManualReductionRepository reductions;
+  @Autowired AthleteRepository athletes;
 
   private static final String PAGE = "/sessions/thu-full-body/2026-12-17";
   private static final String ACTION = "/remove-set";
@@ -173,6 +180,49 @@ class ManualReductionPageIT {
         .doesNotContain("3 × RIR 2", "You removed one set");
     assertThat(remove(row)).hasStatus(HttpStatus.CONFLICT);
     assertThat(body(PAGE)).contains("4 × RIR 2").doesNotContain("You removed one set");
+  }
+
+  @Test
+  void aSubmissionWithoutAnExerciseIsABadRequestAndStoresNothing() {
+    assertThat(mvc.post().uri(PAGE + ACTION).with(user("athlete")).with(csrf()))
+        .hasStatus(HttpStatus.BAD_REQUEST);
+    assertNothingStored();
+  }
+
+  @Test
+  void refusesAChoiceThatIsNotTheOneRenderedAndStoresNothing() {
+    String squat = choice(body(PAGE), 0);
+    for (String invalid :
+        List.of("", "not Base64!", squat.substring(0, squat.length() - 4), squat + "x")) {
+      assertThat(remove(invalid)).as(invalid).hasStatus(HttpStatus.CONFLICT);
+    }
+    assertNothingStored();
+  }
+
+  @ParameterizedTest
+  @CsvSource({
+    "/sessions/no-such-session/2026-12-17, 404",
+    "/sessions/thu-full-body/2026-12-18, 404",
+    "/sessions/thu-full-body/2027-01-07, 409",
+    "/sessions/thu-full-body/not-a-date, 400"
+  })
+  void refusesAnOccurrenceItCannotReduceAndStoresNothing(String path, int status) {
+    String squat = choice(body(PAGE), 0);
+    assertThat(
+            mvc.post()
+                .uri(path + ACTION)
+                .with(user("athlete"))
+                .with(csrf())
+                .param("exercise", squat))
+        .hasStatus(status);
+    assertNothingStored();
+  }
+
+  private void assertNothingStored() {
+    assertThat(
+            reductions.datedBetween(
+                athletes.soleAthlete(), LocalDate.of(2000, 1, 1), LocalDate.of(2100, 1, 1)))
+        .isEmpty();
   }
 
   private MockMvcRequestBuilder planForm(String action, String session) {
