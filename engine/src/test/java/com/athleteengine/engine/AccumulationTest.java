@@ -80,6 +80,71 @@ class AccumulationTest {
     assertThat(before(logs, START)).isEmpty();
   }
 
+  @Test
+  void anAcceptedExchangeChangesWhichAxesAreEvaluated() {
+    var sparring =
+        new PrescribedSession(
+            "upper",
+            new SessionType(new Discipline("Gym"), "Upper", new DemandProfile(LOW, LOW, HIGH)),
+            START.getDayOfWeek().plus(2),
+            START.toLocalTime(),
+            Duration.ofHours(1),
+            new Prescription(List.of()));
+    var history =
+        new PlanHistory(
+            List.of(new PlanVersion(START.minusWeeks(3), new Plan(List.of(SESSION, sparring)))));
+    var exchange =
+        new SessionExchange(
+            new SessionOccurrence(START.toLocalDate(), SESSION),
+            new SessionOccurrence(START.toLocalDate().plusDays(2), sparring),
+            AdjustmentRule.R1_LOWER_BODY_CLASH,
+            "decided");
+    var logs =
+        List.of(unplanned(START.minusDays(2), BOXING, 8), unplanned(START.minusDays(1), BOXING, 8));
+    var key = new OccurrenceKey("legs", START.toLocalDate());
+
+    assertThat(before(logs, START.minusMinutes(1)))
+        .containsExactly(new Accumulation(Axis.SYSTEMIC, 2, 0));
+    assertThat(
+            Accumulation.before(
+                key,
+                START.minusMinutes(1),
+                history,
+                logs,
+                List.of(DecidedAdjustment.accepted(exchange)),
+                8))
+        .containsExactly(new Accumulation(Axis.UPPER_BODY_IMPACT, 2, 0));
+  }
+
+  @Test
+  void anOccurrenceWithoutContentOrAnUnknownKeyHasNoEvidence() {
+    var fixed =
+        new FixedSession(
+            "boxing",
+            new Discipline("Boxing"),
+            START.getDayOfWeek(),
+            START.toLocalTime(),
+            Duration.ofHours(1));
+    var history =
+        new PlanHistory(
+            List.of(new PlanVersion(START.minusWeeks(3), new Plan(List.of(SESSION, fixed)))));
+    var logs =
+        List.of(unplanned(START.minusDays(2), GYM, 8), unplanned(START.minusDays(1), GYM, 8));
+
+    for (String id : List.of("boxing", "unknown")) {
+      assertThat(
+              Accumulation.before(
+                  new OccurrenceKey(id, START.toLocalDate()),
+                  START.minusMinutes(1),
+                  history,
+                  logs,
+                  List.of(),
+                  8))
+          .as(id)
+          .isEmpty();
+    }
+  }
+
   private static List<Accumulation> before(List<LoggedSession> logs, LocalDateTime now) {
     return Accumulation.before(
         new OccurrenceKey("legs", START.toLocalDate()), now, HISTORY, logs, List.of(), 8);

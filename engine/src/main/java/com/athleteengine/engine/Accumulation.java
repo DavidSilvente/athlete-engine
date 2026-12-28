@@ -13,13 +13,18 @@ import java.util.Optional;
 /** Hard Sessions logged on a high-demand axis of an upcoming Session, in two disjoint weeks. */
 public record Accumulation(Axis axis, int recent, int previous) {
 
+  // The approved rule: two hard Sessions on an axis in the rolling seven days.
   private static final int PROMPT_AT = 2;
 
   public boolean sustained() {
     return previous >= PROMPT_AT;
   }
 
-  /** Include decisions from the start of the first calendar week for exchanges into the window. */
+  /**
+   * The first date whose occurrences and decided Adjustments the evidence before a Session on
+   * {@code date} needs: the Monday of the week two weeks earlier, so that an accepted exchange
+   * reaching into the two counted weeks is seen whole.
+   */
   public static LocalDate decisionsFrom(LocalDate date) {
     return date.minusWeeks(2).with(TemporalAdjusters.previousOrSame(MONDAY));
   }

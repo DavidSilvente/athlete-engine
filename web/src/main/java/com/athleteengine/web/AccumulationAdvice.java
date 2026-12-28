@@ -11,13 +11,18 @@ import java.time.Clock;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.List;
+import java.util.function.Supplier;
 import org.springframework.format.annotation.DateTimeFormat;
 import org.springframework.web.bind.annotation.ControllerAdvice;
 import org.springframework.web.bind.annotation.ModelAttribute;
 import org.springframework.web.bind.annotation.PathVariable;
 
+/**
+ * Exposes the accumulation evidence to the Session occurrence page only. It is computed when the
+ * page renders it, so a write that redirects never computes it.
+ */
 @ControllerAdvice(assignableTypes = SessionOccurrenceController.class)
-class AccumulationController {
+class AccumulationAdvice {
 
   private final AthleteRepository athletes;
   private final PlanRepository plans;
@@ -25,7 +30,7 @@ class AccumulationController {
   private final AdjustmentRepository adjustments;
   private final Clock clock;
 
-  AccumulationController(
+  AccumulationAdvice(
       AthleteRepository athletes,
       PlanRepository plans,
       LoggedSessionRepository logs,
@@ -39,9 +44,14 @@ class AccumulationController {
   }
 
   @ModelAttribute("accumulation")
-  List<Accumulation> evidence(
+  Supplier<List<Accumulation>> evidence(
       @PathVariable("sessionId") String sessionId,
       @PathVariable("date") @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate date) {
+    return () -> evidence(new OccurrenceKey(sessionId, date));
+  }
+
+  private List<Accumulation> evidence(OccurrenceKey key) {
+    LocalDate date = key.date();
     LocalDateTime now = LocalDateTime.now(clock);
     if (date.isBefore(now.toLocalDate())) {
       return List.of();
@@ -49,7 +59,7 @@ class AccumulationController {
     AthleteId athlete = athletes.soleAthlete();
     LocalDate until = date.plusDays(1);
     return Accumulation.before(
-        new OccurrenceKey(sessionId, date),
+        key,
         now,
         plans.history(athlete),
         logs.startedBetween(athlete, date.minusWeeks(2).atStartOfDay(), until.atStartOfDay()),
