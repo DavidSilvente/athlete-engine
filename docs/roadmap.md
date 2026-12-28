@@ -22,8 +22,9 @@ These are features to explain, not to build.
 
 The most return for the least code.
 
-- [ ] **README rewrite.** One-paragraph pitch, a 30-second GIF, a link to the demo, a module diagram and a "Key decisions" section linking to the ADRs. Build and run details move below the fold or to `docs/`.
-- [ ] **Public demo instance.** A separate deployment with its own database and a fictional Athlete. Demo credentials are published in the README. Data resets nightly.
+- [x] **README rewrite.** One-paragraph pitch, a module diagram and a "Key decisions" section linking to the ADRs.
+- [ ] **GIF and screenshots** of a local run with a fictional Athlete, never the founder's data. They stand in for the demo until it exists.
+- [ ] **Public demo instance** (deferred; zero cost only, on a free tier). A separate deployment with its own database and a fictional Athlete. Demo credentials are published in the README. Data resets nightly.
   - Never shares a database or deployment with the founder's real data.
   - The seed is generated relative to the current date. A seed with fixed dates would leave the demo with no recent Sessions and no firing rules within days.
   - Keeps single-Athlete form login (ADR-0004) unchanged.
@@ -69,6 +70,6 @@ The project is ready to present when each audience can do the following:
 
 | Audience | Time | Verifiable when |
 |---|---|---|
-| Recruiter | 2 min | The README's first screen shows the pitch, the GIF and a working demo link. The demo credentials work. |
+| Recruiter | 2 min | The README's first screen shows the pitch and the GIF, plus a working demo link once the demo exists. |
 | Tech Lead | 20 min | The README links to the architecture diagram, the ADR index, the module boundary check and a "start reading here" entry point in the engine. |
 | Interview | 1 h | The author can defend each ADR, the rules over a fatigue model, and the separation between software correctness and scientific validity, citing the research note and `docs/validation.md`. |
