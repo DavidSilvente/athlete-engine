@@ -69,6 +69,18 @@ public final class AdjustmentEngine {
       RuleSettings settings,
       DisciplinePriority priority,
       LocalDateTime now) {
+    return evaluate(history, sessions, skipped, decided, settings, priority, now, Map.of());
+  }
+
+  Evaluation evaluate(
+      PlanHistory history,
+      List<LoggedSession> sessions,
+      List<SkippedSession> skipped,
+      List<DecidedAdjustment> decided,
+      RuleSettings settings,
+      DisciplinePriority priority,
+      LocalDateTime now,
+      Map<OccurrenceKey, String> reductions) {
     LocalDateTime windowStart = now.minus(settings.lookBackWindow());
     EvaluatedSpan span = EvaluatedSpan.around(now);
     List<SessionOccurrence> allOccurrences = history.occurrencesBetween(span.from(), span.to());
@@ -84,7 +96,12 @@ public final class AdjustmentEngine {
     validateAccepted(accepted);
     EffectiveWeek week =
         new EffectiveWeek(
-            allOccurrences, skipped, accepted, stillBlocking(decided, nonFixed), history);
+            allOccurrences,
+            skipped,
+            accepted,
+            stillBlocking(decided, nonFixed),
+            history,
+            reductions);
     List<SessionOccurrence> occurrences = week.occurrences();
     List<LoggedSession> inWindow =
         sessions.stream().filter(s -> isRecent(s.start(), windowStart, now)).toList();
@@ -140,7 +157,8 @@ public final class AdjustmentEngine {
     }
     if (!missingLogs.isEmpty()) {
       missingLogs.sort(Comparator.comparing(MissingLog::sessionStart));
-      return new Evaluation(span, List.of(), missingLogs, week.contents());
+      return new Evaluation(
+          span, List.of(), missingLogs, week.contents(), week.reduced(), week.acceptedCounts());
     }
 
     List<Adjustment> adjustments = new ArrayList<>();
@@ -171,7 +189,8 @@ public final class AdjustmentEngine {
         }
       }
     }
-    return new Evaluation(span, adjustments, List.of(), week.contents());
+    return new Evaluation(
+        span, adjustments, List.of(), week.contents(), week.reduced(), week.acceptedCounts());
   }
 
   /**

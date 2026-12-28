@@ -5,9 +5,11 @@ import java.time.DayOfWeek;
 import java.time.LocalDate;
 import java.time.temporal.TemporalAdjusters;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 
 /**
  * The Session occurrences around "now" (last, this and next week, despite the name) with their
@@ -24,6 +26,16 @@ final class EffectiveWeek {
   private final Map<OccurrenceKey, SessionContent> contents;
   private final List<AcceptedAdjustment> accepted;
   private final List<Adjustment> rejected;
+  private final Set<OccurrenceKey> reduced = new HashSet<>();
+  private final Map<OccurrenceKey, Integer> acceptedCounts = new HashMap<>();
+
+  Map<OccurrenceKey, Integer> acceptedCounts() {
+    return Map.copyOf(acceptedCounts);
+  }
+
+  Set<OccurrenceKey> reduced() {
+    return Set.copyOf(reduced);
+  }
 
   /**
    * @param occurrences the Plan's occurrences around "now", ordered by start, Skipped ones
@@ -42,14 +54,15 @@ final class EffectiveWeek {
       List<SkippedSession> skipped,
       List<AcceptedAdjustment> accepted,
       List<Adjustment> rejected,
-      PlanHistory history) {
+      PlanHistory history,
+      Map<OccurrenceKey, String> reductions) {
     this.occurrences =
         occurrences.stream()
             .filter(occurrence -> skipped.stream().noneMatch(skip -> skip.isOf(occurrence)))
             .toList();
     this.accepted = List.copyOf(accepted);
     this.rejected = List.copyOf(rejected);
-    this.contents = contents(occurrences, this.accepted, history);
+    this.contents = contents(occurrences, this.accepted, history, reductions);
   }
 
   /** The occurrences, ordered by start, without Skipped ones. */
@@ -122,8 +135,11 @@ final class EffectiveWeek {
     return rejected.stream().anyMatch(proposal::isSameAs);
   }
 
-  private static Map<OccurrenceKey, SessionContent> contents(
-      List<SessionOccurrence> occurrences, List<AcceptedAdjustment> accepted, PlanHistory history) {
+  private Map<OccurrenceKey, SessionContent> contents(
+      List<SessionOccurrence> occurrences,
+      List<AcceptedAdjustment> accepted,
+      PlanHistory history,
+      Map<OccurrenceKey, String> reductions) {
     Map<OccurrenceKey, SessionContent> contents = new HashMap<>();
     for (SessionOccurrence occurrence : occurrences) {
       if (occurrence.planned() instanceof PrescribedSession session) {
@@ -134,21 +150,40 @@ final class EffectiveWeek {
       if (decision.adjustment() instanceof SessionExchange exchange) {
         for (SessionOccurrence side : decision.appliesTo()) {
           contents.put(side.key(), takenFromPartner(exchange, side, history));
+          acceptedCounts.put(side.key(), 1);
         }
       }
     }
+    // Exchanges precede cuts. Only replay the manual choice at its original position.
+    reductions.forEach((key, choice) -> reduce(contents, key, choice));
     for (AcceptedAdjustment decision : accepted) {
       switch (decision.adjustment()) {
-        case Cut cut ->
-            contents.computeIfPresent(
-                cut.target().key(),
-                (k, content) -> content.withPrescription(cut.applyTo(content.prescription())));
+        case Cut cut -> {
+          var key = cut.target().key();
+          contents.computeIfPresent(
+              key, (k, content) -> content.withPrescription(cut.applyTo(content.prescription())));
+          acceptedCounts.merge(key, 1, Integer::sum);
+          if (reductions.containsKey(key) && !reduced.contains(key)) {
+            reduce(contents, key, reductions.get(key));
+          }
+        }
         case SessionExchange exchange -> {
           // Already applied: exchanges come before cuts.
         }
       }
     }
     return contents;
+  }
+
+  private void reduce(
+      Map<OccurrenceKey, SessionContent> contents, OccurrenceKey key, String choice) {
+    if (contents.containsKey(key)) {
+      ManualReduction.apply(key, contents.get(key), acceptedCounts.getOrDefault(key, 0), choice)
+          .ifPresent(content -> {
+            contents.put(key, content);
+            reduced.add(key);
+          });
+    }
   }
 
   /**

@@ -169,6 +169,21 @@ class SessionOccurrenceController {
     return new ModelAndView("redirect:" + Labels.path(key));
   }
 
+  @PostMapping("/remove-set")
+  ModelAndView removeSet(
+      @PathVariable("sessionId") String sessionId,
+      @PathVariable("date") @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate date,
+      @RequestParam("exercise") String exercise) {
+    AthleteId athlete = athletes.soleAthlete();
+    OccurrenceKey key = new OccurrenceKey(sessionId, date);
+    try {
+      logbook.removeSet(athlete, key, exercise, clock);
+    } catch (IllegalStateException e) {
+      return conflict(athlete, key, e.getMessage());
+    }
+    return new ModelAndView("redirect:" + Labels.path(key));
+  }
+
   /**
    * Skips the occurrence and returns to {@code back}, or to its page. A refusal because of the
    * occurrence's state re-renders its page in its current state with a notice (409).
@@ -302,7 +317,12 @@ class SessionOccurrenceController {
     List<ExerciseView> exercises = Labels.exercises(planned, effective);
     page.addObject("badge", Labels.badge(planned, effective));
     page.addObject("exercises", exercises);
-    page.addObject("change", change(planned, effective).orElse(null));
+    page.addObject(
+        "choices", open && occurrence.start().isAfter(now) ? week.choices(key) : List.of());
+    page.addObject("reduced", week.reduced().contains(key));
+    if (week.acceptedCounts().containsKey(key)) {
+      page.addObject("change", change(planned, effective).orElse(null));
+    }
     page.addObject("adjustmentsNotShown", !fixed && week.span().startsAfter(key));
     page.addObject("logged", log.map(SessionOccurrenceController::logged).orElse(null));
     page.addObject("skipped", skipped);
