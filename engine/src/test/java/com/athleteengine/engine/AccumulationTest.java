@@ -51,6 +51,19 @@ class AccumulationTest {
   }
 
   @Test
+  void anUntypedUnplannedSessionDoesNotHideKnownHardSessions() {
+    var logs =
+        List.of(
+            unplanned(START.minusDays(3), GYM, 8),
+            new LoggedSession(
+                START.minusDays(2), 60, Optional.empty(), OptionalInt.of(8), Optional.empty()),
+            unplanned(START.minusDays(1), BOXING, 8));
+
+    assertThat(before(logs, START.minusMinutes(1)))
+        .containsExactly(new Accumulation(Axis.SYSTEMIC, 2, 0));
+  }
+
+  @Test
   void oneHardSessionDoesNotPromptEvenWithEarlierHistoryOrFutureLogs() {
     var logs =
         List.of(

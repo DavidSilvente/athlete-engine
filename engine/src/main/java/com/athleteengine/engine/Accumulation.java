@@ -52,6 +52,7 @@ public record Accumulation(Axis axis, int recent, int previous) {
     List<LoggedSession> observed =
         logs.stream()
             .filter(log -> !log.start().isBefore(start.minusWeeks(2)) && !log.start().isAfter(now))
+            .filter(log -> log.type().isPresent() || log.plannedSessionId().isPresent())
             .toList();
     WeekTraining recent =
         Logbook.training(
