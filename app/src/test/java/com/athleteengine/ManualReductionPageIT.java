@@ -17,6 +17,7 @@ import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.context.annotation.Import;
 import org.springframework.http.HttpStatus;
 import org.springframework.test.web.servlet.assertj.MockMvcTester;
+import org.springframework.test.web.servlet.assertj.MockMvcTester.MockMvcRequestBuilder;
 import org.springframework.test.web.servlet.assertj.MvcTestResult;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -141,17 +142,54 @@ class ManualReductionPageIT {
         .doesNotContain(ACTION);
   }
 
-  private void editExercises(String name, String region, String sets, String intensity) {
+  @Test
+  void aCutReplacingALapsedExchangeDoesNotReviveItsManualReduction() {
+    logConditioning();
+    accept("Exchange");
+    String row = choice(body(PAGE), 1);
+    assertThat(remove(row)).hasRedirectedUrl(PAGE);
+    assertThat(body(PAGE)).contains("Barbell row", "3 × RIR 2", "You removed one set");
+
+    clock.moveTo(SessionOccurrencePageIT.AfterThursdayBoxing.NOW.plusSeconds(1));
+    assertThat(planForm("remove", "sat-upper")).hasRedirectedUrl("/plan/edit");
+    assertThat(body(PAGE)).doesNotContain("You removed one set", "Exchanged: planned as");
+    clock.moveTo(SessionOccurrencePageIT.AfterThursdayBoxing.NOW.plusSeconds(2));
+    assertThat(
+            planForm("save", "thu-full-body")
+                .param("choice", "type:3:Gym:Upper")
+                .param("minutes", "75")
+                .param("day", "THURSDAY")
+                .param("time", "17:00")
+                .param("name", "Bench press", "Barbell row")
+                .param("region", "UPPER_BODY", "UPPER_BODY")
+                .param("sets", "4", "4")
+                .param("intensityKind", "PERCENT", "RIR")
+                .param("intensity", "80", "0"))
+        .hasRedirectedUrl("/plan/edit");
+    assertThat(body(PAGE)).contains("4 × RIR 0", "<h3>Cut intensity</h3>", "4 × RIR 2");
+    accept("Cut intensity");
+    assertThat(body(PAGE))
+        .contains("4 × RIR 2", "an accepted Adjustment changed")
+        .doesNotContain("3 × RIR 2", "You removed one set");
+    assertThat(remove(row)).hasStatus(HttpStatus.CONFLICT);
+    assertThat(body(PAGE)).contains("4 × RIR 2").doesNotContain("You removed one set");
+  }
+
+  private MockMvcRequestBuilder planForm(String action, String session) {
     var base = Pattern.compile("name=\"base\" value=\"([^\"]*)\"").matcher(body("/plan/edit"));
     assertThat(base.find()).isTrue();
+    return mvc.post()
+        .uri("/plan/edit")
+        .with(user("athlete"))
+        .with(csrf())
+        .param("action", action)
+        .param("base", base.group(1))
+        .param("session", session);
+  }
+
+  private void editExercises(String name, String region, String sets, String intensity) {
     assertThat(
-            mvc.post()
-                .uri("/plan/edit")
-                .with(user("athlete"))
-                .with(csrf())
-                .param("action", "save")
-                .param("base", base.group(1))
-                .param("session", "thu-full-body")
+            planForm("save", "thu-full-body")
                 .param("choice", "type:3:Gym:Full Body")
                 .param("minutes", "75")
                 .param("day", "THURSDAY")

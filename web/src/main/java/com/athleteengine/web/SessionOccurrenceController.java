@@ -320,7 +320,7 @@ class SessionOccurrenceController {
     page.addObject(
         "choices", open && occurrence.start().isAfter(now) ? week.choices(key) : List.of());
     page.addObject("reduced", week.reduced().contains(key));
-    if (week.acceptedCounts().containsKey(key)) {
+    if (week.applied().containsKey(key)) {
       page.addObject("change", change(planned, effective).orElse(null));
     }
     page.addObject("adjustmentsNotShown", !fixed && week.span().startsAfter(key));

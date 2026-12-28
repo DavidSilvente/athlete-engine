@@ -158,7 +158,7 @@ public final class AdjustmentEngine {
     if (!missingLogs.isEmpty()) {
       missingLogs.sort(Comparator.comparing(MissingLog::sessionStart));
       return new Evaluation(
-          span, List.of(), missingLogs, week.contents(), week.reduced(), week.acceptedCounts());
+          span, List.of(), missingLogs, week.contents(), week.reduced(), week.applied());
     }
 
     List<Adjustment> adjustments = new ArrayList<>();
@@ -190,7 +190,7 @@ public final class AdjustmentEngine {
       }
     }
     return new Evaluation(
-        span, adjustments, List.of(), week.contents(), week.reduced(), week.acceptedCounts());
+        span, adjustments, List.of(), week.contents(), week.reduced(), week.applied());
   }
 
   /**

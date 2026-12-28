@@ -4,6 +4,7 @@ import com.athleteengine.engine.DemandProfile.Axis;
 import java.time.DayOfWeek;
 import java.time.LocalDate;
 import java.time.temporal.TemporalAdjusters;
+import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
@@ -27,10 +28,10 @@ final class EffectiveWeek {
   private final List<AcceptedAdjustment> accepted;
   private final List<Adjustment> rejected;
   private final Set<OccurrenceKey> reduced = new HashSet<>();
-  private final Map<OccurrenceKey, Integer> acceptedCounts = new HashMap<>();
+  private final Map<OccurrenceKey, List<AdjustmentKey>> applied = new HashMap<>();
 
-  Map<OccurrenceKey, Integer> acceptedCounts() {
-    return Map.copyOf(acceptedCounts);
+  Map<OccurrenceKey, List<AdjustmentKey>> applied() {
+    return applied;
   }
 
   Set<OccurrenceKey> reduced() {
@@ -150,11 +151,11 @@ final class EffectiveWeek {
       if (decision.adjustment() instanceof SessionExchange exchange) {
         for (SessionOccurrence side : decision.appliesTo()) {
           contents.put(side.key(), takenFromPartner(exchange, side, history));
-          acceptedCounts.put(side.key(), 1);
+          applied.computeIfAbsent(side.key(), k -> new ArrayList<>()).add(exchange.key());
         }
       }
     }
-    // Exchanges precede cuts. Only replay the manual choice at its original position.
+    // Exchanges precede cuts. Replay a choice only after the same sequence of decisions.
     reductions.forEach((key, choice) -> reduce(contents, key, choice));
     for (AcceptedAdjustment decision : accepted) {
       switch (decision.adjustment()) {
@@ -162,7 +163,7 @@ final class EffectiveWeek {
           var key = cut.target().key();
           contents.computeIfPresent(
               key, (k, content) -> content.withPrescription(cut.applyTo(content.prescription())));
-          acceptedCounts.merge(key, 1, Integer::sum);
+          applied.computeIfAbsent(key, k -> new ArrayList<>()).add(cut.key());
           if (reductions.containsKey(key) && !reduced.contains(key)) {
             reduce(contents, key, reductions.get(key));
           }
@@ -178,7 +179,7 @@ final class EffectiveWeek {
   private void reduce(
       Map<OccurrenceKey, SessionContent> contents, OccurrenceKey key, String choice) {
     if (contents.containsKey(key)) {
-      ManualReduction.apply(key, contents.get(key), acceptedCounts.getOrDefault(key, 0), choice)
+      ManualReduction.apply(key, contents.get(key), applied.getOrDefault(key, List.of()), choice)
           .ifPresent(content -> {
             contents.put(key, content);
             reduced.add(key);

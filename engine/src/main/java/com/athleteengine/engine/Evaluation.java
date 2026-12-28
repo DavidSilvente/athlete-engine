@@ -6,6 +6,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
+import java.util.stream.Collectors;
 
 /**
  * The engine's answer: proposed Adjustments, or the logs it needs before it can propose any; and,
@@ -18,14 +19,17 @@ public record Evaluation(
     List<MissingLog> missingLogs,
     Map<OccurrenceKey, SessionContent> effectiveContents,
     Set<OccurrenceKey> reduced,
-    Map<OccurrenceKey, Integer> acceptedCounts) {
+    Map<OccurrenceKey, List<AdjustmentKey>> applied) {
   public Evaluation {
     requireNonNull(span);
     adjustments = List.copyOf(adjustments);
     missingLogs = List.copyOf(missingLogs);
     effectiveContents = Map.copyOf(effectiveContents);
     reduced = Set.copyOf(reduced);
-    acceptedCounts = Map.copyOf(acceptedCounts);
+    applied =
+        applied.entrySet().stream()
+            .collect(
+                Collectors.toUnmodifiableMap(Map.Entry::getKey, e -> List.copyOf(e.getValue())));
   }
 
   public List<ManualReduction> choices(OccurrenceKey key) {
@@ -33,7 +37,7 @@ public record Evaluation(
       return List.of();
     }
     return effectiveContent(key)
-        .map(content -> ManualReduction.choices(key, content, acceptedCounts.getOrDefault(key, 0)))
+        .map(content -> ManualReduction.choices(key, content, applied.getOrDefault(key, List.of())))
         .orElse(List.of());
   }
 
