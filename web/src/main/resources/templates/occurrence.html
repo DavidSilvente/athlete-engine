@@ -26,6 +26,7 @@
     </header>
     <p class="status" th:if="${change}" th:text="${change}">Adjusted: an accepted Adjustment changed the planned Prescription</p>
     <p class="status" th:if="${adjustmentsNotShown}">Adjustments are not shown for occurrences before last week</p>
+    <th:block th:replace="~{accumulation :: evidence}"></th:block>
     <ul class="presc card" th:unless="${exercises.isEmpty()}">
       <li th:each="exercise : ${exercises}">
         <span th:text="${exercise.name}">Back squat</span>

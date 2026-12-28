@@ -321,7 +321,7 @@ public final class Logbook {
   }
 
   /** The effective content of {@code occurrences}, to tell what each log without a type was. */
-  private static EffectiveWeek effective(
+  static EffectiveWeek effective(
       PlanHistory history, List<SessionOccurrence> occurrences, List<DecidedAdjustment> decided) {
     Map<OccurrenceKey, SessionOccurrence> nonFixed =
         occurrences.stream()
@@ -335,7 +335,7 @@ public final class Logbook {
         history);
   }
 
-  private static WeekTraining training(
+  static WeekTraining training(
       List<LoggedSession> sessions, PlanHistory history, EffectiveWeek week, int hardThreshold) {
     List<WeekTraining.Hit> hits = new ArrayList<>();
     SortedMap<String, Integer> loadByDiscipline = new TreeMap<>();
