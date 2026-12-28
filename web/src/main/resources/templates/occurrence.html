@@ -25,6 +25,7 @@
       </div>
     </header>
     <p class="status" th:if="${change}" th:text="${change}">Adjusted: an accepted Adjustment changed the planned Prescription</p>
+    <p class="status" th:if="${reduced}">Adjusted: You removed one set for this Session only.</p>
     <p class="status" th:if="${adjustmentsNotShown}">Adjustments are not shown for occurrences before last week</p>
     <th:block th:replace="~{accumulation :: evidence}"></th:block>
     <ul class="presc card" th:unless="${exercises.isEmpty()}">
@@ -40,6 +41,15 @@
     <p class="status" th:if="${skipped}">Skipped</p>
 
     <ol class="steps">
+      <li th:unless="${choices.isEmpty()}">
+        <h2>Remove one set</h2>
+        <p class="meta">Choose one exercise for this Session only. Your recurring Plan stays the same.</p>
+        <form method="post" th:action="@{${path} + '/remove-set'}" class="panel">
+          <button type="submit" class="secondary" th:each="option : ${choices}"
+                  name="exercise" th:value="${option.choice}"
+                  th:text="|${exercises[option.index].name} · ${exercises[option.index].dose} − 1 set|">Back squat · 4 × 80% 1RM − 1 set</button>
+        </form>
+      </li>
       <li th:if="${canLog}">
         <h2>Log it</h2>
         <form method="post" th:action="@{${path} + '/log'}" class="panel">

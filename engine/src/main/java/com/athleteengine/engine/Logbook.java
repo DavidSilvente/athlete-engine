@@ -3,6 +3,7 @@ package com.athleteengine.engine;
 import static java.util.Objects.requireNonNull;
 
 import com.athleteengine.engine.OccurrenceConflictException.Existing;
+import java.time.Clock;
 import java.time.DayOfWeek;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
@@ -37,6 +38,7 @@ public final class Logbook {
   private final SkippedSessionRepository skips;
   private final AdjustmentRepository adjustments;
   private final AdjustmentEngine engine;
+  private final Optional<ManualReductionRepository> reductions;
 
   private static final String NO_LONGER_PROPOSED = "This Adjustment is no longer proposed";
 
@@ -51,6 +53,18 @@ public final class Logbook {
       SkippedSessionRepository skips,
       AdjustmentRepository adjustments,
       AdjustmentEngine engine) {
+    this(athletes, plans, logs, skips, adjustments, engine, Optional.empty());
+  }
+
+  public Logbook(
+      AthleteRepository athletes,
+      PlanRepository plans,
+      LoggedSessionRepository logs,
+      SkippedSessionRepository skips,
+      AdjustmentRepository adjustments,
+      AdjustmentEngine engine,
+      Optional<ManualReductionRepository> reductions) {
+    this.reductions = requireNonNull(reductions);
     this.athletes = requireNonNull(athletes);
     this.plans = requireNonNull(plans);
     this.logs = requireNonNull(logs);
@@ -214,7 +228,31 @@ public final class Logbook {
         adjustments.decidedTargeting(athlete, span.from(), span.to()),
         athletes.ruleSettings(athlete),
         athletes.disciplinePriority(athlete),
-        now);
+        now,
+        reductions
+            .map(repository -> repository.datedBetween(athlete, span.from(), span.to()))
+            .orElse(Map.of()));
+  }
+
+  /** Recheck the rendered exercise and its dose after acquiring the write locks. */
+  public void removeSet(AthleteId athlete, OccurrenceKey key, String choice, Clock clock) {
+    boolean saved =
+        reductions
+            .orElseThrow()
+            .saveIfCurrent(
+                athlete,
+                key,
+                choice,
+                () -> {
+                  var occurrence = occurrence(athlete, key);
+                  var now = LocalDateTime.now(clock);
+                  return occurrence.start().isAfter(now)
+                      && evaluate(athlete, now).choices(key).stream()
+                          .anyMatch(option -> option.choice().equals(choice));
+                });
+    if (!saved) {
+      throw new IllegalStateException("You can no longer remove a set from that exercise.");
+    }
   }
 
   /**
@@ -332,7 +370,8 @@ public final class Logbook {
         List.of(),
         AdjustmentEngine.stillApplying(decided, nonFixed, history),
         List.of(),
-        history);
+        history,
+        Map.of());
   }
 
   static WeekTraining training(

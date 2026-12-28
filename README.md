@@ -15,6 +15,8 @@ A training decision engine for athletes combining multiple Disciplines. See `GLO
 
 Open an upcoming prescribed Session to see whether you logged at least two hard Sessions on one of its high-demand areas in the seven days before its start. Each area is counted separately, including systemic demand across Disciplines. If the same pattern occurred in the preceding seven days, the notice also shows that count. Only recorded efforts count: no notice does not mean you are recovered. This information does not change your Plan.
 
+To ease a single workout, open the upcoming Session and choose an exercise under **Remove one set**. This option does not require an accumulation notice. It removes one set from that exercise for this occurrence only, leaves at least one set, and does not change the recurring Plan or accept an engine proposal.
+
 ## Edit the recurring Plan
 
 Open **Edit recurring Plan** from **This week** (`/plan`). Add, edit, or remove one recurring Session at a time. Choose an existing Discipline for a Fixed session or an existing Session type for a non-fixed Session. Non-fixed Sessions need at least one exercise; enter its body region, sets, and a target in RIR or % 1RM.

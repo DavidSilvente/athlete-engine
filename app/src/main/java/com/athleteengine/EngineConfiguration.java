@@ -5,11 +5,13 @@ import com.athleteengine.engine.AdjustmentRepository;
 import com.athleteengine.engine.AthleteRepository;
 import com.athleteengine.engine.Logbook;
 import com.athleteengine.engine.LoggedSessionRepository;
+import com.athleteengine.engine.ManualReductionRepository;
 import com.athleteengine.engine.PlanEditRepository;
 import com.athleteengine.engine.PlanEditor;
 import com.athleteengine.engine.PlanRepository;
 import com.athleteengine.engine.SkippedSessionRepository;
 import java.time.Clock;
+import java.util.Optional;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 
@@ -28,7 +30,9 @@ class EngineConfiguration {
       PlanRepository plans,
       LoggedSessionRepository logs,
       SkippedSessionRepository skips,
-      AdjustmentRepository adjustments) {
-    return new Logbook(athletes, plans, logs, skips, adjustments, new AdjustmentEngine());
+      AdjustmentRepository adjustments,
+      ManualReductionRepository reductions) {
+    return new Logbook(
+        athletes, plans, logs, skips, adjustments, new AdjustmentEngine(), Optional.of(reductions));
   }
 }

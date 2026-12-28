@@ -18,6 +18,8 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.concurrent.TimeUnit;
 import java.util.function.Supplier;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.mockito.MockedStatic;
@@ -89,6 +91,9 @@ class AccumulationPageIT {
 
   @Test
   void writesSucceedWithoutComputingTheEvidence() {
+    Matcher exercise =
+        Pattern.compile("name=\"exercise\" value=\"([^\"]+)\"").matcher(body(FULL_BODY));
+    assertThat(exercise.find()).isTrue();
     Verification evidence = () -> Accumulation.before(any(), any(), any(), any(), any(), anyInt());
 
     try (MockedStatic<Accumulation> accumulation =
@@ -100,6 +105,8 @@ class AccumulationPageIT {
               }
               return invocation.callRealMethod();
             })) {
+      assertThat(post(FULL_BODY + "/remove-set").param("exercise", exercise.group(1)))
+          .hasRedirectedUrl(FULL_BODY);
       logHard("thu-boxing/2026-12-17");
       assertThat(post("/sessions/sat-upper/2026-12-19/skip"))
           .hasRedirectedUrl("/sessions/sat-upper/2026-12-19");
