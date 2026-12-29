@@ -18,7 +18,11 @@ import org.springframework.test.web.servlet.assertj.MockMvcTester;
 
 /** The SPA built from {@code frontend/} is packaged into the jar and served under /app/. */
 @SpringBootTest(
-    properties = {"APP_USERNAME=athlete", "APP_PASSWORD=s3cret", "APP_REMEMBER_ME_KEY=test-key"})
+    properties = {
+      "APP_USERNAME=athlete",
+      "APP_PASSWORD=${random.uuid}",
+      "APP_REMEMBER_ME_KEY=${random.uuid}"
+    })
 @AutoConfigureMockMvc
 @Import(TestcontainersConfiguration.class)
 class SpaHostingIT {

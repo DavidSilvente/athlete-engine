@@ -6,6 +6,7 @@ import static org.springframework.security.test.web.servlet.request.SecurityMock
 import jakarta.servlet.http.Cookie;
 import java.io.UnsupportedEncodingException;
 import java.nio.charset.StandardCharsets;
+import java.util.UUID;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import org.junit.jupiter.api.Test;
@@ -16,6 +17,8 @@ import org.springframework.context.annotation.Import;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.mock.web.MockHttpSession;
+import org.springframework.test.context.DynamicPropertyRegistry;
+import org.springframework.test.context.DynamicPropertySource;
 import org.springframework.test.web.servlet.assertj.MockMvcTester;
 import org.springframework.test.web.servlet.assertj.MvcTestResult;
 
@@ -24,8 +27,7 @@ import org.springframework.test.web.servlet.assertj.MvcTestResult;
  * working with the CSRF token kept in a cookie. No endpoint is mapped under {@code /api} yet, so a
  * request that gets through security ends in 404.
  */
-@SpringBootTest(
-    properties = {"APP_USERNAME=athlete", "APP_PASSWORD=s3cret", "APP_REMEMBER_ME_KEY=test-key"})
+@SpringBootTest(properties = {"APP_USERNAME=athlete", "APP_REMEMBER_ME_KEY=${random.uuid}"})
 @AutoConfigureMockMvc
 @Import(TestcontainersConfiguration.class)
 class ApiSecurityIT {
@@ -33,6 +35,14 @@ class ApiSecurityIT {
   private static final Pattern CSRF_FIELD =
       Pattern.compile(
           "name=\"_csrf\"[^>]*value=\"([^\"]+)\"|value=\"([^\"]+)\"[^>]*name=\"_csrf\"");
+
+  // The sign-in test needs the credential, so it is generated here rather than in a literal.
+  private static final String PASSWORD = UUID.randomUUID().toString();
+
+  @DynamicPropertySource
+  static void credential(DynamicPropertyRegistry registry) {
+    registry.add("APP_PASSWORD", () -> PASSWORD);
+  }
 
   @Autowired MockMvcTester mvc;
 
@@ -91,7 +101,7 @@ class ApiSecurityIT {
             .session((MockHttpSession) page.getRequest().getSession())
             .param("_csrf", csrf)
             .param("username", "athlete")
-            .param("password", "s3cret");
+            .param("password", PASSWORD);
     Cookie[] cookies = page.getResponse().getCookies();
     if (cookies.length > 0) {
       signIn.cookie(cookies);
