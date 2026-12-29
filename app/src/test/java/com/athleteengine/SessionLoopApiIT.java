@@ -522,6 +522,38 @@ class SessionLoopApiIT {
     return found.getFirst();
   }
 
+  @Test
+  void aConflictWithANewSessionTypeDefinesNoTypeAndBeatsMinutesZero() {
+    assertThat(logThursdayBoxing("Sparring", 5)).hasStatusOk();
+    assertConflict(
+        log(
+            THU_BOXING,
+            """
+            {"effort": 5, "minutes": 60,
+             "newSessionType": {"name": "Ghost", "systemic": "LOW", "lowerBody": "LOW", "upperBodyImpact": "LOW"}}"""),
+        "thu-boxing on 2026-12-17 is already logged",
+        THU_BOXING + "/log");
+    assertConflict(
+        log(THU_BOXING, "{\"effort\": 11, \"minutes\": 0, \"sessionType\": \"Sparring\"}"),
+        "thu-boxing on 2026-12-17 is already logged",
+        THU_BOXING + "/log");
+    assertThat(JsonPath.<List<String>>read(body(THU_BOXING), "$.sessionTypes"))
+        .doesNotContain("Ghost");
+  }
+
+  @Test
+  void aSecondDecisionIsRefusedAndChangesNothing() {
+    logThursdayBoxing("Conditioning", 8);
+    String request = decision("Cut intensity", null);
+    assertThat(post(THU_FULL_BODY + "/adjustments/accept", request)).hasStatusOk();
+    String before = body(THU_FULL_BODY);
+    assertConflict(
+        post(THU_FULL_BODY + "/adjustments/accept", request),
+        NO_LONGER_PROPOSED,
+        THU_FULL_BODY + "/adjustments/accept");
+    assertThat(body(THU_FULL_BODY)).isEqualTo(before);
+  }
+
   /** The request deciding the proposal labelled {@code label} on Thursday full body. */
   private String decision(String label, String reason) {
     Object name = proposal(body(THU_FULL_BODY), label).get("key");

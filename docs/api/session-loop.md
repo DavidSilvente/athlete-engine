@@ -124,7 +124,7 @@ Today's Sessions, the days coming up, and the one decision waiting for the Athle
 
 | Field | Meaning |
 | --- | --- |
-| `decision` | `null` when nothing waits. Either "Log first" (Sessions to log before the engine proposes anything) or "N Adjustment(s) to decide" with `action` "Review". `sessionId` and `date` name the occurrence to open. |
+| `decision` | `null` when nothing waits. Either "Log first" (Sessions to log before the engine proposes anything) or "N Adjustment(s) to decide" with `action` "Review". `sessionId` and `date` name the occurrence to open; both are `null` when there is none to open. |
 | `today` | Always present; `sessions` is empty on a rest day. |
 | `coming` | The following days of the week that have Sessions, in order. |
 | `status` | `"Logged"`, `"Skipped"` or `""`. |
