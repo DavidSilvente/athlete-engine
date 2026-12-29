@@ -18,10 +18,11 @@ import java.util.stream.Stream;
 /**
  * Entry point of the engine: given the Plan's history, logged and Skipped sessions, the Adjustments
  * the Athlete decided, Rule settings, Discipline priority and "now", proposes Adjustments for the
- * non-fixed Sessions starting in the next 24 h. The look-back window ends at each target's start
- * for hard Sessions, but at now for Missing logs. If any log is missing, the engine proposes
- * nothing and reports the missing logs instead. Skipped sessions are left out entirely: no Missing
- * log, no target, no partner.
+ * non-fixed Sessions starting in the next 24 h. A hard Session is a logged one that started before
+ * now and no earlier than the look-back window before the target's start; Missing logs are those of
+ * the look-back window ending at now. If any log is missing, the engine proposes nothing and
+ * reports the missing logs instead. Skipped sessions are left out entirely: no Missing log, no
+ * target, no partner.
  *
  * <p>Rules see each occurrence's effective content (see {@link EffectiveWeek}), not the Plan's. A
  * rule with an accepted Adjustment on an occurrence proposes nothing more for it, and a rejected
@@ -42,6 +43,8 @@ public final class AdjustmentEngine {
    *     the version in force at its start (ADR 0006), and every reference to a planned Session (by
    *     a log, a Skipped session or a decision) is resolved against the occurrence of that Session
    *     on that date
+   * @param sessions the Logged sessions, in any order; logs with the same start keep the order
+   *     given
    * @param skipped the Skipped sessions, each of a Session some version planned; one whose
    *     occurrence does not exist is ignored
    * @param decided the Adjustments the Athlete accepted or rejected, accepted ones in acceptance
@@ -103,8 +106,12 @@ public final class AdjustmentEngine {
             history,
             reductions);
     List<SessionOccurrence> occurrences = week.occurrences();
+    // Rules read recent Sessions chronologically, whatever order the caller passed them in.
     List<LoggedSession> inWindow =
-        sessions.stream().filter(s -> isRecent(s.start(), windowStart, now)).toList();
+        sessions.stream()
+            .filter(s -> isRecent(s.start(), windowStart, now))
+            .sorted(Comparator.comparing(LoggedSession::start))
+            .toList();
 
     List<RecentSession> recent = new ArrayList<>();
     List<MissingLog> missingLogs = new ArrayList<>();
