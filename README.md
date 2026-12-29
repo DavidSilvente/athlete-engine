@@ -54,6 +54,8 @@ flowchart LR
   app[app<br/>Spring Boot wiring] --> web
   app --> persistence
   app --> engine
+  app --> api
+  api[api<br/>JSON + SPA host] --> frontend[frontend<br/>React SPA]
   web[web<br/>Thymeleaf + htmx] --> engine
   persistence[persistence<br/>PostgreSQL + Flyway] --> engine
   engine[engine<br/>domain and rules, plain Java]
@@ -63,6 +65,8 @@ flowchart LR
 |---|---|
 | `engine` | Domain and Adjustment rules. Plain Java; `verifyFrameworkFree` fails the build if it depends on Spring or another module. |
 | `web` | Web adapter: Thymeleaf + htmx PWA, single-Athlete protection. |
+| `api` | Serves the React SPA at `/app/` and, as it grows, the JSON API under `/api` that replaces the Thymeleaf pages flow by flow ([ADR 0009](docs/adr/0009-react-spa-over-a-json-api.md)). |
+| `frontend` | The React + TypeScript SPA (Vite, Tailwind CSS). Gradle runs npm to build, lint and test it, and packages the build into the jar. |
 | `persistence` | Persistence adapter: PostgreSQL, Flyway migrations (schema and the founder's seed), JDBC repositories for the engine's ports. |
 | `app` | Spring Boot application wiring the above. |
 
@@ -103,10 +107,10 @@ Saving creates a new Plan version immediately. Sessions that already started kee
 
 ## Build
 
-Requires Docker (Testcontainers). Java 25 is provisioned by the Gradle toolchain if missing.
+Requires Docker (Testcontainers). Java 25 is provisioned by the Gradle toolchain if missing, and Gradle downloads the Node.js the SPA needs.
 
 ```sh
-./gradlew build          # tests, Error Prone, Spotless check, framework-free check
+./gradlew build          # tests, Error Prone, Spotless check, framework-free check, SPA lint and tests
 ./gradlew spotlessApply  # format
 ```
 
