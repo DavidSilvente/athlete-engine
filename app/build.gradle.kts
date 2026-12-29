@@ -17,6 +17,17 @@ dependencies {
   testImplementation("org.springframework.security:spring-security-test")
   testImplementation("org.testcontainers:testcontainers-junit-jupiter")
   testImplementation("org.testcontainers:testcontainers-postgresql")
+  testImplementation(libs.playwright)
 }
+
+// Left to itself, Playwright downloads every browser on first use; the end-to-end test needs one.
+val installChromium =
+    tasks.register<JavaExec>("installChromium") {
+      classpath = sourceSets.test.get().runtimeClasspath
+      mainClass = "com.microsoft.playwright.CLI"
+      args("install", "--only-shell", "chromium")
+    }
+
+tasks.test { dependsOn(installChromium) }
 
 tasks.bootJar { archiveFileName = "athlete-engine.jar" }

@@ -5,6 +5,7 @@ assertj = "3.27.7"
 errorprone = "2.53.0"
 htmx = "2.0.11"
 node-gradle = "7.1.0"
+playwright = "1.66.1"
 
 [libraries]
 spring-boot-dependencies = { module = "org.springframework.boot:spring-boot-dependencies", version.ref = "spring-boot" }
@@ -12,6 +13,7 @@ junit-bom = { module = "org.junit:junit-bom", version.ref = "junit" }
 assertj-core = { module = "org.assertj:assertj-core", version.ref = "assertj" }
 errorprone-core = { module = "com.google.errorprone:error_prone_core", version.ref = "errorprone" }
 htmx = { module = "org.webjars.npm:htmx.org", version.ref = "htmx" }
+playwright = { module = "com.microsoft.playwright:playwright", version.ref = "playwright" }
 
 [plugins]
 spring-boot = { id = "org.springframework.boot", version.ref = "spring-boot" }
