@@ -530,7 +530,8 @@ class SessionLoopApiIT {
             THU_BOXING,
             """
             {"effort": 5, "minutes": 60,
-             "newSessionType": {"name": "Ghost", "systemic": "LOW", "lowerBody": "LOW", "upperBodyImpact": "LOW"}}"""),
+             "newSessionType": {"name": "Ghost", "systemic": "LOW", "lowerBody": "LOW", "upperBodyImpact": "LOW"}}\
+            """),
         "thu-boxing on 2026-12-17 is already logged",
         THU_BOXING + "/log");
     assertConflict(
