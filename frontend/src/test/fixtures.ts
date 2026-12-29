@@ -15,33 +15,33 @@ export const home: Home = {
     label: 'Today',
     sessions: [
       {
-        sessionId: 'thu-full-body',
-        date: '2026-12-17',
-        time: '07:00',
-        minutes: 60,
-        title: 'Gym · Full Body',
-        badge: 'GY',
-        fixed: false,
-        status: 'Logged',
-        chip: 'Logged',
-        logged: 'effort 7, 55 min, Gym · Full Body · load 385',
-        exercises: [
-          { name: 'Back squat', dose: '4 × 80% 1RM' },
-          { name: 'Romanian deadlift', dose: '3 × RIR 2' },
-        ],
-      },
-      {
         sessionId: 'thu-boxing',
         date: '2026-12-17',
-        time: '19:00',
+        time: '09:00',
         minutes: 60,
         title: 'Boxing',
         badge: 'BO',
         fixed: true,
+        status: 'Logged',
+        chip: 'Logged',
+        logged: 'effort 8, 60 min, Boxing · Conditioning · load 480',
+        exercises: [],
+      },
+      {
+        sessionId: 'thu-full-body',
+        date: '2026-12-17',
+        time: '17:00',
+        minutes: 75,
+        title: 'Gym · Full Body',
+        badge: 'GY',
+        fixed: false,
         status: '',
         chip: 'Planned',
         logged: null,
-        exercises: [],
+        exercises: [
+          { name: 'Back squat', dose: '4 × 80% 1RM' },
+          { name: 'Romanian deadlift', dose: '3 × RIR 2' },
+        ],
       },
     ],
     unplanned: [],
@@ -54,7 +54,7 @@ export const home: Home = {
         {
           sessionId: 'fri-boxing',
           date: '2026-12-18',
-          time: '19:00',
+          time: '09:00',
           minutes: 60,
           title: 'Boxing',
           badge: 'BO',
@@ -76,7 +76,7 @@ export const boxing: Occurrence = {
   sessionId: 'thu-boxing',
   date: '2026-12-17',
   day: 'Thu 17 Dec',
-  time: '19:00',
+  time: '09:00',
   minutes: 60,
   title: 'Boxing',
   badge: 'BO',
@@ -91,19 +91,11 @@ export const boxing: Occurrence = {
   adjustmentsNotShown: false,
   sessionTypes: ['Conditioning', 'Sparring'],
   removeSetChoices: [],
-  accumulation: [
-    {
-      axis: 'UPPER_BODY_IMPACT',
-      label: 'Upper body / impact',
-      recent: 2,
-      previous: 2,
-      sustained: true,
-    },
-  ],
+  accumulation: [],
   missingLogs: [
     {
       day: 'Tue 15 Dec',
-      time: '19:00',
+      time: '09:00',
       discipline: 'Boxing',
       what: 'effort and Session type',
       sessionId: 'tue-boxing',
@@ -130,4 +122,36 @@ export const cutVolume: Adjustment = {
     { name: 'Back squat', planned: '4 × 80% 1RM', proposed: '3 × 80% 1RM' },
     { name: 'Romanian deadlift', planned: '3 × RIR 2', proposed: '2 × RIR 2' },
   ],
+}
+
+// Only an occurrence that is not Fixed carries accumulation.
+export const upper: Occurrence = {
+  ...boxing,
+  sessionId: 'sat-upper',
+  date: '2026-12-19',
+  day: 'Sat 19 Dec',
+  time: '10:00',
+  minutes: 75,
+  title: 'Gym · Upper',
+  badge: 'GY',
+  fixed: false,
+  sessionTypes: [],
+  exercises: [{ name: 'Bench press', dose: '4 × 80% 1RM' }],
+  removeSetChoices: [
+    {
+      exercise: 'b3BhcXVlLWJlbmNoLXByZXNz',
+      name: 'Bench press',
+      dose: '4 × 80% 1RM',
+    },
+  ],
+  accumulation: [
+    {
+      axis: 'UPPER_BODY_IMPACT',
+      label: 'Upper body / impact',
+      recent: 2,
+      previous: 2,
+      sustained: true,
+    },
+  ],
+  missingLogs: [],
 }
