@@ -1,8 +1,62 @@
 # Athlete Engine
 
-A training decision engine for athletes combining multiple Disciplines. See `GLOSSARY.md` and `docs/adr/`.
+**Lift and box in the same week, and no app sees both.** Athlete Engine reads what you actually trained across every Discipline and proposes concrete, explained changes to your Plan, with no opaque readiness score.
 
-## Modules
+I train strength and boxing, and every app I tried saw only half my week. So I built an engine that sees all of it and tells me, with reasons, what to change.
+
+## What it does
+
+1. **You own the Plan.** You or your coach write the recurring week. The engine never writes it.
+2. **You log what you did.** Each Session gets a post-session effort rating (CR-10) and its duration. Their product is the Session load.
+3. **The engine checks your upcoming Sessions.** For each planned Session, it looks at your hard Sessions in the look-back window and the demand each one placed on your body.
+4. **It proposes an Adjustment, with its reason.** You accept or reject it. Accepted changes apply to that one occurrence; the recurring Plan stays as you wrote it.
+
+If a recent Session has not been logged yet, the engine asks for the log instead of guessing.
+
+## How the engine decides
+
+Every Session type has a Demand profile: low, medium or high on three axes (systemic, lower body, upper body/impact). Three explicit rules compare recent hard Sessions with the planned one:
+
+| Rule | When | Proposes |
+|---|---|---|
+| R1 Lower-body clash | A hard Session with high lower-body demand, followed by a planned Session with high lower-body demand | Exchange it with a later low-lower-body Session of the same week; otherwise cut its lower-body volume |
+| R2 Upper-body clash | A hard Session with high upper-body/impact demand, followed by a planned Session with high upper-body/impact demand | Cut its upper-body volume |
+| R3 Systemic | A hard Session with high systemic demand and effort at or above the systemic threshold | Cut the intensity of the whole planned Session |
+
+*Example.* Last night's sparring was logged at effort 8, and its Session type has high upper-body/impact demand. Today's Upper strength Session also has high upper-body demand. R2 proposes cutting its upper-body sets (with the default cut, 3 sets become 2) and shows why.
+
+Every threshold is one of the Athlete's Rule settings: which rules are active, what counts as hard, the look-back window, which Levers each axis allows and how much each Lever cuts. The Discipline priority raises the hard threshold when the planned Session's Discipline outranks the recent one, so the Discipline you care most about yields last. Each rule, its exact behaviour and the evidence behind every number are catalogued in [`docs/business-rules.md`](docs/business-rules.md).
+
+### Why rules instead of a fatigue score
+
+No validated fatigue model exists for strength and boxing combined. Fitness-fatigue (Banister) parameters are unstable even in single-sport athletes, and acute:chronic workload ratios are contested. Rules can be audited, explained with every proposal, and corrected when the Athlete rejects them. The full evidence, with sources and verification levels, is in [`docs/research/multi-sport-training-load.md`](docs/research/multi-sport-training-load.md); the decision is [ADR 0001](docs/adr/0001-explicit-rules-over-fatigue-model.md).
+
+## Key decisions
+
+| ADR | Decision |
+|---|---|
+| [0001](docs/adr/0001-explicit-rules-over-fatigue-model.md) | Adjustments come from explicit rules, not a numeric fatigue model |
+| [0002](docs/adr/0002-mobile-web-app-for-mvp.md) | The MVP is a mobile-first web app (PWA) |
+| [0003](docs/adr/0003-java-spring-modular-monolith.md) | Java 25 + Spring Boot 4 modular monolith with a framework-free engine |
+| [0004](docs/adr/0004-single-athlete-form-login.md) | Single-Athlete protection is a form login with one configured credential |
+| [0005](docs/adr/0005-decided-adjustments-survive-plan-edits.md) | Decided Adjustments survive Plan edits and lapse when their occurrence leaves the Plan |
+| [0006](docs/adr/0006-plan-edits-apply-forward-only.md) | Plan edits apply forward only |
+| [0007](docs/adr/0007-plain-forms-first-htmx-where-it-earns-its-keep.md) | Plain forms first, htmx only where a partial update earns its keep |
+| [0008](docs/adr/0008-proposals-are-not-stored.md) | Proposals are not stored; only decided Adjustments are |
+
+The domain language (Session, Plan, Adjustment, Lever and the rest) is defined in [`GLOSSARY.md`](GLOSSARY.md). The roadmap is in [`docs/roadmap.md`](docs/roadmap.md).
+
+## Architecture
+
+```mermaid
+flowchart LR
+  app[app<br/>Spring Boot wiring] --> web
+  app --> persistence
+  app --> engine
+  web[web<br/>Thymeleaf + htmx] --> engine
+  persistence[persistence<br/>PostgreSQL + Flyway] --> engine
+  engine[engine<br/>domain and rules, plain Java]
+```
 
 | Module | Role |
 |---|---|
@@ -11,13 +65,17 @@ A training decision engine for athletes combining multiple Disciplines. See `GLO
 | `persistence` | Persistence adapter: PostgreSQL, Flyway migrations (schema and the founder's seed), JDBC repositories for the engine's ports. |
 | `app` | Spring Boot application wiring the above. |
 
-## Before a Session
+The engine defines its repositories as ports; `persistence` implements them and `web` calls the engine. Neither adapter knows the other. [`docs/architecture.md`](docs/architecture.md) shows, step by step, how the engine evaluates the week and how a decision is checked again before it is stored.
+
+## Using it
+
+### Before a Session
 
 Open an upcoming prescribed Session to see whether you logged at least two hard Sessions on one of its high-demand areas in the seven days before its start. Each area is counted separately, including systemic demand across Disciplines. If the same pattern occurred in the preceding seven days, the notice also shows that count. Only recorded efforts count: no notice does not mean you are recovered. This information does not change your Plan.
 
 To ease a single workout, open the upcoming Session and choose an exercise under **Remove one set**. This option does not require an accumulation notice. It removes one set from that exercise for this occurrence only, leaves at least one set, and does not change the recurring Plan or accept an engine proposal.
 
-## Edit the recurring Plan
+### Edit the recurring Plan
 
 Open **Edit recurring Plan** from **This week** (`/plan`). Add, edit, or remove one recurring Session at a time. Choose an existing Discipline for a Fixed session or an existing Session type for a non-fixed Session. Non-fixed Sessions need at least one exercise; enter its body region, sets, and a target in RIR or % 1RM.
 
@@ -31,6 +89,8 @@ Requires Docker (Testcontainers). Java 25 is provisioned by the Gradle toolchain
 ./gradlew build          # tests, Error Prone, Spotless check, framework-free check
 ./gradlew spotlessApply  # format
 ```
+
+CI runs the same build on every push and pull request, then builds the Docker image.
 
 ## Run
 
