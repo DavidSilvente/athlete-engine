@@ -43,6 +43,8 @@ public final class AdjustmentEngine {
    *     the version in force at its start (ADR 0006), and every reference to a planned Session (by
    *     a log, a Skipped session or a decision) is resolved against the occurrence of that Session
    *     on that date
+   * @param sessions the Logged sessions, in any order; logs with the same start keep the order
+   *     given
    * @param skipped the Skipped sessions, each of a Session some version planned; one whose
    *     occurrence does not exist is ignored
    * @param decided the Adjustments the Athlete accepted or rejected, accepted ones in acceptance
@@ -104,8 +106,12 @@ public final class AdjustmentEngine {
             history,
             reductions);
     List<SessionOccurrence> occurrences = week.occurrences();
+    // Rules read recent Sessions chronologically, whatever order the caller passed them in.
     List<LoggedSession> inWindow =
-        sessions.stream().filter(s -> isRecent(s.start(), windowStart, now)).toList();
+        sessions.stream()
+            .filter(s -> isRecent(s.start(), windowStart, now))
+            .sorted(Comparator.comparing(LoggedSession::start))
+            .toList();
 
     List<RecentSession> recent = new ArrayList<>();
     List<MissingLog> missingLogs = new ArrayList<>();

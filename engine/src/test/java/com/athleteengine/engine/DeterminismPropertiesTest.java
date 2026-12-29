@@ -107,6 +107,17 @@ class DeterminismPropertiesTest {
     }
   }
 
+  @Test
+  void theOrderOfTheLoggedSessionsDoesNotMatter() {
+    Evaluation evaluation = evaluate(PLAN, LOGS, SKIPPED, DECIDED);
+
+    for (long seed = 0; seed < SEEDS; seed++) {
+      assertThat(evaluate(PLAN, shuffled(LOGS, seed), SKIPPED, DECIDED))
+          .as("seed %d", seed)
+          .isEqualTo(evaluation);
+    }
+  }
+
   private Evaluation evaluate(
       List<PlannedSession> plan,
       List<LoggedSession> logs,
