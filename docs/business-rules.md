@@ -36,7 +36,7 @@ All three rules share these conditions (`AdjustmentEngine`):
 | Cut intensity, % 1RM target | Removes a share of the load | −10 % | 80 % → 72 % |
 | Exchange | Swaps Session type and Prescription with a later Session of the same week. Days and times stay put | Lower body only | Thu Full Body ↔ Sat Upper |
 
-A cut that would change no exercise produces no proposal. Which Levers each demand axis allows is a Rule setting. The founder's defaults are cut intensity for systemic, exchange and cut volume for lower body, and cut volume for upper body/impact.
+The volume cut floors the sets that remain, so with the default 4 sets become 2. That reading of "−⅓ sets (floor, min 1)" was decided in [#11](https://github.com/DavidSilvente/athlete-engine/issues/11) over removing ⌊sets × ⅓⌋ (which would give 4 → 3), and a test pins it. A cut that would change no exercise produces no proposal (also #11). Which Levers each demand axis allows is a Rule setting. The founder's defaults are cut intensity for systemic, exchange and cut volume for lower body, and cut volume for upper body/impact.
 
 ## R1: Lower-body clash
 
@@ -94,7 +94,6 @@ Two features change or inform a Session without being Adjustment rules. Neither 
 
 ## Known gaps
 
-- **"A third" is not always a third.** Flooring the sets that remain turns 4 sets into 2, a 50 % cut. The PRD asks for the floor, but the label "−⅓" overstates how gentle the cut is for even set counts.
 - **R1's javadoc is out of date.** It says neither the target nor the partner may already be changed by an accepted Adjustment. The code only blocks Sessions that were already exchanged; cuts do not prevent an exchange.
 - **The look-back window's upper bound.** `AdjustmentEngine`'s javadoc says the window ends at the target's start. In practice only Sessions that started before now count. The result is the same, because nothing can be logged between now and a target that has not started yet.
 - **No number has been tested against outcomes.** Checking the thresholds and cut sizes against the founder's logged data is planned in [`docs/validation.md`](roadmap.md#phase-2--make-it-defensible).
