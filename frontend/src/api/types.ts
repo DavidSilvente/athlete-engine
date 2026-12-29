@@ -96,10 +96,5 @@ export type LogRequest = {
   effort: number | null
   minutes: number | null
   sessionType?: string
-  newSessionType?: {
-    name: string
-    systemic: Level | ''
-    lowerBody: Level | ''
-    upperBodyImpact: Level | ''
-  }
+  newSessionType?: { name?: string; systemic?: Level; lowerBody?: Level; upperBodyImpact?: Level }
 }
