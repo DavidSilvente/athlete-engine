@@ -38,7 +38,7 @@ import org.springframework.web.servlet.ModelAndView;
  */
 @Controller
 @RequestMapping("/sessions/unplanned")
-class UnplannedSessionController {
+public class UnplannedSessionController {
 
   private final AthleteRepository athletes;
   private final Logbook logbook;
@@ -192,7 +192,7 @@ class UnplannedSessionController {
    * The new Session type as entered: its Discipline, name and the level of each demand axis, by
    * {@link Level} name. A null field shows empty.
    */
-  record NewSessionTypeForm(
+  public record NewSessionTypeForm(
       String discipline, String name, String systemic, String lowerBody, String upperBodyImpact) {
 
     static final NewSessionTypeForm EMPTY = new NewSessionTypeForm(null, null, null, null, null);

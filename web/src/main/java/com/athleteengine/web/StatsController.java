@@ -47,7 +47,7 @@ class StatsController {
     AthleteId athlete = athletes.soleAthlete();
     LocalDateTime now = LocalDateTime.now(clock);
     Evaluation evaluation = logbook.evaluate(athlete, now);
-    model.addAttribute("logFirst", WeekPlanController.logFirst(evaluation).orElse(null));
+    model.addAttribute("logFirst", HomeViews.logFirst(evaluation).orElse(null));
     model.addAttribute(
         "alerts",
         evaluation.adjustments().stream()

@@ -1,29 +1,14 @@
 package com.athleteengine.web;
 
-import com.athleteengine.engine.Adjustment;
 import com.athleteengine.engine.AdjustmentKey;
 import com.athleteengine.engine.AdjustmentRule;
 import com.athleteengine.engine.AthleteId;
 import com.athleteengine.engine.AthleteRepository;
-import com.athleteengine.engine.Cut;
 import com.athleteengine.engine.DemandProfile.Level;
-import com.athleteengine.engine.Evaluation;
-import com.athleteengine.engine.FixedSession;
-import com.athleteengine.engine.IntensityCut;
 import com.athleteengine.engine.Lever;
 import com.athleteengine.engine.Logbook;
-import com.athleteengine.engine.LoggedSession;
-import com.athleteengine.engine.MissingLog;
 import com.athleteengine.engine.OccurrenceKey;
-import com.athleteengine.engine.PlannedSession;
-import com.athleteengine.engine.PrescribedSession;
-import com.athleteengine.engine.Prescription;
-import com.athleteengine.engine.SessionContent;
-import com.athleteengine.engine.SessionLog;
-import com.athleteengine.engine.SessionOccurrence;
-import com.athleteengine.engine.SessionType;
-import com.athleteengine.engine.VolumeCut;
-import com.athleteengine.web.Labels.ExerciseView;
+import com.athleteengine.web.OccurrenceViews.OccurrenceView;
 import com.athleteengine.web.UnplannedSessionController.NewSessionTypeForm;
 import java.time.Clock;
 import java.time.LocalDate;
@@ -33,12 +18,10 @@ import java.util.Map;
 import java.util.NoSuchElementException;
 import java.util.Optional;
 import java.util.regex.Pattern;
-import java.util.stream.Collectors;
 import java.util.stream.IntStream;
 import org.springframework.format.annotation.DateTimeFormat;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Controller;
-import org.springframework.transaction.support.TransactionOperations;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.ModelAttribute;
@@ -69,18 +52,20 @@ class SessionOccurrenceController {
   private final AthleteRepository athletes;
   private final Logbook logbook;
   private final Clock clock;
-
-  private final TransactionOperations transactions;
+  private final OccurrenceViews views;
+  private final OccurrenceLogger logger;
 
   SessionOccurrenceController(
       AthleteRepository athletes,
       Logbook logbook,
       Clock clock,
-      TransactionOperations transactions) {
-    this.transactions = transactions;
+      OccurrenceViews views,
+      OccurrenceLogger logger) {
     this.athletes = athletes;
     this.logbook = logbook;
     this.clock = clock;
+    this.views = views;
+    this.logger = logger;
   }
 
   @GetMapping
@@ -121,46 +106,9 @@ class SessionOccurrenceController {
             typeName.orElse(null),
             newType);
 
-    Optional<String> refusal = effortAndMinutes.refusal();
-    if (refusal.isPresent()) {
-      return invalid(athlete, key, entered, refusal.get());
-    }
-    if (typeName.isPresent() && !newType.isBlank()) {
-      return invalid(
-          athlete, key, entered, "Choose a listed Session type or define a new one, not both.");
-    }
-    Optional<SessionType> type =
-        typeName.flatMap(name ->
-            logbook.sessionTypesOf(athlete, key).stream()
-                .filter(t -> t.name().equals(name))
-                .findFirst());
-    if (typeName.isPresent() && type.isEmpty()) {
-      return invalid(athlete, key, entered, "Unknown Session type: " + typeName.get());
-    }
     try {
-      int rating = effortAndMinutes.effort().get();
-      int duration = effortAndMinutes.minutes().get();
-      LocalDateTime now = LocalDateTime.now(clock);
-      if (newType.isBlank()) {
-        logbook.log(athlete, key, new SessionLog(rating, duration, type), now);
-      } else {
-        if (!(logbook.occurrence(athlete, key).planned() instanceof FixedSession fixed)) {
-          return invalid(
-              athlete, key, entered, "Only a Fixed session can define a new Session type here.");
-        }
-        SessionType proposed =
-            new NewSessionTypeForm(
-                    fixed.discipline().name(),
-                    newType.name(),
-                    newType.systemic(),
-                    newType.lowerBody(),
-                    newType.upperBodyImpact())
-                .sessionType();
-        transactions.executeWithoutResult(status -> {
-          SessionType defined = athletes.defineSessionType(athlete, proposed);
-          logbook.log(athlete, key, new SessionLog(rating, duration, Optional.of(defined)), now);
-        });
-      }
+      logger.log(
+          athlete, key, effortAndMinutes.effort(), effortAndMinutes.minutes(), typeName, newType);
     } catch (IllegalArgumentException e) {
       return invalid(athlete, key, entered, e.getMessage());
     } catch (IllegalStateException e) {
@@ -264,7 +212,7 @@ class SessionOccurrenceController {
       AdjustmentRule rule, Lever lever, List<String> sessions, List<LocalDate> dates) {
     if (sessions.size() != dates.size()) {
       throw new ResponseStatusException(
-          HttpStatus.BAD_REQUEST, "each occurrence needs a planned Session id and a date");
+          HttpStatus.BAD_REQUEST, OccurrenceViews.UNPAIRED_OCCURRENCE);
     }
     return new AdjustmentKey(
         rule,
@@ -296,176 +244,40 @@ class SessionOccurrenceController {
    */
   private ModelAndView occurrencePage(
       AthleteId athlete, OccurrenceKey key, Optional<LogForm> entered, HttpStatus status) {
-    SessionOccurrence occurrence = logbook.occurrence(athlete, key);
-    LocalDateTime now = LocalDateTime.now(clock);
-    Optional<LoggedSession> log = logbook.loggedSession(athlete, key);
-    boolean skipped = logbook.isSkipped(athlete, key);
-    boolean open = log.isEmpty() && !skipped;
-    var planned = occurrence.planned();
-    boolean fixed = planned instanceof FixedSession;
-    Evaluation week = logbook.evaluate(athlete, now);
-    Optional<SessionContent> effective = week.effectiveContent(key);
+    OccurrenceView view = views.view(athlete, key);
     ModelAndView page = new ModelAndView("occurrence", status);
 
     page.addObject("path", Labels.path(key));
-    page.addObject("day", Labels.day(key.date()));
-    page.addObject("time", planned.time().toString());
-    page.addObject("title", Labels.title(planned, effective));
-    page.addObject("fixed", fixed);
+    page.addObject("day", view.day());
+    page.addObject("time", view.time());
+    page.addObject("title", view.title());
+    page.addObject("fixed", view.fixed());
     page.addObject("levels", List.of(Level.values()));
-    page.addObject("minutes", planned.duration().toMinutes());
-    List<ExerciseView> exercises = Labels.exercises(planned, effective);
-    page.addObject("badge", Labels.badge(planned, effective));
-    page.addObject("exercises", exercises);
-    page.addObject(
-        "choices", open && occurrence.start().isAfter(now) ? week.choices(key) : List.of());
-    page.addObject("reduced", week.reduced().contains(key));
-    if (week.applied().containsKey(key)) {
-      page.addObject("change", change(planned, effective).orElse(null));
-    }
-    page.addObject("adjustmentsNotShown", !fixed && week.span().startsAfter(key));
-    page.addObject("logged", log.map(SessionOccurrenceController::logged).orElse(null));
-    page.addObject("skipped", skipped);
-    page.addObject("canLog", open && !occurrence.start().isAfter(now));
-    page.addObject("canSkip", open);
-    page.addObject(
-        "sessionTypes",
-        fixed
-            ? logbook.sessionTypesOf(athlete, key).stream().map(SessionType::name).toList()
-            : List.of());
+    page.addObject("minutes", view.minutes());
+    page.addObject("badge", view.badge());
+    page.addObject("exercises", view.exercises());
+    page.addObject("choices", view.choices());
+    page.addObject("reduced", view.reduced());
+    page.addObject("change", view.change());
+    page.addObject("adjustmentsNotShown", view.adjustmentsNotShown());
+    page.addObject("logged", view.logged());
+    page.addObject("skipped", view.skipped());
+    page.addObject("canLog", view.canLog());
+    page.addObject("canSkip", view.canSkip());
+    page.addObject("sessionTypes", view.sessionTypes());
     page.addObject(
         "form",
-        entered.orElseGet(() ->
-            new LogForm(
-                null, (int) planned.duration().toMinutes(), null, NewSessionTypeForm.EMPTY)));
-
-    page.addObject(
-        "missingLogs",
-        week.missingLogs().stream().map(SessionOccurrenceController::missing).toList());
-    Map<Boolean, List<AdjustmentView>> adjustments =
-        week.adjustments().stream()
-            .collect(
-                Collectors.partitioningBy(
-                    proposal -> proposal.changes(key),
-                    Collectors.mapping(
-                        proposal -> adjustment(key, proposal, week, exercises),
-                        Collectors.toList())));
-    page.addObject("adjustmentsForThis", adjustments.get(true));
-    page.addObject("otherAdjustments", adjustments.get(false));
+        entered.orElseGet(
+            () -> new LogForm(null, (int) view.minutes(), null, NewSessionTypeForm.EMPTY)));
+    page.addObject("missingLogs", view.missingLogs());
+    page.addObject("adjustmentsForThis", view.adjustmentsForThis());
+    page.addObject("otherAdjustments", view.otherAdjustments());
     return page;
   }
-
-  /**
-   * How accepted Adjustments changed the occurrence from the Plan: it took another Session type in
-   * an exchange, or its Prescription was cut; empty when unchanged.
-   */
-  static Optional<String> change(PlannedSession planned, Optional<SessionContent> effective) {
-    if (!(planned instanceof PrescribedSession prescribed) || effective.isEmpty()) {
-      return Optional.empty();
-    }
-    if (!effective.get().type().equals(prescribed.type())) {
-      return Optional.of("Exchanged: planned as " + prescribed.type().displayName());
-    }
-    if (!effective.get().prescription().equals(prescribed.prescription())) {
-      return Optional.of("Adjusted: an accepted Adjustment changed the planned Prescription");
-    }
-    return Optional.empty();
-  }
-
-  /** E.g. "effort 8, 60 min, Boxing · Conditioning". */
-  static String logged(LoggedSession log) {
-    String effort =
-        log.effort().isPresent() ? "effort " + log.effort().getAsInt() : "effort not logged";
-    return effort
-        + ", "
-        + log.minutes()
-        + " min"
-        + log.type().map(type -> ", " + type.displayName()).orElse("")
-        + (log.sessionLoad().isPresent() ? " · load " + log.sessionLoad().getAsInt() : "");
-  }
-
-  private static MissingLogView missing(MissingLog missing) {
-    String what =
-        missing.missing().stream()
-            .sorted()
-            .map(field ->
-                switch (field) {
-                  case EFFORT -> "effort";
-                  case SESSION_TYPE -> "Session type";
-                })
-            .collect(Collectors.joining(" and "));
-    return new MissingLogView(
-        Labels.day(missing.sessionStart().toLocalDate()),
-        missing.sessionStart().toLocalTime().toString(),
-        missing.discipline().map(d -> d.name()).orElse("Unplanned session"),
-        what,
-        missing.unlogged().map(occurrence -> Labels.path(occurrence.key())).orElse(null));
-  }
-
-  /**
-   * The proposal as shown on the page of {@code key}, with the paths deciding it from there and the
-   * fields naming it.
-   */
-  private static AdjustmentView adjustment(
-      OccurrenceKey key, Adjustment adjustment, Evaluation week, List<ExerciseView> current) {
-    String decisionPath = Labels.path(key) + "/adjustments";
-    List<ExerciseView> proposed =
-        adjustment instanceof Cut cut ? Labels.exercises(proposed(cut)) : List.of();
-    // A cut keeps every exercise in order, so this occurrence's doses pair up by position.
-    List<ComparisonView> comparison =
-        adjustment.changes(key)
-            ? IntStream.range(0, proposed.size())
-                .mapToObj(i ->
-                    new ComparisonView(
-                        proposed.get(i).name(), current.get(i).dose(), proposed.get(i).dose()))
-                .toList()
-            : List.of();
-    return new AdjustmentView(
-        decisionPath + "/accept",
-        decisionPath + "/reject",
-        adjustment.key(),
-        Labels.lever(adjustment),
-        adjustment.occurrences().stream()
-            .map(occurrence ->
-                Labels.day(occurrence.date())
-                    + " "
-                    + Labels.title(occurrence.planned(), week.effectiveContent(occurrence.key())))
-            .toList(),
-        adjustment.reason(),
-        proposed,
-        comparison);
-  }
-
-  private static Prescription proposed(Cut cut) {
-    return switch (cut) {
-      case VolumeCut volume -> volume.adjusted();
-      case IntensityCut intensity -> intensity.adjusted();
-    };
-  }
-
-  /**
-   * @param path the page of the occurrence nothing was logged for; null for an incomplete log
-   */
-  record MissingLogView(String day, String time, String discipline, String what, String path) {}
 
   /**
    * The values in the log form: what the Athlete entered, as far as it could be parsed, or the
    * planned minutes. A null field shows empty.
    */
   record LogForm(Integer effort, Integer minutes, String sessionType, NewSessionTypeForm newType) {}
-
-  /**
-   * @param key what names the Adjustment in its decision forms
-   */
-  record AdjustmentView(
-      String acceptPath,
-      String rejectPath,
-      AdjustmentKey key,
-      String lever,
-      List<String> occurrences,
-      String reason,
-      List<ExerciseView> proposed,
-      List<ComparisonView> comparison) {}
-
-  record ComparisonView(String name, String planned, String proposed) {}
 }

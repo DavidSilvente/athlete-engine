@@ -1,6 +1,7 @@
 package com.athleteengine.web;
 
 import com.athleteengine.engine.Adjustment;
+import com.athleteengine.engine.DemandProfile.Axis;
 import com.athleteengine.engine.FixedSession;
 import com.athleteengine.engine.Intensity;
 import com.athleteengine.engine.Intensity.PercentOfOneRepMax;
@@ -22,7 +23,7 @@ import java.util.Locale;
 import java.util.Optional;
 
 /** How the pages name days, Sessions and Prescriptions. */
-final class Labels {
+public final class Labels {
 
   private static final DateTimeFormatter DAY =
       DateTimeFormatter.ofPattern("EEE d MMM", Locale.ENGLISH);
@@ -32,6 +33,15 @@ final class Labels {
   /** E.g. "Thu 17 Dec". */
   static String day(LocalDate date) {
     return DAY.format(date);
+  }
+
+  /** A demand axis, as accumulation.html names it. */
+  public static String axis(Axis axis) {
+    return switch (axis) {
+      case SYSTEMIC -> "Systemic";
+      case LOWER_BODY -> "Lower body";
+      case UPPER_BODY_IMPACT -> "Upper body / impact";
+    };
   }
 
   /** The Lever of an Adjustment, as the pages name it. */
@@ -101,5 +111,5 @@ final class Labels {
     };
   }
 
-  record ExerciseView(String name, String dose) {}
+  public record ExerciseView(String name, String dose) {}
 }
