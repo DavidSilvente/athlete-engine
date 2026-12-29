@@ -116,6 +116,8 @@ Requires Docker (Testcontainers). Java 25 is provisioned by the Gradle toolchain
 
 CI runs the same build on every push and pull request, then builds the Docker image.
 
+To work on the SPA, start the application on port 8080 and run `npm run dev` in `frontend/`. Vite serves the SPA at `http://localhost:5173/app/` and proxies `/api`, `/login` and `/logout` to the application; sign in at `http://localhost:5173/login`.
+
 ## Run
 
 ```sh
