@@ -18,10 +18,11 @@ import java.util.stream.Stream;
 /**
  * Entry point of the engine: given the Plan's history, logged and Skipped sessions, the Adjustments
  * the Athlete decided, Rule settings, Discipline priority and "now", proposes Adjustments for the
- * non-fixed Sessions starting in the next 24 h. The look-back window ends at each target's start
- * for hard Sessions, but at now for Missing logs. If any log is missing, the engine proposes
- * nothing and reports the missing logs instead. Skipped sessions are left out entirely: no Missing
- * log, no target, no partner.
+ * non-fixed Sessions starting in the next 24 h. A hard Session is a logged one that started before
+ * now and no earlier than the look-back window before the target's start; Missing logs are those of
+ * the look-back window ending at now. If any log is missing, the engine proposes nothing and
+ * reports the missing logs instead. Skipped sessions are left out entirely: no Missing log, no
+ * target, no partner.
  *
  * <p>Rules see each occurrence's effective content (see {@link EffectiveWeek}), not the Plan's. A
  * rule with an accepted Adjustment on an occurrence proposes nothing more for it, and a rejected
