@@ -39,7 +39,7 @@ A Problem body:
 
 ## Examples
 
-The examples use the seeded week of the integration tests, with the clock at Thursday 17 December 2026, 10:30 Madrid. Every `detail` is verbatim from the code that raises it today. Success bodies show the shape and representative values; the integration tests pin the exact values.
+The examples use the seeded week of the integration tests, with the clock at Thursday 17 December 2026, 10:30 Madrid. Lists are shortened to their first items. Every `detail` is verbatim from the code that raises it today. Success bodies show the shape and representative values; the integration tests pin the exact values.
 
 ---
 
@@ -56,33 +56,17 @@ Today's Sessions, the days coming up, and the one decision waiting for the Athle
     "title": "Log first",
     "line": "1 Session to log before the engine proposes anything",
     "action": "Log it",
-    "sessionId": "tue-boxing",
-    "date": "2026-12-15"
+    "sessionId": "thu-boxing",
+    "date": "2026-12-17"
   },
   "today": {
     "date": "2026-12-17",
     "label": "Today",
     "sessions": [
       {
-        "sessionId": "thu-full-body",
-        "date": "2026-12-17",
-        "time": "07:00",
-        "minutes": 60,
-        "title": "Gym · Full Body",
-        "badge": "GY",
-        "fixed": false,
-        "status": "Logged",
-        "chip": "Logged",
-        "logged": "effort 7, 55 min, Gym · Full Body · load 385",
-        "exercises": [
-          { "name": "Back squat", "dose": "4 × 80% 1RM" },
-          { "name": "Romanian deadlift", "dose": "3 × RIR 2" }
-        ]
-      },
-      {
         "sessionId": "thu-boxing",
         "date": "2026-12-17",
-        "time": "19:00",
+        "time": "09:00",
         "minutes": 60,
         "title": "Boxing",
         "badge": "BO",
@@ -91,9 +75,27 @@ Today's Sessions, the days coming up, and the one decision waiting for the Athle
         "chip": "Planned",
         "logged": null,
         "exercises": []
+      },
+      {
+        "sessionId": "thu-full-body",
+        "date": "2026-12-17",
+        "time": "17:00",
+        "minutes": 75,
+        "title": "Gym · Full Body",
+        "badge": "GY",
+        "fixed": false,
+        "status": "",
+        "chip": "Planned",
+        "logged": null,
+        "exercises": [
+          { "name": "Back squat", "dose": "4 × 80% 1RM" },
+          { "name": "Romanian deadlift", "dose": "3 × RIR 2" }
+        ]
       }
     ],
-    "unplanned": []
+    "unplanned": [
+      { "time": "08:00", "title": "Boxing · Sparring", "minutes": 90, "logged": "effort 8 · load 720" }
+    ]
   },
   "coming": [
     {
@@ -103,20 +105,18 @@ Today's Sessions, the days coming up, and the one decision waiting for the Athle
         {
           "sessionId": "fri-boxing",
           "date": "2026-12-18",
-          "time": "19:00",
+          "time": "09:00",
           "minutes": 60,
           "title": "Boxing",
           "badge": "BO",
           "fixed": true,
           "status": "",
-          "chip": "Proposal",
+          "chip": "Planned",
           "logged": null,
           "exercises": []
         }
       ],
-      "unplanned": [
-        { "time": "11:00", "title": "Football · Match", "minutes": 90, "logged": "effort 8 · load 720" }
-      ]
+      "unplanned": []
     }
   ]
 }
@@ -146,7 +146,7 @@ One Session occurrence in its current state, re-evaluated now. Stores nothing.
   "sessionId": "thu-boxing",
   "date": "2026-12-17",
   "day": "Thu 17 Dec",
-  "time": "19:00",
+  "time": "09:00",
   "minutes": 60,
   "title": "Boxing",
   "badge": "BO",
@@ -154,24 +154,22 @@ One Session occurrence in its current state, re-evaluated now. Stores nothing.
   "exercises": [],
   "status": "open",
   "logged": null,
-  "canLog": false,
+  "canLog": true,
   "canSkip": true,
   "change": null,
   "reduced": false,
   "adjustmentsNotShown": false,
-  "sessionTypes": ["Conditioning", "Sparring"],
+  "sessionTypes": ["Conditioning", "Sparring", "Technique"],
   "removeSetChoices": [],
-  "accumulation": [
-    { "axis": "UPPER_BODY_IMPACT", "label": "Upper body / impact", "recent": 2, "previous": 2, "sustained": true }
-  ],
+  "accumulation": [],
   "missingLogs": [
     {
-      "day": "Tue 15 Dec",
-      "time": "19:00",
+      "day": "Thu 17 Dec",
+      "time": "09:00",
       "discipline": "Boxing",
       "what": "effort and Session type",
-      "sessionId": "tue-boxing",
-      "date": "2026-12-15"
+      "sessionId": "thu-boxing",
+      "date": "2026-12-17"
     }
   ],
   "adjustments": {
@@ -181,7 +179,13 @@ One Session occurrence in its current state, re-evaluated now. Stores nothing.
 }
 ```
 
-An occurrence with a proposal that changes it:
+`accumulation` is only filled for an open, not started, non-fixed occurrence, e.g. on `sat-upper` after two logged Sparring Sessions:
+
+```json
+{ "axis": "UPPER_BODY_IMPACT", "label": "Upper body / impact", "recent": 2, "previous": 0, "sustained": false }
+```
+
+An occurrence with a proposal that changes it (`thu-full-body` after logging `thu-boxing` as Conditioning at effort 8; the Exchange proposed alongside is left out):
 
 ```json
 {
@@ -191,22 +195,22 @@ An occurrence with a proposal that changes it:
     "forThis": [
       {
         "key": {
-          "rule": "R1_LOWER_BODY_CLASH",
-          "lever": "CUT_VOLUME",
+          "rule": "R3_SYSTEMIC",
+          "lever": "CUT_INTENSITY",
           "occurrences": [
             { "sessionId": "thu-full-body", "date": "2026-12-17" }
           ]
         },
-        "label": "Cut volume",
+        "label": "Cut intensity",
         "occurrences": ["Thu 17 Dec Gym · Full Body"],
-        "reason": "…the engine's reason, as the page shows it…",
+        "reason": "Boxing · Conditioning at effort 8 on Thu 09:00 was systemically hard: cut the intensity of Gym · Full Body.",
         "proposed": [
-          { "name": "Back squat", "dose": "3 × 80% 1RM" },
-          { "name": "Romanian deadlift", "dose": "2 × RIR 2" }
+          { "name": "Back squat", "dose": "4 × 72% 1RM" },
+          { "name": "Romanian deadlift", "dose": "3 × RIR 4" }
         ],
         "comparison": [
-          { "name": "Back squat", "planned": "4 × 80% 1RM", "proposed": "3 × 80% 1RM" },
-          { "name": "Romanian deadlift", "planned": "3 × RIR 2", "proposed": "2 × RIR 2" }
+          { "name": "Back squat", "planned": "4 × 80% 1RM", "proposed": "4 × 72% 1RM" },
+          { "name": "Romanian deadlift", "planned": "3 × RIR 2", "proposed": "3 × RIR 4" }
         ]
       }
     ],
@@ -220,7 +224,7 @@ An occurrence with a proposal that changes it:
 | Field | Meaning |
 | --- | --- |
 | `status` | `"open"`, `"logged"` or `"skipped"`. |
-| `logged` | E.g. `"effort 8, 60 min, Boxing · Conditioning"`; the page shows it as "Logged: …". `null` unless logged. |
+| `logged` | E.g. `"effort 8, 60 min, Boxing · Conditioning · load 480"`; the page shows it as "Logged: …". `null` unless logged. |
 | `canLog` | Open and started. `canSkip`: open. |
 | `change` | `"Exchanged: planned as …"` or `"Adjusted: an accepted Adjustment changed the planned Prescription"`, or `null`. |
 | `reduced` | The Athlete removed one set for this Session only; the page says "Adjusted: You removed one set for this Session only." |
@@ -268,7 +272,7 @@ Defining a new Session type (Fixed sessions only):
 
 ### 200
 
-The occurrence with `status: "logged"`, e.g. `"logged": "effort 8, 60 min, Boxing · Conditioning"`.
+The occurrence with `status: "logged"`, e.g. `"logged": "effort 8, 60 min, Boxing · Conditioning · load 480"`.
 
 ### 400, checked in this order (the page's order)
 
@@ -309,7 +313,7 @@ The occurrence with `status: "skipped"`.
 ### 409
 
 ```json
-{ "type": "about:blank", "title": "Conflict", "status": 409, "detail": "thu-full-body on 2026-12-17 is logged, so it cannot be skipped", "instance": "/api/sessions/thu-full-body/2026-12-17/skip" }
+{ "type": "about:blank", "title": "Conflict", "status": 409, "detail": "thu-boxing on 2026-12-17 is logged, so it cannot be skipped", "instance": "/api/sessions/thu-boxing/2026-12-17/skip" }
 ```
 
 ### 404 as for GET.
@@ -323,10 +327,10 @@ Removes one set from one exercise of this occurrence only; the recurring Plan st
 ### Request
 
 ```json
-{ "exercise": "Back squat" }
+{ "exercise": ":dGh1LWZ1bGwtYm9keQAyMDI2LTEyLTE3AEd5bQBGdWxsIEJvZHkAMABCYWNrIHNxdWF0AExPV0VSX0JPRFkANABwZXJjZW50OjgwLjA=" }
 ```
 
-`exercise` is a value from `removeSetChoices[].exercise`.
+`exercise` is a value from `removeSetChoices[].exercise`: an opaque token the SPA sends back unchanged.
 
 ### 200
 
@@ -357,8 +361,8 @@ Accepts the proposal named by `key`. The path names the occurrence whose page th
 ```json
 {
   "key": {
-    "rule": "R1_LOWER_BODY_CLASH",
-    "lever": "CUT_VOLUME",
+    "rule": "R3_SYSTEMIC",
+    "lever": "CUT_INTENSITY",
     "occurrences": [{ "sessionId": "thu-full-body", "date": "2026-12-17" }]
   }
 }
@@ -401,8 +405,8 @@ Rejects the proposal named by `key`, with the Athlete's optional reason ("Why no
 ```json
 {
   "key": {
-    "rule": "R1_LOWER_BODY_CLASH",
-    "lever": "CUT_VOLUME",
+    "rule": "R3_SYSTEMIC",
+    "lever": "CUT_INTENSITY",
     "occurrences": [{ "sessionId": "thu-full-body", "date": "2026-12-17" }]
   },
   "reason": "I feel fresh today"
