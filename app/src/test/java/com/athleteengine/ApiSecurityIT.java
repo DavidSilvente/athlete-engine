@@ -24,7 +24,7 @@ import org.springframework.test.web.servlet.assertj.MvcTestResult;
 
 /**
  * How the JSON API under {@code /api} is protected (ADR 0009), and that the sign-in form keeps
- * working with the CSRF token kept in a cookie. No endpoint is mapped under {@code /api} yet, so a
+ * working with the CSRF token kept in a cookie. {@code /api/anything} maps to no endpoint, so a
  * request that gets through security ends in 404.
  */
 @SpringBootTest(properties = {"APP_USERNAME=athlete", "APP_REMEMBER_ME_KEY=${random.uuid}"})

@@ -276,6 +276,8 @@ The occurrence with `status: "logged"`, e.g. `"logged": "effort 8, 60 min, Boxin
 
 ### 400, checked in this order (the page's order)
 
+Each row is the answer when it is the only problem. With several, the first row in this order answers. The occurrence's state (409) is checked after the Fixed-session row and before `minutes` 0 and `effort` 11.
+
 | Input | `detail` |
 | --- | --- |
 | `effort` missing or `null` | `Choose an effort on the CR-10 scale, from 0 to 10.` |
@@ -283,11 +285,11 @@ The occurrence with `status: "logged"`, e.g. `"logged": "effort 8, 60 min, Boxin
 | Both `sessionType` and `newSessionType` | `Choose a listed Session type or define a new one, not both.` |
 | `sessionType` not listed | `Unknown Session type: Pads` |
 | `newSessionType` on a non-Fixed session | `Only a Fixed session can define a new Session type here.` |
-| `newSessionType` with a blank name | `Name the Session type` |
 | `newSessionType` with a missing or unknown level | `Choose the Demand profile: low, medium or high on each axis.` |
-| `effort` 11 | `effort must be on the CR-10 scale: 11` |
-| `minutes` 0 | `minutes must be at least 1: 0` |
+| `newSessionType` with a blank name | `Name the Session type` |
 | A Fixed session without a Session type | `thu-boxing on 2026-12-17 is a Fixed session: log its Session type` |
+| `minutes` 0 | `minutes must be at least 1: 0` |
+| `effort` 11 | `effort must be on the CR-10 scale: 11` |
 | A body that is not readable JSON of this shape (malformed, wrong types) | `The request body could not be read.` (the only message the pages have no equivalent for) |
 
 ### 409
