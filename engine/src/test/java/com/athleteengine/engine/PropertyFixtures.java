@@ -55,9 +55,14 @@ final class PropertyFixtures {
     return new FixedSession(id, BOXING, day, LocalTime.of(9, 0), Duration.ofMinutes(60));
   }
 
+  /** Scrambled, because {@code new Random} of small seeds starts with almost the same values. */
+  static Random random(long seed) {
+    return new Random(new Random(seed).nextLong());
+  }
+
   static <T> List<T> shuffled(List<T> list, long seed) {
     List<T> copy = new ArrayList<>(list);
-    Collections.shuffle(copy, new Random(seed));
+    Collections.shuffle(copy, random(seed));
     return copy;
   }
 }
