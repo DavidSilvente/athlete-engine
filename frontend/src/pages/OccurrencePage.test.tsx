@@ -1,7 +1,7 @@
 import { fireEvent, screen, waitFor, within } from '@testing-library/react'
 import { expect, test } from 'vitest'
 import type { Occurrence } from '@/api/types'
-import { boxing, home } from '@/test/fixtures'
+import { boxing, cutVolume, home } from '@/test/fixtures'
 import { mockApi, mockLocation } from '@/test/mockApi'
 import { renderApp } from '@/test/renderApp'
 
@@ -267,4 +267,130 @@ test.each([401, 403])('a write answered %i sends the Athlete to sign in', async 
   click("I didn't do it")
 
   await waitFor(() => expect(assign).toHaveBeenCalledWith('/login'))
+})
+
+const reducible: Occurrence = {
+  ...boxing,
+  fixed: false,
+  missingLogs: [],
+  exercises: [{ name: 'Back squat', dose: '4 × 80% 1RM' }],
+  removeSetChoices: [{ exercise: 'Back squat', name: 'Back squat', dose: '4 × 80% 1RM' }],
+}
+const exchange = {
+  ...cutVolume,
+  key: { ...cutVolume.key, lever: 'EXCHANGE' },
+  label: 'Exchange',
+  occurrences: ['Fri 18 Dec Boxing', 'Sat 19 Dec Gym · Upper'],
+  reason: 'Another reason',
+  proposed: [{ name: 'Bench press', dose: '3 × RIR 2' }],
+  comparison: [],
+}
+const proposed: Occurrence = {
+  ...started,
+  adjustments: { forThis: [cutVolume], other: [exchange] },
+}
+const card = (label: string) =>
+  within(screen.getByRole('heading', { name: label }).closest('article')!)
+
+test('removes one set, sending the exercise', async () => {
+  document.cookie = 'XSRF-TOKEN=token-1'
+  const calls = mockApi({
+    [`GET ${path}`]: { body: reducible },
+    [`POST ${path}/remove-set`]: {
+      body: { ...reducible, reduced: true, removeSetChoices: [] },
+    },
+  })
+  renderApp(page)
+  await screen.findByRole('heading', { name: 'Remove one set' })
+  expect(
+    screen.getByText(
+      'Choose one exercise for this Session only. Your recurring Plan stays the same.',
+    ),
+  ).toBeDefined()
+
+  click('Back squat · 4 × 80% 1RM − 1 set')
+
+  expect(
+    await screen.findByText('Adjusted: You removed one set for this Session only.'),
+  ).toBeDefined()
+  expect(screen.queryByRole('heading', { name: 'Remove one set' })).toBeNull()
+  expect(calls[1].body).toEqual({ exercise: 'Back squat' })
+  expect(calls[1].headers.get('X-XSRF-TOKEN')).toBe('token-1')
+})
+
+test('shows the Adjustments for this Session and the others', async () => {
+  mockApi({ [`GET ${path}`]: { body: proposed } })
+  renderApp(page)
+  await screen.findByRole('heading', { name: 'For this Session' })
+
+  expect(screen.getByRole('heading', { name: 'Other Adjustments in the next 24 h' })).toBeDefined()
+  expect(screen.getByText('Decide the proposed change')).toBeDefined()
+  expect(card('Cut volume').getByText('Thu 17 Dec Gym · Full Body')).toBeDefined()
+  expect(card('Cut volume').getByText(cutVolume.reason)).toBeDefined()
+  expect(
+    card('Cut volume').getByRole('row', { name: 'Back squat 4 × 80% 1RM 3 × 80% 1RM' }),
+  ).toBeDefined()
+  expect(card('Exchange').getByText('Fri 18 Dec Boxing ⇄ Sat 19 Dec Gym · Upper')).toBeDefined()
+  expect(card('Exchange').getByText('Bench press')).toBeDefined()
+  expect(card('Exchange').queryByRole('table')).toBeNull()
+  expect((card('Exchange').getByLabelText('Why not? (optional)') as HTMLInputElement).maxLength).toBe(
+    500,
+  )
+})
+
+test.each([
+  ['Accept', '', 'accept', { key: cutVolume.key }],
+  ['Reject', 'I feel fresh today', 'reject', { key: cutVolume.key, reason: 'I feel fresh today' }],
+  ['Reject', '  ', 'reject', { key: cutVolume.key }],
+])('%s with reason "%s" sends the key', async (button, reason, action, body) => {
+  document.cookie = 'XSRF-TOKEN=token-1'
+  const calls = mockApi({
+    [`GET ${path}`]: { body: proposed },
+    [`POST ${path}/adjustments/${action}`]: { body: started },
+  })
+  renderApp(page)
+  await screen.findByRole('heading', { name: 'Cut volume' })
+
+  fireEvent.change(card('Cut volume').getByLabelText('Why not? (optional)'), {
+    target: { value: reason },
+  })
+  fireEvent.click(card('Cut volume').getByRole('button', { name: button }))
+
+  expect(await screen.findByText('No Adjustments for the next 24 h.')).toBeDefined()
+  expect(calls[1].body).toEqual(body)
+  expect(calls[1].headers.get('X-XSRF-TOKEN')).toBe('token-1')
+})
+
+test('a 409 on an Adjustment shows the detail and refetches', async () => {
+  const detail = 'This Adjustment is no longer proposed'
+  mockApi({
+    [`GET ${path}`]: [{ body: proposed }, { body: started }],
+    [`POST ${path}/adjustments/accept`]: { status: 409, body: { detail } },
+  })
+  renderApp(page)
+  await screen.findByRole('heading', { name: 'Cut volume' })
+
+  fireEvent.click(card('Cut volume').getByRole('button', { name: 'Accept' }))
+
+  expect(await screen.findByText('No Adjustments for the next 24 h.')).toBeDefined()
+  expect(screen.getByRole('alert').textContent).toBe(detail)
+})
+
+test('a 400 on an Adjustment shows the detail and keeps the reason and the log', async () => {
+  const detail = 'an Adjustment changes at least its target'
+  mockApi({
+    [`GET ${path}`]: { body: proposed },
+    [`POST ${path}/adjustments/reject`]: { status: 400, body: { detail } },
+  })
+  renderApp(page)
+  await screen.findByRole('heading', { name: 'Cut volume' })
+  chooseEffort(6)
+  const why = () => card('Cut volume').getByLabelText('Why not? (optional)') as HTMLInputElement
+  fireEvent.change(why(), { target: { value: 'Too tired' } })
+
+  fireEvent.click(card('Cut volume').getByRole('button', { name: 'Reject' }))
+
+  expect((await screen.findByRole('alert')).textContent).toBe(detail)
+  expect(why().value).toBe('Too tired')
+  expect((screen.getByRole('radio', { name: '6' }) as HTMLInputElement).checked).toBe(true)
 })

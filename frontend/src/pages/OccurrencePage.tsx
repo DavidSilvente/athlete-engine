@@ -1,11 +1,12 @@
 import { Link, useParams } from 'react-router'
 import { ApiError } from '@/api/client'
 import { useOccurrence, useOccurrenceWrite, type Write } from '@/api/queries'
-import type { Occurrence, OccurrenceRef } from '@/api/types'
+import type { Adjustment, Occurrence, OccurrenceRef } from '@/api/types'
 import { Alert, AlertDescription } from '@/components/ui/alert'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent } from '@/components/ui/card'
+import AdjustmentCard from './AdjustmentCard'
 import LogForm from './LogForm'
 
 export default function OccurrencePage() {
@@ -122,6 +123,25 @@ function Loaded({ occurrence, write }: Props) {
       {occurrence.logged && <p>Logged: {occurrence.logged}</p>}
       {occurrence.status === 'skipped' && <p>Skipped</p>}
 
+      {occurrence.removeSetChoices.length > 0 && (
+        <section className="flex flex-col gap-2">
+          <h2 className="text-lg font-medium">Remove one set</h2>
+          <p className="text-muted-foreground">
+            Choose one exercise for this Session only. Your recurring Plan stays the same.
+          </p>
+          {occurrence.removeSetChoices.map(({ exercise, name, dose }) => (
+            <Button
+              key={exercise}
+              variant="secondary"
+              disabled={write.isPending}
+              onClick={() => send({ action: 'remove-set', body: { exercise } })}
+            >
+              {`${name} · ${dose} − 1 set`}
+            </Button>
+          ))}
+        </section>
+      )}
+
       {canLog && (
         <section className="flex flex-col gap-3">
           <h2 className="text-lg font-medium">Log it</h2>
@@ -171,9 +191,18 @@ function Loaded({ occurrence, write }: Props) {
               </article>
             ))}
           </>
+        ) : adjustments.forThis.length === 0 && adjustments.other.length === 0 ? (
+          <p>No Adjustments for the next 24 h.</p>
         ) : (
-          adjustments.forThis.length === 0 &&
-          adjustments.other.length === 0 && <p>No Adjustments for the next 24 h.</p>
+          <>
+            <p className="text-muted-foreground">Decide the proposed change</p>
+            <Adjustments title="For this Session" list={adjustments.forThis} write={write} />
+            <Adjustments
+              title="Other Adjustments in the next 24 h"
+              list={adjustments.other}
+              write={write}
+            />
+          </>
         )}
       </section>
 
@@ -191,5 +220,33 @@ function Loaded({ occurrence, write }: Props) {
         </section>
       )}
     </>
+  )
+}
+
+type ListProps = { title: string; list: Adjustment[]; write: Props['write'] }
+
+function Adjustments({ title, list, write }: ListProps) {
+  if (list.length === 0) return null
+  return (
+    <section className="flex flex-col gap-2">
+      <h3 className="font-medium">{title}</h3>
+      {list.map((adjustment) => {
+        const { key } = adjustment
+        return (
+          <AdjustmentCard
+            key={JSON.stringify(key)}
+            adjustment={adjustment}
+            pending={write.isPending}
+            onAccept={() => write.mutate({ action: 'adjustments/accept', body: { key } })}
+            onReject={(reason) =>
+              write.mutate({
+                action: 'adjustments/reject',
+                body: { key, ...(reason && { reason }) },
+              })
+            }
+          />
+        )
+      })}
+    </section>
   )
 }
