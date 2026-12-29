@@ -57,15 +57,9 @@ class SessionLoopE2EIT {
 
   @Test
   void theAthleteSignsInLogsTodaysSessionAndDecidesTheAdjustments() {
-    var withoutOtherBrowsers =
-        new Playwright.CreateOptions().setEnv(Map.of("PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD", "1"));
-    try (Playwright playwright = Playwright.create(withoutOtherBrowsers);
+    try (Playwright playwright = playwright();
         Browser browser = playwright.chromium().launch();
-        BrowserContext phone =
-            browser.newContext(
-                new Browser.NewContextOptions()
-                    .setBaseURL("http://localhost:" + port)
-                    .setViewportSize(390, 844))) {
+        BrowserContext phone = phone(browser)) {
       Page page = phone.newPage();
       signIn(page);
       openTodaysBoxing(page);
@@ -76,6 +70,67 @@ class SessionLoopE2EIT {
       link(page, "← Home").click();
       page.waitForURL("**/login");
     }
+  }
+
+  @Test
+  void theAthleteRemovesOneSetAndSkipsAnOccurrence() {
+    try (Playwright playwright = playwright();
+        Browser browser = playwright.chromium().launch();
+        BrowserContext phone = phone(browser)) {
+      Page page = phone.newPage();
+      signIn(page);
+      removeOneSetOfTodaysSquat(page);
+      skipSaturdaysUpper(page);
+    }
+  }
+
+  private static Playwright playwright() {
+    return Playwright.create(
+        new Playwright.CreateOptions().setEnv(Map.of("PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD", "1")));
+  }
+
+  private BrowserContext phone(Browser browser) {
+    return browser.newContext(
+        new Browser.NewContextOptions()
+            .setBaseURL("http://localhost:" + port)
+            .setViewportSize(390, 844));
+  }
+
+  private void removeOneSetOfTodaysSquat(Page page) {
+    page.getByRole(AriaRole.LINK).filter(withText("Gym · Full Body")).click();
+    Locator squat = page.getByRole(AriaRole.LISTITEM).filter(withText("Back squat"));
+    assertThat(squat).containsText("4 × 80% 1RM");
+
+    button(page, "Back squat · 4 × 80% 1RM − 1 set").click();
+
+    String reduced = "Adjusted: You removed one set for this Session only.";
+    assertThat(page.getByText(reduced)).isVisible();
+    assertThat(squat).containsText("3 × 80% 1RM");
+
+    page.reload();
+
+    assertThat(page.getByText(reduced)).isVisible();
+    assertThat(squat).containsText("3 × 80% 1RM");
+  }
+
+  private void skipSaturdaysUpper(Page page) {
+    link(page, "← Home").click();
+    Locator upper = page.getByRole(AriaRole.LINK).filter(withText("Gym · Upper"));
+    upper.click();
+
+    button(page, "I won't do it").click();
+
+    Locator skipped = page.getByText("Skipped", new Page.GetByTextOptions().setExact(true));
+    assertThat(skipped).isVisible();
+
+    page.reload();
+
+    assertThat(skipped).isVisible();
+    assertThat(button(page, "I won't do it")).hasCount(0);
+
+    link(page, "← Home").click();
+
+    assertThat(upper).containsText("Skipped");
   }
 
   private void signIn(Page page) {
