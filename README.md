@@ -65,7 +65,7 @@ flowchart LR
 | `persistence` | Persistence adapter: PostgreSQL, Flyway migrations (schema and the founder's seed), JDBC repositories for the engine's ports. |
 | `app` | Spring Boot application wiring the above. |
 
-The engine defines its repositories as ports; `persistence` implements them and `web` calls the engine. Neither adapter knows the other.
+The engine defines its repositories as ports; `persistence` implements them and `web` calls the engine. Neither adapter knows the other. [`docs/architecture.md`](docs/architecture.md) shows, step by step, how the engine evaluates the week and how a decision is checked again before it is stored.
 
 ## Using it
 

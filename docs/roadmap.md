@@ -29,7 +29,7 @@ The most return for the least code.
   - The seed is generated relative to the current date. A seed with fixed dates would leave the demo with no recent Sessions and no firing rules within days.
   - Keeps single-Athlete form login (ADR-0004) unchanged.
   - Needs an ADR that records where it is hosted and how it resets.
-- [ ] **Diagrams.** A module and dependency diagram, plus a sequence diagram of the decision flow: logged Session, rule evaluation, proposal, acceptance, effective week.
+- [x] **Diagrams.** A module and dependency diagram in the README, plus sequence diagrams of the evaluation and decision flows in `docs/architecture.md`.
 
 ## Phase 2 — Make it defensible
 
