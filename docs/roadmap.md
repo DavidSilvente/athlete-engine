@@ -35,7 +35,7 @@ The most return for the least code.
 
 Depth of the engine.
 
-- [ ] **`docs/business-rules.md`.** A catalogue of rules. Each entry gives its trigger, its proposed Adjustment, its configurable settings, and the evidence behind it, labelled Validated, Plausible or Speculative as in the research note.
+- [x] **`docs/business-rules.md`.** A catalogue of rules. Each entry gives its trigger, its proposed Adjustment, its configurable settings, and the evidence behind it, labelled Validated, Plausible or Speculative as in the research note.
 - [ ] **Property-based tests for existing invariants:**
   - Accepting Adjustments in any order yields the same effective week (#82).
   - A manual reduction always leaves at least one set.

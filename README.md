@@ -23,9 +23,9 @@ Every Session type has a Demand profile: low, medium or high on three axes (syst
 | R2 Upper-body clash | A hard Session with high upper-body/impact demand, followed by a planned Session with high upper-body/impact demand | Cut its upper-body volume |
 | R3 Systemic | A hard Session with high systemic demand and effort at or above the systemic threshold | Cut the intensity of the whole planned Session |
 
-*Example.* Last night's sparring was logged at effort 8, and its Session type has high upper-body/impact demand. Today's Upper strength Session also has high upper-body demand. R2 proposes cutting its upper-body volume by a third and shows why.
+*Example.* Last night's sparring was logged at effort 8, and its Session type has high upper-body/impact demand. Today's Upper strength Session also has high upper-body demand. R2 proposes cutting its upper-body sets (with the default cut, 3 sets become 2) and shows why.
 
-Every threshold is one of the Athlete's Rule settings: which rules are active, what counts as hard, the look-back window, which Levers each axis allows and how much each Lever cuts. The Discipline priority raises the hard threshold when the planned Session's Discipline outranks the recent one, so the Discipline you care most about yields last.
+Every threshold is one of the Athlete's Rule settings: which rules are active, what counts as hard, the look-back window, which Levers each axis allows and how much each Lever cuts. The Discipline priority raises the hard threshold when the planned Session's Discipline outranks the recent one, so the Discipline you care most about yields last. Each rule, its exact behaviour and the evidence behind every number are catalogued in [`docs/business-rules.md`](docs/business-rules.md).
 
 ### Why rules instead of a fatigue score
 
