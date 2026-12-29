@@ -36,12 +36,12 @@ The most return for the least code.
 Depth of the engine.
 
 - [x] **`docs/business-rules.md`.** A catalogue of rules. Each entry gives its trigger, its proposed Adjustment, its configurable settings, and the evidence behind it, labelled Validated, Plausible or Speculative as in the research note.
-- [ ] **Property-based tests for existing invariants:**
+- [x] **Property-style tests for existing invariants** (plain JUnit, no library; [#98](https://github.com/DavidSilvente/athlete-engine/pull/98)). They found and fixed an input-order defect in the engine:
   - Accepting Adjustments in any order yields the same effective week (#82).
   - A manual reduction always leaves at least one set.
   - Plan edits apply forward only. A Session that has started keeps its Plan (ADR-0006).
   - Evaluation is deterministic for the same inputs.
-- [ ] **`docs/validation.md`.** Software correctness and scientific validity, kept separate. It covers what the tests prove, what rests on published evidence, what is the founder's own hypothesis, and the known limitations.
+- [x] **`docs/validation.md`.** Software correctness and scientific validity, kept separate. It covers what the tests prove, what rests on published evidence, what is the founder's own hypothesis, and the known limitations.
 
 ## Phase 3 — Only if the founder uses it
 

@@ -44,7 +44,7 @@ No validated fatigue model exists for strength and boxing combined. Fitness-fati
 | [0007](docs/adr/0007-plain-forms-first-htmx-where-it-earns-its-keep.md) | Plain forms first, htmx only where a partial update earns its keep |
 | [0008](docs/adr/0008-proposals-are-not-stored.md) | Proposals are not stored; only decided Adjustments are |
 
-The domain language (Session, Plan, Adjustment, Lever and the rest) is defined in [`GLOSSARY.md`](GLOSSARY.md). The roadmap is in [`docs/roadmap.md`](docs/roadmap.md).
+The domain language (Session, Plan, Adjustment, Lever and the rest) is defined in [`GLOSSARY.md`](GLOSSARY.md). What the tests prove, and what is still a hypothesis, is in [`docs/validation.md`](docs/validation.md). The roadmap is in [`docs/roadmap.md`](docs/roadmap.md).
 
 ## Architecture
 

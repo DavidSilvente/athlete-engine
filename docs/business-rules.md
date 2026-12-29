@@ -16,7 +16,7 @@ The labels follow [the research note](research/multi-sport-training-load.md):
 
 This catalogue adds a fourth label:
 
-- **Founder's hypothesis**: a value chosen in the product requirements ([PRD #1](https://github.com/DavidSilvente/athlete-engine/issues/1)) that no source in the research note supports. Every one of these is a Rule setting, so the Athlete can change it.
+- **Founder's hypothesis**: a value chosen in the product requirements ([PRD #1](https://github.com/DavidSilvente/athlete-engine/issues/1)) that no source in the research note supports. Every one of these is a Rule setting, stored per Athlete rather than hard-coded in the rules.
 
 ## When the rules run
 
@@ -94,6 +94,7 @@ Two features change or inform a Session without being Adjustment rules. Neither 
 
 ## Known gaps
 
-- **R1's javadoc is out of date.** It says neither the target nor the partner may already be changed by an accepted Adjustment. The code only blocks Sessions that were already exchanged; cuts do not prevent an exchange.
-- **The look-back window's upper bound.** `AdjustmentEngine`'s javadoc says the window ends at the target's start. In practice only Sessions that started before now count. The result is the same, because nothing can be logged between now and a target that has not started yet.
-- **No number has been tested against outcomes.** Checking the thresholds and cut sizes against the founder's logged data is planned in [`docs/validation.md`](roadmap.md#phase-2--make-it-defensible).
+- **No number has been tested against outcomes.** What would test them, and what has been checked so far, is in [`docs/validation.md`](validation.md).
+- **Rule settings have no edit screen.** They are stored per Athlete, but changing one today means changing the stored values directly.
+
+The two javadocs that disagreed with the code (R1's exchange eligibility and the look-back window's upper bound) were corrected in [#98](https://github.com/DavidSilvente/athlete-engine/pull/98).
