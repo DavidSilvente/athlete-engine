@@ -67,6 +67,25 @@ flowchart LR
 
 The engine defines its repositories as ports; `persistence` implements them and `web` calls the engine. Neither adapter knows the other. [`docs/architecture.md`](docs/architecture.md) shows, step by step, how the engine evaluates the week and how a decision is checked again before it is stored.
 
+### Start reading here
+
+All paths are under `engine/src/main/java/com/athleteengine/engine/`.
+
+1. **`AdjustmentEngine.evaluate`**: the whole decision in one pure function, from the Plan history, the logs, the decisions and `now` to an Evaluation.
+2. **`LowerBodyClashRule`, `UpperBodyClashRule`, `SystemicRule`**: one small class per rule, behind the `Rule` interface.
+3. **`EffectiveWeek`**: how accepted Adjustments and manual reductions turn the Plan into what each Session occurrence will actually hold.
+4. **`Logbook`**: the engine's entry point for the adapters. It reads the ports, calls the engine and records decisions.
+
+In `engine/src/test/`, `AdjustmentEngineTest` reads as scenarios of a real week, and the `*PropertiesTest` classes pin the invariants listed in [`docs/validation.md`](docs/validation.md).
+
+## How it's built
+
+- **Discovery before code.** The work started from a PRD ([#1](https://github.com/DavidSilvente/athlete-engine/issues/1)) and a [research note](docs/research/multi-sport-training-load.md) on training load, before the first line of code.
+- **Issues, triaged.** Features and fixes are planned as GitHub issues, triaged with labels such as `needs-triage`, `needs-info` and `ready-for-human`. Decisions made in triage stay on the issue, and the docs link to them; for example, the volume cut's rounding was decided in [#11](https://github.com/DavidSilvente/athlete-engine/issues/11).
+- **Decisions recorded.** Architectural choices are [ADRs](docs/adr/). Deliberate non-goals live in [`.out-of-scope/`](.out-of-scope/), with the reasoning, such as why the database does not enforce "logged or skipped, never both".
+- **Small pull requests.** Larger features are split into chained PRs (for example [#95](https://github.com/DavidSilvente/athlete-engine/pull/95) and [#96](https://github.com/DavidSilvente/athlete-engine/pull/96)), and each one passes the same build in CI as locally.
+- **One language.** Terms from [`GLOSSARY.md`](GLOSSARY.md), including the words to avoid, are used in the code, the UI and the docs.
+
 ## Using it
 
 ### Before a Session
@@ -104,3 +123,7 @@ docker run -p 8080:8080 \
 ```
 
 `APP_PASSWORD` may be plain text or encoded, e.g. `{bcrypt}$2a$10$...`. `PORT` overrides the HTTP port. `APP_TIME_ZONE` sets the Athlete's time zone, in which the Plan's days and times are read (default `Europe/Madrid`).
+
+## License
+
+[MIT](LICENSE)
