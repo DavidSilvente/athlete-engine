@@ -7,6 +7,7 @@ plugins {
 dependencies {
   implementation(project(":engine"))
   implementation(project(":web"))
+  implementation(project(":api"))
   implementation(project(":persistence"))
   implementation("org.springframework.boot:spring-boot-starter-actuator")
 

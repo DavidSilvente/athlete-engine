@@ -1,6 +1,6 @@
 # Architecture
 
-Athlete Engine is a modular monolith (ADR 0003). The `engine` module holds the domain and the Adjustment rules in plain Java, and the build fails if it depends on Spring or another module. `web` and `persistence` are adapters around it, and `app` wires them together. See the module diagram in the [README](../README.md#architecture).
+Athlete Engine is a modular monolith (ADR 0003). The `engine` module holds the domain and the Adjustment rules in plain Java, and the build fails if it depends on Spring or another module. `web`, `api` and `persistence` are adapters around it, and `app` wires them together; `api` also serves the React SPA built from `frontend` (ADR 0009). See the module diagram in the [README](../README.md#architecture).
 
 ## Design properties
 
