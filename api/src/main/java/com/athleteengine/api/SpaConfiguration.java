@@ -39,7 +39,7 @@ class SpaConfiguration implements WebMvcConfigurer {
     protected @Nullable Resource getResource(String resourcePath, Resource location)
         throws IOException {
       Resource file = location.createRelative(resourcePath);
-      if (file.exists() && file.isReadable()) {
+      if (file.exists() && file.isReadable() && checkResource(file, location)) {
         return file;
       }
       String name = resourcePath.substring(resourcePath.lastIndexOf('/') + 1);
