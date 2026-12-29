@@ -43,6 +43,7 @@ No validated fatigue model exists for strength and boxing combined. Fitness-fati
 | [0006](docs/adr/0006-plan-edits-apply-forward-only.md) | Plan edits apply forward only |
 | [0007](docs/adr/0007-plain-forms-first-htmx-where-it-earns-its-keep.md) | Plain forms first, htmx only where a partial update earns its keep |
 | [0008](docs/adr/0008-proposals-are-not-stored.md) | Proposals are not stored; only decided Adjustments are |
+| [0009](docs/adr/0009-react-spa-over-a-json-api.md) | The PWA becomes a React SPA over a JSON API, served by the same application |
 
 The domain language (Session, Plan, Adjustment, Lever and the rest) is defined in [`GLOSSARY.md`](GLOSSARY.md). What the tests prove, and what is still a hypothesis, is in [`docs/validation.md`](docs/validation.md). The roadmap is in [`docs/roadmap.md`](docs/roadmap.md).
 
