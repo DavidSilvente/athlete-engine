@@ -98,6 +98,8 @@ class SessionLoopE2EIT {
 
   private void removeOneSetOfTodaysSquat(Page page) {
     page.getByRole(AriaRole.LINK).filter(withText("Gym · Full Body")).click();
+    // Home lists a Back squat too, so wait until the occurrence replaces it.
+    assertThat(heading(page, "Gym · Full Body")).isVisible();
     Locator squat = page.getByRole(AriaRole.LISTITEM).filter(withText("Back squat"));
     assertThat(squat).containsText("4 × 80% 1RM");
 
