@@ -1,17 +1,17 @@
 import { fireEvent, screen, waitFor, within } from '@testing-library/react'
 import { expect, test } from 'vitest'
 import type { Occurrence } from '@/api/types'
-import { boxing, cutVolume, home } from '@/test/fixtures'
+import { boxing, cutVolume, home, upper } from '@/test/fixtures'
 import { mockApi, mockLocation } from '@/test/mockApi'
 import { renderApp } from '@/test/renderApp'
 
 const path = '/api/sessions/thu-boxing/2026-12-17'
 const page = '/app/sessions/thu-boxing/2026-12-17'
-const started: Occurrence = { ...boxing, canLog: true, accumulation: [], missingLogs: [] }
+const started: Occurrence = { ...boxing, canLog: true, missingLogs: [] }
 const logged: Occurrence = {
   ...started,
   status: 'logged',
-  logged: 'effort 8, 60 min, Boxing · Conditioning',
+  logged: 'effort 8, 60 min, Boxing · Conditioning · load 480',
   canLog: false,
   canSkip: false,
 }
@@ -24,22 +24,14 @@ const chooseEffort = (effort: number) =>
   fireEvent.click(screen.getByRole('radio', { name: String(effort) }))
 const logIt = () => screen.findByRole('button', { name: 'Save' })
 
-test('shows the Session, the evidence before it and what to log first', async () => {
+test('shows the Session and what to log first', async () => {
   mockApi({ [`GET ${path}`]: { body: boxing } })
   renderApp(page)
 
   expect(await screen.findByRole('heading', { level: 1, name: 'Boxing' })).toBeDefined()
-  expect(screen.getByText('Thu 17 Dec · 19:00 · 60 min · Fixed')).toBeDefined()
-  expect(screen.getByRole('heading', { name: 'Before this Session' })).toBeDefined()
-  expect(screen.getByText('Upper body / impact')).toBeDefined()
-  expect(
-    screen.getByText('2 hard Sessions logged in the 7 days before this Session.', { exact: false }),
-  ).toBeDefined()
-  expect(
-    screen.getByText('This pattern continued: 2 in the 7 days before that.', { exact: false }),
-  ).toBeDefined()
+  expect(screen.getByText('Thu 17 Dec · 09:00 · 60 min · Fixed')).toBeDefined()
   expect(screen.getByText('Log first')).toBeDefined()
-  expect(screen.getByText('Tue 15 Dec 19:00 Boxing: effort and Session type')).toBeDefined()
+  expect(screen.getByText('Tue 15 Dec 09:00 Boxing: effort and Session type')).toBeDefined()
   expect(screen.getByRole('link', { name: 'Log it' }).getAttribute('href')).toBe(
     '/app/sessions/tue-boxing/2026-12-15',
   )
@@ -50,6 +42,30 @@ test('shows the Session, the evidence before it and what to log first', async ()
   expect(screen.queryByRole('button', { name: 'Save' })).toBeNull()
 })
 
+test('shows the evidence before a Session that has not started', async () => {
+  mockApi({ 'GET /api/sessions/sat-upper/2026-12-19': { body: upper } })
+  renderApp('/app/sessions/sat-upper/2026-12-19')
+
+  expect(await screen.findByRole('heading', { name: 'Before this Session' })).toBeDefined()
+  expect(screen.getByText('Upper body / impact')).toBeDefined()
+  expect(
+    screen.getByText('2 hard Sessions logged in the 7 days before this Session.', { exact: false }),
+  ).toBeDefined()
+  expect(
+    screen.getByText('This pattern continued: 2 in the 7 days before that.', { exact: false }),
+  ).toBeDefined()
+})
+
+test('a Session to log first without an occurrence offers no action on it', async () => {
+  const missingLogs = [{ ...boxing.missingLogs[0], sessionId: null, date: null }]
+  mockApi({ [`GET ${path}`]: { body: { ...boxing, missingLogs } } })
+  renderApp(page)
+
+  await screen.findByText('Log first')
+  expect(screen.queryByRole('link', { name: 'Log it' })).toBeNull()
+  expect(screen.queryByRole('button', { name: "I didn't do it" })).toBeNull()
+})
+
 test('shows the exercises and the notes about changes', async () => {
   const changed: Occurrence = {
     ...boxing,
@@ -57,7 +73,6 @@ test('shows the exercises and the notes about changes', async () => {
     change: 'Adjusted: an accepted Adjustment changed the planned Prescription',
     reduced: true,
     adjustmentsNotShown: true,
-    accumulation: [],
     missingLogs: [],
     exercises: [{ name: 'Back squat', dose: '3 × 80% 1RM' }],
   }
@@ -74,7 +89,7 @@ test('shows the exercises and the notes about changes', async () => {
 })
 
 test.each([
-  [logged, 'Logged: effort 8, 60 min, Boxing · Conditioning'],
+  [logged, 'Logged: effort 8, 60 min, Boxing · Conditioning · load 480'],
   [skipped, 'Skipped'],
 ])('a $status occurrence says so and offers no log', async (occurrence, text) => {
   mockApi({ [`GET ${path}`]: { body: occurrence } })
@@ -245,7 +260,7 @@ test('Home is fetched again after a write', async () => {
   await screen.findByRole('heading', { name: 'Coming up' })
   const homeCalls = () => calls.filter((call) => call.route === 'GET /api/home').length
 
-  fireEvent.click(screen.getByRole('link', { name: /Boxing.*Planned/ }))
+  fireEvent.click(screen.getByRole('link', { name: /Boxing.*Logged/ }))
   await screen.findByRole('button', { name: "I didn't do it" })
   click("I didn't do it")
   await screen.findByText('Skipped')
@@ -269,12 +284,13 @@ test.each([401, 403])('a write answered %i sends the Athlete to sign in', async 
   await waitFor(() => expect(assign).toHaveBeenCalledWith('/login'))
 })
 
+const backSquat = 'opaque-back-squat'
 const reducible: Occurrence = {
   ...boxing,
   fixed: false,
   missingLogs: [],
   exercises: [{ name: 'Back squat', dose: '4 × 80% 1RM' }],
-  removeSetChoices: [{ exercise: 'Back squat', name: 'Back squat', dose: '4 × 80% 1RM' }],
+  removeSetChoices: [{ exercise: backSquat, name: 'Back squat', dose: '4 × 80% 1RM' }],
 }
 const exchange = {
   ...cutVolume,
@@ -314,7 +330,7 @@ test('removes one set, sending the exercise', async () => {
     await screen.findByText('Adjusted: You removed one set for this Session only.'),
   ).toBeDefined()
   expect(screen.queryByRole('heading', { name: 'Remove one set' })).toBeNull()
-  expect(calls[1].body).toEqual({ exercise: 'Back squat' })
+  expect(calls[1].body).toEqual({ exercise: backSquat })
   expect(calls[1].headers.get('X-XSRF-TOKEN')).toBe('token-1')
 })
 
