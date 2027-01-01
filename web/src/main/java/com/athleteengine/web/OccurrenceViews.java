@@ -30,7 +30,7 @@ import java.util.stream.Collectors;
 import java.util.stream.IntStream;
 import org.springframework.stereotype.Component;
 
-/** What one Session occurrence shows, on its page and in the API. */
+/** What one Session occurrence shows. */
 @Component
 public class OccurrenceViews {
 
@@ -142,13 +142,9 @@ public class OccurrenceViews {
         missing.unlogged().map(SessionOccurrence::key).orElse(null));
   }
 
-  /**
-   * The proposal as shown on the page of {@code key}, with the paths deciding it from there and the
-   * fields naming it.
-   */
+  /** The proposal as shown with the occurrence {@code key}. */
   private static AdjustmentView adjustment(
       OccurrenceKey key, Adjustment adjustment, Evaluation week, List<ExerciseView> current) {
-    String decisionPath = Labels.path(key) + "/adjustments";
     List<ExerciseView> proposed =
         adjustment instanceof Cut cut ? Labels.exercises(proposed(cut)) : List.of();
     // A cut keeps every exercise in order, so this occurrence's doses pair up by position.
@@ -161,8 +157,6 @@ public class OccurrenceViews {
                 .toList()
             : List.of();
     return new AdjustmentView(
-        decisionPath + "/accept",
-        decisionPath + "/reject",
         adjustment.key(),
         Labels.lever(adjustment),
         adjustment.occurrences().stream()
@@ -218,22 +212,14 @@ public class OccurrenceViews {
    * @param key the occurrence nothing was logged for; null for an incomplete log
    */
   public record MissingLogView(
-      String day, String time, String discipline, String what, OccurrenceKey key) {
-
-    /** Its page; null when there is none. */
-    public String path() {
-      return key == null ? null : Labels.path(key);
-    }
-  }
+      String day, String time, String discipline, String what, OccurrenceKey key) {}
 
   /**
    * A proposed Adjustment as shown.
    *
-   * @param key what names the Adjustment in its decision forms
+   * @param key what names the Adjustment when deciding it
    */
   public record AdjustmentView(
-      String acceptPath,
-      String rejectPath,
       AdjustmentKey key,
       String lever,
       List<String> occurrences,

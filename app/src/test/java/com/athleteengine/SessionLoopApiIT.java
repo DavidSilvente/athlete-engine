@@ -40,7 +40,7 @@ import org.springframework.transaction.annotation.Transactional;
       "APP_REMEMBER_ME_KEY=${random.uuid}"
     })
 @AutoConfigureMockMvc
-@Import({TestcontainersConfiguration.class, SessionOccurrencePageIT.AfterThursdayBoxing.class})
+@Import({TestcontainersConfiguration.class, AfterThursdayBoxing.class})
 // Cleans up afterwards too: other ITs share the database and expect the week untouched.
 @Sql(scripts = "/clean-week.sql")
 @Sql(scripts = "/clean-week.sql", executionPhase = ExecutionPhase.AFTER_TEST_METHOD)
@@ -61,11 +61,11 @@ class SessionLoopApiIT {
       """;
 
   @Autowired MockMvcTester mvc;
-  @Autowired SessionOccurrencePageIT.MovableClock clock;
+  @Autowired MovableClock clock;
 
   @BeforeEach
   void startRightAfterThursdayBoxing() {
-    clock.moveTo(SessionOccurrencePageIT.AfterThursdayBoxing.NOW);
+    clock.moveTo(AfterThursdayBoxing.NOW);
   }
 
   @Test

@@ -40,7 +40,8 @@ class SpaHostingIT {
 
   @Test
   void servesTheSpaShell() throws UnsupportedEncodingException {
-    assertThat(shell("/app/")).contains("<div id=\"root\"></div>");
+    assertThat(shell("/app/"))
+        .contains("<div id=\"root\"></div>", "rel=\"manifest\" href=\"/manifest.webmanifest\"");
   }
 
   @Test

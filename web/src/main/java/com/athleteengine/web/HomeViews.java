@@ -24,7 +24,7 @@ import java.util.Locale;
 import java.util.Optional;
 import org.springframework.stereotype.Component;
 
-/** What the home page, this week's Plan and the API show of the week's days. */
+/** What Home and this week's Plan show of the week's days. */
 @Component
 public class HomeViews {
 
@@ -54,7 +54,6 @@ public class HomeViews {
     List<DayView> days = days(athlete, week, occurrences, monday);
     int todayIndex = today.getDayOfWeek().getValue() - 1;
     return new HomeView(
-        now,
         GREETING.format(today),
         occurrences.stream()
             .filter(occurrence -> occurrence.start().isAfter(now))
@@ -63,11 +62,20 @@ public class HomeViews {
             .map(occurrence -> next(occurrence, week, today))
             .orElse(null),
         decision(week).orElse(null),
+        adherence(athlete, now, monday),
         days,
         days.get(todayIndex),
         days.subList(todayIndex + 1, days.size()).stream()
             .filter(day -> !day.sessions().isEmpty())
             .toList());
+  }
+
+  private String adherence(AthleteId athlete, LocalDateTime now, LocalDate monday) {
+    return logbook.weeklyStats(athlete, now).stream()
+        .filter(stats -> stats.monday().equals(monday) && stats.planned() > 0)
+        .findFirst()
+        .map(stats -> "adherence " + stats.completed() + " of " + stats.planned())
+        .orElse("nothing planned so far");
   }
 
   private static NextView next(SessionOccurrence occurrence, Evaluation week, LocalDate today) {
@@ -78,7 +86,7 @@ public class HomeViews {
             : date.equals(today.plusDays(1)) ? "Tomorrow" : Labels.day(date);
     String title = Labels.title(occurrence.planned(), week.effectiveContent(occurrence.key()));
     return new NextView(
-        Labels.path(occurrence.key()), day + ": " + title + " at " + occurrence.planned().time());
+        occurrence.key(), day + ": " + title + " at " + occurrence.planned().time());
   }
 
   /** What the Athlete has pending: Sessions to log first, otherwise Adjustments to decide. */
@@ -125,8 +133,19 @@ public class HomeViews {
     return number + " " + noun + (number == 1 ? "" : "s");
   }
 
+  /** Monday to Sunday of this week. */
+  public List<DayView> week(AthleteId athlete) {
+    LocalDateTime now = LocalDateTime.now(clock);
+    LocalDate monday = now.toLocalDate().with(previousOrSame(DayOfWeek.MONDAY));
+    return days(
+        athlete,
+        logbook.evaluate(athlete, now),
+        plans.history(athlete).occurrencesBetween(monday, monday.plusWeeks(1)),
+        monday);
+  }
+
   /** The seven days from {@code monday}, each with its occurrences and Unplanned sessions. */
-  List<DayView> days(
+  private List<DayView> days(
       AthleteId athlete, Evaluation week, List<SessionOccurrence> occurrences, LocalDate monday) {
     List<LoggedSession> unplanned =
         logbook.unplannedSessionsBetween(
@@ -190,36 +209,31 @@ public class HomeViews {
   }
 
   /**
-   * What the home page shows.
+   * What Home shows.
    *
-   * @param now the instant it shows
    * @param next the next occurrence to do, or null
    * @param decision what is pending, or null
+   * @param adherence the completed Sessions of this week out of the planned ones
    * @param days Monday to Sunday of this week
    * @param coming the days after today that have Sessions
    */
   public record HomeView(
-      LocalDateTime now,
       String greeting,
       NextView next,
       DecisionView decision,
+      String adherence,
       List<DayView> days,
       DayView today,
       List<DayView> coming) {}
 
-  public record NextView(String path, String headline) {}
+  public record NextView(OccurrenceKey key, String headline) {}
 
   /**
    * What is pending.
    *
-   * @param key the occurrence to act on; null when nothing can be logged from a page
+   * @param key the occurrence to act on; null when there is none to open
    */
-  public record DecisionView(String title, String line, OccurrenceKey key, String action) {
-
-    public String path() {
-      return key == null ? null : Labels.path(key);
-    }
-  }
+  public record DecisionView(String title, String line, OccurrenceKey key, String action) {}
 
   public record DayView(
       String date,
@@ -249,10 +263,5 @@ public class HomeViews {
       String status,
       String chip,
       String logged,
-      List<ExerciseView> exercises) {
-
-    public String path() {
-      return Labels.path(key);
-    }
-  }
+      List<ExerciseView> exercises) {}
 }

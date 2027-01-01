@@ -12,11 +12,55 @@ test('Home greets and links the waiting decision to its occurrence', async () =>
   mockApi({ 'GET /api/home': { body: home } })
   renderApp()
 
-  expect(await screen.findByRole('heading', { level: 1, name: home.greeting })).toBeDefined()
+  expect(await screen.findByText(home.greeting)).toBeDefined()
   expect(screen.getByRole('heading', { name: 'Log first' })).toBeDefined()
   expect(screen.getByText('1 Session to log before the engine proposes anything')).toBeDefined()
   expect(href(/^Log it$/)).toBe('/app/sessions/tue-boxing/2026-12-15')
-  expect(href(/Open the current pages/)).toBe('/')
+})
+
+test('Home headlines the next Session, linking to it', async () => {
+  mockApi({ 'GET /api/home': { body: home } })
+  renderApp()
+
+  const heading = await screen.findByRole('heading', { level: 1, name: home.next!.headline })
+  expect(within(heading).getByRole('link').getAttribute('href')).toBe(
+    '/app/sessions/thu-full-body/2026-12-17',
+  )
+})
+
+test('Home says when nothing is planned ahead', async () => {
+  mockApi({ 'GET /api/home': { body: { ...home, next: null } } })
+  renderApp()
+
+  expect(
+    await screen.findByRole('heading', { level: 1, name: 'Nothing planned ahead' }),
+  ).toBeDefined()
+})
+
+test('Home links each day of the week to the Plan, marking today and what was logged', async () => {
+  mockApi({ 'GET /api/home': { body: home } })
+  renderApp()
+
+  const week = within(await screen.findByRole('navigation', { name: 'Days of this week' }))
+  const [thursday, friday] = week.getAllByRole('link')
+  expect(thursday.getAttribute('href')).toBe('/app/plan#2026-12-17')
+  expect(thursday.getAttribute('aria-current')).toBe('date')
+  expect(thursday.textContent).toContain('Boxing, Fixed, logged;')
+  expect(thursday.textContent).toContain('Gym · Full Body, prescribed, not logged;')
+  expect(friday.getAttribute('aria-current')).toBeNull()
+  expect(friday.textContent).toContain('Football · Match, Unplanned, logged;')
+})
+
+test('Home ends with the adherence of the week and the links to the other screens', async () => {
+  mockApi({ 'GET /api/home': { body: home } })
+  renderApp()
+
+  expect(await screen.findByText('adherence 1 of 4')).toBeDefined()
+  expect(href(/^Full week$/)).toBe('/app/plan')
+  expect(href(/^Log Unplanned$/)).toBe('/app/sessions/unplanned')
+  expect(href(/^Stats$/)).toBe('/app/stats')
+  expect(href(/^Edit Plan$/)).toBe('/app/plan/edit')
+  expect(href(/^Priority$/)).toBe('/app/priority')
 })
 
 test('Home shows today and coming up, each Session linking to its occurrence', async () => {

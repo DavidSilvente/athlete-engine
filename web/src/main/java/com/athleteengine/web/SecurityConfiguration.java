@@ -25,8 +25,8 @@ import org.springframework.security.web.util.matcher.RequestMatcher;
  *
  * <p>For the SPA (ADR 0009): signed out, {@code /api/**} answers 401 while every other path still
  * redirects to the sign-in page, and the CSRF token travels in a cookie that the SPA sends back in
- * a header. The sign-in form and the pages' forms keep sending it as a form field. An {@code
- * /api/**} request is never saved as the page to return to after signing in.
+ * a header. The sign-in form keeps sending it as a form field. An {@code /api/**} request is never
+ * saved as the page to return to after signing in.
  */
 @Configuration(proxyBeanMethods = false)
 class SecurityConfiguration {
@@ -36,8 +36,7 @@ class SecurityConfiguration {
       HttpSecurity http, @Value("${athlete-engine.remember-me-key}") String rememberMeKey) {
     return http.authorizeHttpRequests(requests ->
             requests
-                .requestMatchers(
-                    "/manifest.webmanifest", "/icons/**", "/webjars/**", "/actuator/health")
+                .requestMatchers("/manifest.webmanifest", "/icons/**", "/actuator/health")
                 .permitAll()
                 .anyRequest()
                 .authenticated())

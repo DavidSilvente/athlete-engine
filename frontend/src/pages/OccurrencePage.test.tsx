@@ -30,6 +30,7 @@ test('shows the Session and what to log first', async () => {
 
   expect(await screen.findByRole('heading', { level: 1, name: 'Boxing' })).toBeDefined()
   expect(screen.getByText('Thu 17 Dec · 09:00 · 60 min · Fixed')).toBeDefined()
+  expect(screen.getByRole('link', { name: '← Home' }).getAttribute('href')).toBe('/app/')
   expect(screen.getByText('Log first')).toBeDefined()
   expect(screen.getByText('Tue 15 Dec 09:00 Boxing: effort and Session type')).toBeDefined()
   expect(screen.getByRole('link', { name: 'Log it' }).getAttribute('href')).toBe(
@@ -54,6 +55,17 @@ test('shows the evidence before a Session that has not started', async () => {
   expect(
     screen.getByText('This pattern continued: 2 in the 7 days before that.', { exact: false }),
   ).toBeDefined()
+})
+
+test.each([
+  ['For this Session', { forThis: [cutVolume], other: [] }, 'Other Adjustments in the next 24 h'],
+  ['Other Adjustments in the next 24 h', { forThis: [], other: [cutVolume] }, 'For this Session'],
+])('only the group with Adjustments shows: %s', async (shown, adjustments, omitted) => {
+  mockApi({ [`GET ${path}`]: { body: { ...started, adjustments } } })
+  renderApp(page)
+
+  expect(await screen.findByRole('heading', { name: shown })).toBeDefined()
+  expect(screen.queryByRole('heading', { name: omitted })).toBeNull()
 })
 
 test('a Session to log first without an occurrence offers no action on it', async () => {

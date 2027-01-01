@@ -7,14 +7,13 @@ import com.athleteengine.engine.Logbook;
 import com.athleteengine.engine.OccurrenceKey;
 import com.athleteengine.engine.SessionLog;
 import com.athleteengine.engine.SessionType;
-import com.athleteengine.web.UnplannedSessionController.NewSessionTypeForm;
 import java.time.Clock;
 import java.time.LocalDateTime;
 import java.util.Optional;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.support.TransactionOperations;
 
-/** Logs a Session occurrence as entered on its page or sent to the API. */
+/** Logs a Session occurrence as entered. */
 @Component
 public class OccurrenceLogger {
 

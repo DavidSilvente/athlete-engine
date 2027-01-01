@@ -42,21 +42,24 @@ class ApiRequestCacheIT {
   @Test
   void anApiRequestKeepsThePageAskedForBeforeIt() {
     MockHttpSession session = new MockHttpSession();
-    assertThat(mvc.get().uri("/plan").session(session)).hasRedirectedUrl("/login");
+    assertThat(mvc.get().uri("/app/plan").session(session)).hasRedirectedUrl("/login");
     assertThat(mvc.get().uri("/api/home").session(session)).hasStatus(HttpStatus.UNAUTHORIZED);
 
-    assertThat(signIn(session)).hasRedirectedUrl("http://localhost/plan?continue");
+    assertThat(signIn(session)).hasRedirectedUrl("http://localhost/app/plan?continue");
   }
 
   @Test
   void aBackgroundRequestStillKeepsThePageAskedForBeforeIt() {
     MockHttpSession session = new MockHttpSession();
-    assertThat(mvc.get().uri("/plan").session(session)).hasRedirectedUrl("/login");
+    assertThat(mvc.get().uri("/app/plan").session(session)).hasRedirectedUrl("/login");
     assertThat(
-            mvc.get().uri("/stats").header("X-Requested-With", "XMLHttpRequest").session(session))
+            mvc.get()
+                .uri("/app/stats")
+                .header("X-Requested-With", "XMLHttpRequest")
+                .session(session))
         .hasRedirectedUrl("/login");
 
-    assertThat(signIn(session)).hasRedirectedUrl("http://localhost/plan?continue");
+    assertThat(signIn(session)).hasRedirectedUrl("http://localhost/app/plan?continue");
   }
 
   private MvcTestResult signIn(MockHttpSession session) {

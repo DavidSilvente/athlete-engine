@@ -29,7 +29,7 @@ class WalkingSkeletonIT {
   }
 
   @Test
-  void homePageRequiresLogin() {
+  void theRootRequiresLogin() {
     assertThat(mvc.get().uri("/").accept(MediaType.TEXT_HTML))
         .hasStatus3xxRedirection()
         .hasRedirectedUrl("/login");
@@ -61,37 +61,29 @@ class WalkingSkeletonIT {
   }
 
   @Test
-  void homePageLoadsHtmx() {
-    assertThat(mvc.get().uri("/").with(user("athlete")))
+  void theRootLeadsToTheSpa() {
+    assertThat(mvc.get().uri("/").with(user("athlete"))).hasRedirectedUrl("/app/");
+  }
+
+  @Test
+  void statusSaysTheEngineIsReadyOnceSignedIn() {
+    assertThat(mvc.get().uri("/status").with(user("athlete")))
         .hasStatusOk()
         .bodyText()
-        .contains("Athlete Engine")
-        .contains("hx-get=\"/status\"")
-        .containsPattern("<script src=\"/webjars/htmx\\.org/[^\"]+/htmx\\.min\\.js\"");
+        .isEqualTo("Engine ready.");
+    assertThat(mvc.get().uri("/status")).hasRedirectedUrl("/login");
   }
 
   @Test
-  void htmxAssetIsServed() {
-    assertThat(mvc.get().uri("/webjars/htmx.org/dist/htmx.min.js")).hasStatusOk();
-  }
-
-  @Test
-  void statusIsAnHtmxFragment() {
-    assertThat(mvc.get().uri("/status").header("HX-Request", "true").with(user("athlete")))
-        .hasStatusOk()
-        .bodyText()
-        .contains("Engine ready")
-        .doesNotContain("<html");
-  }
-
-  @Test
-  void pwaManifestIsPublic() {
+  void pwaManifestIsPublicAndInstallsTheSpa() {
     assertThat(mvc.get().uri("/manifest.webmanifest"))
         .hasStatusOk()
         .hasContentType("application/manifest+json")
         .bodyJson()
-        .extractingPath("$.name")
-        .isEqualTo("Athlete Engine");
+        .isLenientlyEqualTo(
+            """
+            {"name": "Athlete Engine", "id": "/", "start_url": "/app/", "scope": "/app/"}\
+            """);
   }
 
   @Test

@@ -25,8 +25,17 @@ export type Day = {
   unplanned: UnplannedSummary[]
 }
 
+export type WeekDay = {
+  date: string
+  weekday: string
+  dayOfMonth: number
+  today: boolean
+  marks: { title: string; kind: 'Fixed' | 'prescribed' | 'Unplanned'; logged: boolean }[]
+}
+
 export type Home = {
   greeting: string
+  next: { headline: string; sessionId: string; date: string } | null
   decision: {
     title: string
     line: string
@@ -34,6 +43,7 @@ export type Home = {
     sessionId: string | null
     date: string | null
   } | null
+  week: { adherence: string; days: WeekDay[] }
   today: Day
   coming: Day[]
 }

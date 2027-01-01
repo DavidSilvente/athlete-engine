@@ -12,13 +12,13 @@ import com.athleteengine.engine.OccurrenceKey;
 import com.athleteengine.web.AccumulationEvidence;
 import com.athleteengine.web.Labels;
 import com.athleteengine.web.Labels.ExerciseView;
+import com.athleteengine.web.NewSessionTypeForm;
 import com.athleteengine.web.OccurrenceLogger;
 import com.athleteengine.web.OccurrenceViews;
 import com.athleteengine.web.OccurrenceViews.AdjustmentView;
 import com.athleteengine.web.OccurrenceViews.ComparisonView;
 import com.athleteengine.web.OccurrenceViews.MissingLogView;
 import com.athleteengine.web.OccurrenceViews.OccurrenceView;
-import com.athleteengine.web.UnplannedSessionController.NewSessionTypeForm;
 import java.time.Clock;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
@@ -189,7 +189,7 @@ class OccurrenceApiController {
         view.adjustmentsNotShown(),
         view.sessionTypes(),
         view.choices().stream().map(choice -> choice(view, choice)).toList(),
-        // As the page: only while the occurrence is open and has not started.
+        // Only while the occurrence is open and has not started.
         view.canSkip() && !view.canLog()
             ? accumulation.before(key).stream().map(OccurrenceApiController::signal).toList()
             : List.of(),
