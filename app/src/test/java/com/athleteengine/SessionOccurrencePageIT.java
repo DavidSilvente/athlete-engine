@@ -5,9 +5,7 @@ import static org.springframework.security.test.web.servlet.request.SecurityMock
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.user;
 
 import java.io.UnsupportedEncodingException;
-import java.time.Clock;
 import java.time.Instant;
-import java.time.ZoneId;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.regex.Matcher;
@@ -18,11 +16,8 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
-import org.springframework.boot.test.context.TestConfiguration;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
-import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Import;
-import org.springframework.context.annotation.Primary;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.simple.JdbcClient;
@@ -43,7 +38,7 @@ import org.springframework.transaction.annotation.Transactional;
       "APP_REMEMBER_ME_KEY=${random.uuid}"
     })
 @AutoConfigureMockMvc
-@Import({TestcontainersConfiguration.class, SessionOccurrencePageIT.AfterThursdayBoxing.class})
+@Import({TestcontainersConfiguration.class, AfterThursdayBoxing.class})
 @Sql(
     statements = {
       "delete from logged_session",
@@ -712,46 +707,5 @@ class SessionOccurrencePageIT {
         .param("lowerBody", "")
         .param("upperBodyImpact", "")
         .exchange();
-  }
-
-  /** Thursday 17 December 2026, 10:30 in Madrid, unless a test moves the clock. */
-  @TestConfiguration(proxyBeanMethods = false)
-  static class AfterThursdayBoxing {
-    static final Instant NOW = Instant.parse("2026-12-17T09:30:00Z");
-
-    @Bean
-    @Primary
-    MovableClock afterThursdayBoxing() {
-      return new MovableClock(NOW);
-    }
-  }
-
-  /** A clock in Madrid that stands still at an instant until a test moves it. */
-  static final class MovableClock extends Clock {
-    private static final ZoneId MADRID = ZoneId.of("Europe/Madrid");
-    private volatile Instant instant;
-
-    MovableClock(Instant instant) {
-      this.instant = instant;
-    }
-
-    void moveTo(Instant instant) {
-      this.instant = instant;
-    }
-
-    @Override
-    public ZoneId getZone() {
-      return MADRID;
-    }
-
-    @Override
-    public Clock withZone(ZoneId zone) {
-      return Clock.fixed(instant, zone);
-    }
-
-    @Override
-    public Instant instant() {
-      return instant;
-    }
   }
 }

@@ -9,7 +9,6 @@ import com.athleteengine.engine.Lever;
 import com.athleteengine.engine.Logbook;
 import com.athleteengine.engine.OccurrenceKey;
 import com.athleteengine.web.OccurrenceViews.OccurrenceView;
-import com.athleteengine.web.UnplannedSessionController.NewSessionTypeForm;
 import java.time.Clock;
 import java.time.LocalDate;
 import java.time.LocalDateTime;

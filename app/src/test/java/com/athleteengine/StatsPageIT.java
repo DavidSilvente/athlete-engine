@@ -4,7 +4,6 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.user;
 
-import com.athleteengine.SessionOccurrencePageIT.MovableClock;
 import java.io.UnsupportedEncodingException;
 import java.nio.charset.StandardCharsets;
 import java.time.Instant;
@@ -33,7 +32,7 @@ import org.springframework.test.web.servlet.assertj.MockMvcTester;
       "APP_REMEMBER_ME_KEY=${random.uuid}"
     })
 @AutoConfigureMockMvc
-@Import({TestcontainersConfiguration.class, SessionOccurrencePageIT.AfterThursdayBoxing.class})
+@Import({TestcontainersConfiguration.class, AfterThursdayBoxing.class})
 @Sql(
     statements = {
       "delete from logged_session",
@@ -53,7 +52,7 @@ class StatsPageIT {
 
   @BeforeEach
   void startRightAfterThursdayBoxing() {
-    clock.moveTo(SessionOccurrencePageIT.AfterThursdayBoxing.NOW);
+    clock.moveTo(AfterThursdayBoxing.NOW);
   }
 
   @Test

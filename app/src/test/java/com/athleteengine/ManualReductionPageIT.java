@@ -33,12 +33,12 @@ import org.springframework.transaction.annotation.Transactional;
       "APP_REMEMBER_ME_KEY=${random.uuid}"
     })
 @AutoConfigureMockMvc
-@Import({TestcontainersConfiguration.class, SessionOccurrencePageIT.AfterThursdayBoxing.class})
+@Import({TestcontainersConfiguration.class, AfterThursdayBoxing.class})
 @Transactional
 class ManualReductionPageIT {
 
   @Autowired MockMvcTester mvc;
-  @Autowired SessionOccurrencePageIT.MovableClock clock;
+  @Autowired MovableClock clock;
   @Autowired ManualReductionRepository reductions;
   @Autowired AthleteRepository athletes;
 
@@ -47,7 +47,7 @@ class ManualReductionPageIT {
 
   @BeforeEach
   void beforeTraining() {
-    clock.moveTo(SessionOccurrencePageIT.AfterThursdayBoxing.NOW);
+    clock.moveTo(AfterThursdayBoxing.NOW);
   }
 
   @Test
@@ -157,10 +157,10 @@ class ManualReductionPageIT {
     assertThat(remove(row)).hasRedirectedUrl(PAGE);
     assertThat(body(PAGE)).contains("Barbell row", "3 × RIR 2", "You removed one set");
 
-    clock.moveTo(SessionOccurrencePageIT.AfterThursdayBoxing.NOW.plusSeconds(1));
+    clock.moveTo(AfterThursdayBoxing.NOW.plusSeconds(1));
     assertThat(planForm("remove", "sat-upper")).hasRedirectedUrl("/plan/edit");
     assertThat(body(PAGE)).doesNotContain("You removed one set", "Exchanged: planned as");
-    clock.moveTo(SessionOccurrencePageIT.AfterThursdayBoxing.NOW.plusSeconds(2));
+    clock.moveTo(AfterThursdayBoxing.NOW.plusSeconds(2));
     assertThat(
             planForm("save", "thu-full-body")
                 .param("choice", "type:3:Gym:Upper")

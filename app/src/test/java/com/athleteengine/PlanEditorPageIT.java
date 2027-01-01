@@ -4,8 +4,6 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.user;
 
-import com.athleteengine.SessionOccurrencePageIT.AfterThursdayBoxing;
-import com.athleteengine.SessionOccurrencePageIT.MovableClock;
 import com.athleteengine.engine.AthleteRepository;
 import com.athleteengine.engine.PlanRepository;
 import java.nio.charset.StandardCharsets;

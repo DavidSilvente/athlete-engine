@@ -43,12 +43,12 @@ import org.springframework.web.servlet.ViewResolver;
       "APP_REMEMBER_ME_KEY=${random.uuid}"
     })
 @AutoConfigureMockMvc
-@Import({TestcontainersConfiguration.class, SessionOccurrencePageIT.AfterThursdayBoxing.class})
+@Import({TestcontainersConfiguration.class, AfterThursdayBoxing.class})
 @Transactional
 class AccumulationPageIT {
 
   @Autowired MockMvcTester mvc;
-  @Autowired SessionOccurrencePageIT.MovableClock clock;
+  @Autowired MovableClock clock;
   @Autowired ViewResolver thymeleafViewResolver;
   @Autowired ServletContext servletContext;
 
@@ -57,7 +57,7 @@ class AccumulationPageIT {
 
   @BeforeEach
   void afterThursdayBoxing() {
-    clock.moveTo(SessionOccurrencePageIT.AfterThursdayBoxing.NOW);
+    clock.moveTo(AfterThursdayBoxing.NOW);
   }
 
   @Test

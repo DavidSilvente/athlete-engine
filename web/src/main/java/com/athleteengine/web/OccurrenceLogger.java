@@ -7,7 +7,6 @@ import com.athleteengine.engine.Logbook;
 import com.athleteengine.engine.OccurrenceKey;
 import com.athleteengine.engine.SessionLog;
 import com.athleteengine.engine.SessionType;
-import com.athleteengine.web.UnplannedSessionController.NewSessionTypeForm;
 import java.time.Clock;
 import java.time.LocalDateTime;
 import java.util.Optional;

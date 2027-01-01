@@ -32,7 +32,7 @@ import org.springframework.test.context.jdbc.Sql.ExecutionPhase;
 @SpringBootTest(
     webEnvironment = WebEnvironment.RANDOM_PORT,
     properties = {"APP_USERNAME=athlete", "APP_REMEMBER_ME_KEY=${random.uuid}"})
-@Import({TestcontainersConfiguration.class, SessionOccurrencePageIT.AfterThursdayBoxing.class})
+@Import({TestcontainersConfiguration.class, AfterThursdayBoxing.class})
 @Sql(scripts = "/clean-week.sql")
 @Sql(scripts = "/clean-week.sql", executionPhase = ExecutionPhase.AFTER_TEST_METHOD)
 class SessionLoopE2EIT {
@@ -43,7 +43,7 @@ class SessionLoopE2EIT {
 
   @LocalServerPort int port;
   @Autowired JdbcClient jdbc;
-  @Autowired SessionOccurrencePageIT.MovableClock clock;
+  @Autowired MovableClock clock;
 
   @DynamicPropertySource
   static void password(DynamicPropertyRegistry registry) {
@@ -52,7 +52,7 @@ class SessionLoopE2EIT {
 
   @BeforeEach
   void startRightAfterThursdayBoxing() {
-    clock.moveTo(SessionOccurrencePageIT.AfterThursdayBoxing.NOW);
+    clock.moveTo(AfterThursdayBoxing.NOW);
   }
 
   @Test
