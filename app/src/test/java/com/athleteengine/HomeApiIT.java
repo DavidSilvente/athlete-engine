@@ -182,15 +182,16 @@ class HomeApiIT {
   void listsTheUnplannedSessionsOfTheDay() {
     assertThat(
             mvc.post()
-                .uri("/sessions/unplanned")
+                .uri("/api/sessions/unplanned")
                 .with(user("athlete"))
                 .with(csrf())
-                .param("date", "2026-12-17")
-                .param("time", "08:00")
-                .param("minutes", "90")
-                .param("effort", "8")
-                .param("sessionType", "Boxing:Sparring"))
-        .hasRedirectedUrl("/plan");
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(
+                    """
+                    {"date": "2026-12-17", "time": "08:00", "minutes": 90, "effort": 8,
+                     "sessionType": "Boxing:Sparring"}\
+                    """))
+        .hasStatusOk();
 
     assertThat(JsonPath.<List<Object>>read(home(), "$.today.unplanned"))
         .containsExactly(

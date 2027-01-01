@@ -10,7 +10,12 @@ import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
 
 /** The API's refusals as Problem Details (RFC 9457), with the message the page shows. */
-@RestControllerAdvice(assignableTypes = OccurrenceApiController.class)
+@RestControllerAdvice(
+    assignableTypes = {
+      OccurrenceApiController.class,
+      PriorityApiController.class,
+      UnplannedApiController.class
+    })
 class ApiProblems {
 
   static final String UNREADABLE = "The request body could not be read.";

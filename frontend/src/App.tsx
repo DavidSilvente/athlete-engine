@@ -4,6 +4,8 @@ import { Route, Routes } from 'react-router'
 import HomePage from '@/pages/HomePage'
 import OccurrencePage from '@/pages/OccurrencePage'
 import StatsPage from '@/pages/StatsPage'
+import PriorityPage from '@/pages/PriorityPage'
+import UnplannedPage from '@/pages/UnplannedPage'
 
 export default function App() {
   const [queryClient] = useState(
@@ -16,6 +18,8 @@ export default function App() {
           <Route path="/" element={<HomePage />} />
           <Route path="/sessions/:sessionId/:date" element={<OccurrencePage />} />
           <Route path="/stats" element={<StatsPage />} />
+          <Route path="/priority" element={<PriorityPage />} />
+          <Route path="/sessions/unplanned" element={<UnplannedPage />} />
         </Routes>
       </main>
     </QueryClientProvider>
