@@ -84,6 +84,56 @@ class SessionLoopE2EIT {
     }
   }
 
+  @Test
+  void theRootOpensTheSpaAndHomeLeadsToEveryScreen() {
+    try (Playwright playwright = playwright();
+        Browser browser = playwright.chromium().launch();
+        BrowserContext phone = phone(browser)) {
+      Page page = phone.newPage();
+      signIn(page, "/");
+
+      link(page, "Log Unplanned").click();
+      page.getByLabel("Minutes").fill("90");
+      effort(page, "8").check();
+      sessionType(page).selectOption("Boxing · Sparring");
+      screenshot(page, "unplanned.png");
+      button(page, "Save").click();
+
+      assertThat(heading(page, "This week")).isVisible();
+      assertThat(page.getByText("10:30 · 90 min · effort 8 · load 720")).isVisible();
+      screenshot(page, "plan.png");
+
+      link(page, "Weekly stats").click();
+      assertThat(heading(page, "How much you trained")).isVisible();
+      assertThat(page.getByText("720").first()).isVisible();
+      screenshot(page, "stats.png");
+
+      link(page, "← Home").click();
+      link(page, "Priority").click();
+      assertThat(page.getByLabel("Boxing")).isVisible();
+      screenshot(page, "priority.png");
+
+      link(page, "← Home").click();
+      link(page, "Edit Plan").click();
+      link(page, "Thursday 17:00 · Gym · Full Body").click();
+      assertThat(heading(page, "Edit Session")).isVisible();
+      page.getByLabel("Duration (minutes)").fill("an hour");
+      button(page, "Save Session").click();
+      assertThat(page.getByRole(AriaRole.ALERT)).hasText("Enter the minutes as a whole number.");
+      assertThat(page.getByLabel("Duration (minutes)")).hasValue("an hour");
+      screenshot(page, "plan-edit.png");
+
+      link(page, "← This week").click();
+      link(page, "← Today").click();
+      page.getByRole(AriaRole.NAVIGATION, new Page.GetByRoleOptions().setName("Days of this week"))
+          .getByRole(AriaRole.LINK)
+          .last()
+          .click();
+      page.waitForURL("**/app/plan#2026-12-20");
+      assertThat(heading(page, "Sun 20 Dec")).isInViewport();
+    }
+  }
+
   private static Playwright playwright() {
     return Playwright.create(
         new Playwright.CreateOptions().setEnv(Map.of("PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD", "1")));
@@ -136,7 +186,11 @@ class SessionLoopE2EIT {
   }
 
   private void signIn(Page page) {
-    page.navigate("/app/");
+    signIn(page, "/app/");
+  }
+
+  private void signIn(Page page, String address) {
+    page.navigate(address);
     page.waitForURL("**/login");
     page.locator("input[name=username]").fill("athlete");
     page.locator("input[name=password]").fill(PASSWORD);

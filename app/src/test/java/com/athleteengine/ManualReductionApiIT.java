@@ -37,6 +37,8 @@ class ManualReductionApiIT {
 
   private static final String FULL_BODY = "/api/sessions/thu-full-body/2026-12-17";
 
+  private static final String EDIT = "/api/plan/edit";
+
   @Autowired MovableClock clock;
   @Autowired AthleteRepository athletes;
   @Autowired ManualReductionRepository reductions;
@@ -134,6 +136,68 @@ class ManualReductionApiIT {
   }
 
   @Test
+  void afterAPlanEditItRefusesAStaleChoiceAndOffersOnlyExercisesWithSetsToSpare() {
+    String stale = choice(0);
+    editFullBody(List.of(rir("Lunge", "LOWER_BODY", 2, 3), rir("Row", "UPPER_BODY", 1, 2)));
+
+    assertThat(remove(stale)).hasStatus(HttpStatus.CONFLICT);
+
+    assertThat(doses(FULL_BODY)).containsExactly("2 × RIR 3", "1 × RIR 2");
+    assertThat(choices(FULL_BODY)).hasSize(1);
+    assertThat(remove(choice(0))).hasStatusOk();
+    assertThat(doses(FULL_BODY)).containsExactly("1 × RIR 3", "1 × RIR 2");
+    assertThat(choices(FULL_BODY)).isEmpty();
+  }
+
+  @Test
+  void aLaterCutDoesNotReviveAReductionThatLapsedAfterAPlanEdit() {
+    assertThat(remove(choice(1))).hasStatusOk();
+    assertThat(doses(FULL_BODY)).contains("2 × RIR 2");
+
+    editFullBody(
+        List.of(rir("Lunge", "LOWER_BODY", 2, 3), rir("Romanian deadlift", "LOWER_BODY", 3, 0)));
+    assertThat(doses(FULL_BODY)).contains("3 × RIR 0");
+    assertReduced(false);
+
+    logConditioning();
+    api.accept(FULL_BODY, "Cut intensity");
+
+    assertThat(doses(FULL_BODY)).contains("3 × RIR 2").doesNotContain("2 × RIR 2");
+    assertReduced(false);
+    assertAdjusted();
+  }
+
+  @Test
+  void aCutReplacingALapsedExchangeDoesNotReviveItsReduction() {
+    logConditioning();
+    api.accept(FULL_BODY, "Exchange");
+    String row = choice(1);
+    assertThat(remove(row)).hasStatusOk();
+    assertThat(doses(FULL_BODY)).contains("3 × RIR 2");
+    assertReduced(true);
+
+    clock.moveTo(AfterThursdayBoxing.NOW.plusSeconds(1));
+    assertThat(api.post(EDIT + "/remove", Map.of("base", base(), "session", "sat-upper")))
+        .hasStatusOk();
+    assertReduced(false);
+    assertThat(JsonPath.<String>read(api.get(FULL_BODY), "$.change")).isNull();
+    clock.moveTo(AfterThursdayBoxing.NOW.plusSeconds(2));
+    editFullBody(
+        "type:3:Gym:Upper",
+        List.of(
+            exercise("Bench press", "UPPER_BODY", 4, "PERCENT", 80),
+            rir("Barbell row", "UPPER_BODY", 4, 0)));
+    assertThat(doses(FULL_BODY)).contains("4 × RIR 0");
+
+    api.accept(FULL_BODY, "Cut intensity");
+
+    assertAdjusted();
+    assertThat(remove(row)).hasStatus(HttpStatus.CONFLICT);
+    assertThat(doses(FULL_BODY)).contains("4 × RIR 2").doesNotContain("3 × RIR 2");
+    assertReduced(false);
+  }
+
+  @Test
   void refusesAChoiceThatIsNotTheOneOfferedAndStoresNothing() {
     String squat = choice(0);
     for (String invalid :
@@ -171,6 +235,44 @@ class ManualReductionApiIT {
   private void assertAdjusted() {
     assertThat(JsonPath.<String>read(api.get(FULL_BODY), "$.change"))
         .isEqualTo("Adjusted: an accepted Adjustment changed the planned Prescription");
+  }
+
+  private void editFullBody(List<Map<String, String>> exercises) {
+    editFullBody("type:3:Gym:Full Body", exercises);
+  }
+
+  /** Saves Thursday 17:00 in the recurring Plan as the Session type {@code choice}. */
+  private void editFullBody(String choice, List<Map<String, String>> exercises) {
+    assertThat(
+            api.post(
+                EDIT,
+                Map.of(
+                    "base", base(),
+                    "session", "thu-full-body",
+                    "choice", choice,
+                    "day", "THURSDAY",
+                    "time", "17:00",
+                    "minutes", "75",
+                    "exercises", exercises)))
+        .hasStatusOk();
+  }
+
+  private String base() {
+    return JsonPath.read(api.get(EDIT), "$.base");
+  }
+
+  private static Map<String, String> rir(String name, String region, int sets, int reps) {
+    return exercise(name, region, sets, "RIR", reps);
+  }
+
+  private static Map<String, String> exercise(
+      String name, String region, int sets, String kind, int intensity) {
+    return Map.of(
+        "name", name,
+        "region", region,
+        "sets", String.valueOf(sets),
+        "intensityKind", kind,
+        "intensity", String.valueOf(intensity));
   }
 
   private void logConditioning() {
