@@ -4,7 +4,7 @@ Athlete Engine is a modular monolith (ADR 0003). The `engine` module holds the d
 
 ## Design properties
 
-- **The engine is a pure evaluation of history at an instant.** `AdjustmentEngine` never reads a clock. It receives `now` together with the Plan history, the Logged and Skipped sessions, the Decided Adjustments, the Rule settings and the Discipline priority. The same inputs always give the same Evaluation. The `Clock` is read at the edges: the controllers, `PlanEditor`, `Logbook.removeSet` and `JdbcPlanRepository`.
+- **The engine is a pure evaluation of history at an instant.** `AdjustmentEngine` never reads a clock. It receives `now` together with the Plan history, the Logged and Skipped sessions, the Decided Adjustments, the Rule settings and the Discipline priority. The same inputs always give the same Evaluation. The `Clock` is read at the edges: the `web` components, the API controllers, `PlanEditor`, `Logbook.removeSet` and `JdbcPlanRepository`.
 - **Proposals are derived, never stored** (ADR 0008). Each request that shows the week evaluates it again. Only the Athlete's decisions are persisted.
 - **Logging does not trigger the engine.** `Logbook.log` stores the Logged session. The next evaluation reads it.
 - **Ports belong to the engine.** Repositories such as `AdjustmentRepository` and `PlanRepository` are interfaces in `engine`. The JDBC implementations live in `persistence`.

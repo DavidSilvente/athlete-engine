@@ -10,12 +10,10 @@ import java.util.stream.Stream;
 
 /**
  * The new Session type as entered: its Discipline, name and the level of each demand axis, by
- * {@link Level} name. A null field shows empty.
+ * {@link Level} name. A null field was not sent.
  */
 public record NewSessionTypeForm(
     String discipline, String name, String systemic, String lowerBody, String upperBodyImpact) {
-
-  static final NewSessionTypeForm EMPTY = new NewSessionTypeForm(null, null, null, null, null);
 
   /**
    * The Session type it defines.

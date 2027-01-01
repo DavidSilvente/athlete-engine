@@ -10,5 +10,5 @@ The MVP serves one Athlete, but it is deployed on a public PaaS URL and holds th
 
 ## Consequences
 
-- The PWA manifest, icons, static webjars and `/actuator/health` are public so the PWA can install and the PaaS can run health checks; everything else requires sign-in.
+- The PWA manifest, icons and `/actuator/health` are public so the PWA can install and the PaaS can run health checks; everything else requires sign-in.
 - Rotating `APP_REMEMBER_ME_KEY` signs the Athlete out on every device.

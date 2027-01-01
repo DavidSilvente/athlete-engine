@@ -35,5 +35,5 @@ The saved state, as for `GET`. A new ranking can change proposals, so Home, occu
 | Two entries with the same rank | `Give each ranked Discipline its own rank.` |
 | A ranked entry without `discipline` | `Name the Discipline` |
 | A ranked Discipline the Athlete does not have | `Unknown Discipline: Chess` |
-| One Discipline ranked twice | `Gym is ranked twice` |
+| One Discipline ranked twice | `a Discipline is ranked twice: ` followed by the ranking sent |
 | A body that is not readable JSON of this shape, e.g. `"rank": "1"` | `The request body could not be read.` |

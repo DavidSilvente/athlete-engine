@@ -59,7 +59,7 @@ The body of `GET`, now listing a new Session type. Submitting the same session a
 | `effort` missing | `Choose an effort on the CR-10 scale, from 0 to 10.` |
 | `minutes` missing | `Enter the minutes as a whole number.` |
 | Both `sessionType` and `newSessionType` | `Choose a listed Session type or define a new one, not both.` |
-| `sessionType` not listed | `Unknown Session type: Boxing · Sparring` |
+| `sessionType` not listed | `Unknown Session type: ` followed by the value sent |
 | Neither, or no `discipline` | `Name the Discipline` |
 | A missing or unknown level | `Choose the Demand profile: low, medium or high on each axis.` |
 | A blank `name` | `Name the Session type` |
