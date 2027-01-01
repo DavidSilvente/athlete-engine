@@ -410,3 +410,43 @@ test('a 400 on an Adjustment shows the detail and keeps the reason and the log',
   expect(why().value).toBe('Too tired')
   expect((screen.getByRole('radio', { name: '6' }) as HTMLInputElement).checked).toBe(true)
 })
+
+const stepTitles = () =>
+  screen.getAllByRole('heading', { level: 2 }).map((heading) => heading.textContent)
+
+test.each([
+  [
+    'proposals on a future occurrence',
+    { ...reducible, adjustments: proposed.adjustments },
+    ['Adjustments', 'Remove one set', 'Log it after training'],
+  ],
+  ['only other proposals', { ...started, adjustments: { forThis: [], other: [exchange] } }, [
+    'Adjustments',
+    'Log it',
+  ]],
+  ['no proposals', reducible, ['Remove one set', 'Adjustments', 'Log it after training']],
+  ['a started occurrence without proposals', started, ['Log it', 'Adjustments']],
+])('orders the steps with %s', async (_, occurrence, titles) => {
+  mockApi({ [`GET ${path}`]: { body: occurrence } })
+  renderApp(page)
+  await screen.findByRole('heading', { name: 'Adjustments' })
+
+  expect(stepTitles()).toEqual(titles)
+})
+
+test('what was entered in the log survives deciding the last proposal', async () => {
+  mockApi({
+    [`GET ${path}`]: { body: proposed },
+    [`POST ${path}/adjustments/accept`]: { body: started },
+  })
+  renderApp(page)
+  await screen.findByRole('heading', { name: 'Cut volume' })
+  chooseEffort(6)
+  fill('Minutes', '45')
+
+  fireEvent.click(card('Cut volume').getByRole('button', { name: 'Accept' }))
+
+  await screen.findByText('No Adjustments for the next 24 h.')
+  expect((screen.getByRole('radio', { name: '6' }) as HTMLInputElement).checked).toBe(true)
+  expect((screen.getByLabelText('Minutes') as HTMLInputElement).value).toBe('45')
+})

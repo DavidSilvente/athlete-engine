@@ -65,22 +65,25 @@ export default function LogForm({ occurrence, error, pending, onLog }: Props) {
         </Alert>
       )}
       <fieldset className="flex flex-col gap-2">
-        <legend className="font-medium">Effort (CR-10)</legend>
-        <div className="flex flex-wrap gap-3">
+        <legend className="mb-2 font-bold">Effort (CR-10)</legend>
+        <div className="flex flex-wrap gap-1.5">
           {efforts.map((value) => (
-            <Label key={value}>
+            <Label key={value} className="relative">
               <input
                 type="radio"
                 name="effort"
                 required
+                className="peer absolute inset-0 cursor-pointer opacity-0"
                 checked={effort === value}
                 onChange={() => setEffort(value)}
               />
-              {value}
+              <span className="grid size-11 place-items-center rounded-md border border-input bg-background text-base font-bold peer-checked:border-primary peer-checked:bg-primary peer-checked:text-primary-foreground peer-focus-visible:outline-3 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-ring peer-focus-visible:outline-solid">
+                {value}
+              </span>
             </Label>
           ))}
         </div>
-        <p className="text-muted-foreground">0 is rest, 10 is maximal.</p>
+        <p className="text-xs text-muted-foreground">0 is rest, 10 is maximal.</p>
       </fieldset>
       <Label htmlFor="minutes">Minutes</Label>
       <Input
@@ -109,7 +112,7 @@ export default function LogForm({ occurrence, error, pending, onLog }: Props) {
             ))}
           </NativeSelect>
           <fieldset className="flex flex-col gap-2">
-            <legend className="font-medium">
+            <legend className="mb-2 font-bold">
               New Session type <small>(only when it isn't listed above)</small>
             </legend>
             <Label htmlFor="name">Name</Label>
@@ -119,7 +122,7 @@ export default function LogForm({ occurrence, error, pending, onLog }: Props) {
               value={newType.name}
               onChange={(event) => setNewType({ ...newType, name: event.target.value })}
             />
-            <p className="font-medium">Demand profile</p>
+            <p className="font-bold">Demand profile</p>
             <p className="text-muted-foreground">
               How hard this kind of Session is on each area. When you log it as a hard Session, the
               engine uses this to propose Adjustments to the Sessions that follow.

@@ -1,5 +1,6 @@
 import { useState, type FormEvent } from 'react'
 import type { Adjustment } from '@/api/types'
+import { ExerciseList } from '@/components/session'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent } from '@/components/ui/card'
 import { Input } from '@/components/ui/input'
@@ -24,13 +25,13 @@ export default function AdjustmentCard({ adjustment, pending, onAccept, onReject
   return (
     <Card size="sm">
       <CardContent>
-        <article className="flex flex-col gap-2">
-          <h4 className="font-medium">{label}</h4>
+        <article className="flex flex-col gap-2.5">
+          <h4 className="text-base font-bold">{label}</h4>
           <p>{occurrences.join(' ⇄ ')}</p>
-          <p className="text-muted-foreground">{adjustment.reason}</p>
+          <p className="rounded-md bg-warn-soft px-3 py-2.5 text-warn">{adjustment.reason}</p>
           {comparison.length > 0 ? (
-            <table className="w-full text-left">
-              <thead>
+            <table className="w-full text-right tabular-nums [&_td]:border-t [&_td]:py-1.5 [&_td]:pl-2 [&_th]:py-1.5 [&_th]:pl-2 [&_th:first-child]:pl-0 [&_th:first-child]:text-left">
+              <thead className="text-xs text-muted-foreground">
                 <tr>
                   <th scope="col">Exercise</th>
                   <th scope="col">Plan</th>
@@ -40,32 +41,26 @@ export default function AdjustmentCard({ adjustment, pending, onAccept, onReject
               <tbody>
                 {comparison.map((exercise) => (
                   <tr key={exercise.name}>
-                    <th scope="row">{exercise.name}</th>
-                    <td>{exercise.planned}</td>
-                    <td className="font-medium">{exercise.proposed}</td>
+                    <th scope="row" className="border-t font-medium">
+                      {exercise.name}
+                    </th>
+                    <td className="text-muted-foreground">{exercise.planned}</td>
+                    <td className="font-bold">{exercise.proposed}</td>
                   </tr>
                 ))}
               </tbody>
             </table>
           ) : (
-            proposed.length > 0 && (
-              <ul>
-                {proposed.map((exercise) => (
-                  <li key={exercise.name} className="flex justify-between gap-2">
-                    <span>{exercise.name}</span>
-                    <span>{exercise.dose}</span>
-                  </li>
-                ))}
-              </ul>
-            )
+            proposed.length > 0 && <ExerciseList exercises={proposed} className="border-t pt-3" />
           )}
           <Button disabled={pending} onClick={onAccept}>
             Accept
           </Button>
           <form onSubmit={reject} className="flex flex-col gap-2">
-            <Label className="flex-col items-stretch">
+            <Label className="flex-col items-stretch leading-normal font-bold">
               Why not? (optional)
               <Input
+                className="font-normal"
                 maxLength={500}
                 value={reason}
                 onChange={(event) => setReason(event.target.value)}
