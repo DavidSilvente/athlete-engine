@@ -67,7 +67,7 @@ class HomeApiController {
             .toList());
   }
 
-  private static DecisionBody decision(DecisionView decision) {
+  static DecisionBody decision(DecisionView decision) {
     OccurrenceKey key = decision.key();
     return new DecisionBody(
         decision.title(),

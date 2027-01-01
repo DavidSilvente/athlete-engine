@@ -3,6 +3,7 @@ import { useState } from 'react'
 import { Route, Routes } from 'react-router'
 import HomePage from '@/pages/HomePage'
 import OccurrencePage from '@/pages/OccurrencePage'
+import StatsPage from '@/pages/StatsPage'
 
 export default function App() {
   const [queryClient] = useState(
@@ -14,6 +15,7 @@ export default function App() {
         <Routes>
           <Route path="/" element={<HomePage />} />
           <Route path="/sessions/:sessionId/:date" element={<OccurrencePage />} />
+          <Route path="/stats" element={<StatsPage />} />
         </Routes>
       </main>
     </QueryClientProvider>
