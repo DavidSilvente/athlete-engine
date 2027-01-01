@@ -45,19 +45,35 @@ The examples use the seeded week of the integration tests, with the clock at Thu
 
 ## GET /api/home
 
-Today's Sessions, the days coming up, and the one decision waiting for the Athlete (`WeekPlanController#home`).
+The next Session, the one decision waiting for the Athlete, the week at a glance, today's Sessions and the days coming up (`HomeViews#home`).
 
 ### 200
 
 ```json
 {
   "greeting": "Thursday 17 December",
+  "next": { "headline": "Today: Gym · Full Body at 17:00", "sessionId": "thu-full-body", "date": "2026-12-17" },
   "decision": {
     "title": "Log first",
     "line": "1 Session to log before the engine proposes anything",
     "action": "Log it",
     "sessionId": "thu-boxing",
     "date": "2026-12-17"
+  },
+  "week": {
+    "adherence": "adherence 0 of 4",
+    "days": [
+      {
+        "date": "2026-12-17",
+        "weekday": "Thu",
+        "dayOfMonth": 17,
+        "today": true,
+        "marks": [
+          { "title": "Boxing", "kind": "Fixed", "logged": false },
+          { "title": "Gym · Full Body", "kind": "prescribed", "logged": false }
+        ]
+      }
+    ]
   },
   "today": {
     "date": "2026-12-17",
@@ -124,14 +140,14 @@ Today's Sessions, the days coming up, and the one decision waiting for the Athle
 
 | Field | Meaning |
 | --- | --- |
+| `next` | The next occurrence that has not started nor been skipped, this week or the next; `null` when nothing is planned ahead. |
+| `week` | `adherence` is `"nothing planned so far"` when no Session was due yet. `days` goes from Monday to Sunday; each mark is a Session of `kind` `"Fixed"`, `"prescribed"` or `"Unplanned"`. |
 | `decision` | `null` when nothing waits. Either "Log first" (Sessions to log before the engine proposes anything) or "N Adjustment(s) to decide" with `action` "Review". `sessionId` and `date` name the occurrence to open; both are `null` when there is none to open. |
 | `today` | Always present; `sessions` is empty on a rest day. |
 | `coming` | The following days of the week that have Sessions, in order. |
 | `status` | `"Logged"`, `"Skipped"` or `""`. |
 | `chip` | The status, or `"Proposal"` when an Adjustment changes the occurrence, `"Adjusted"` or `"Planned"`. |
 | `logged` | The page's logged line, or `null`. For an Unplanned session: `"effort N · load L"` or `"effort not logged"`. |
-
-The week strip and the adherence line of the page are not part of this contract.
 
 ---
 

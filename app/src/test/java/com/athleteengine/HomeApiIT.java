@@ -49,7 +49,7 @@ class HomeApiIT {
     String home = home();
 
     assertThat(JsonPath.<Map<String, Object>>read(home, "$"))
-        .containsOnlyKeys("greeting", "decision", "today", "coming");
+        .containsOnlyKeys("greeting", "next", "decision", "week", "today", "coming");
     assertThat(JsonPath.<String>read(home, "$.greeting")).isEqualTo("Thursday 17 December");
     assertThat(JsonPath.<Map<String, Object>>read(home, "$.decision"))
         .containsOnlyKeys("title", "line", "action", "sessionId", "date")
@@ -90,7 +90,63 @@ class HomeApiIT {
   }
 
   @Test
-  void showsTheLoggedSessionAndTheProposalItBrings() {
+  void headlinesTheNextOccurrenceThatIsNotSkipped() {
+    assertThat(JsonPath.<Map<String, Object>>read(home(), "$.next"))
+        .isEqualTo(
+            Map.of(
+                "headline", "Today: Gym · Full Body at 17:00",
+                "sessionId", "thu-full-body",
+                "date", "2026-12-17"));
+
+    assertThat(
+            mvc.post()
+                .uri("/api/sessions/thu-full-body/2026-12-17/skip")
+                .with(user("athlete"))
+                .with(csrf()))
+        .hasStatusOk();
+
+    assertThat(JsonPath.<String>read(home(), "$.next.headline")).startsWith("Tomorrow: Boxing at ");
+  }
+
+  @Test
+  void marksWhatEachDayOfTheWeekHoldsAndSaysTheAdherence() {
+    String home = home();
+
+    assertThat(JsonPath.<List<String>>read(home, "$.week.days[*].date"))
+        .containsExactly(
+            "2026-12-14",
+            "2026-12-15",
+            "2026-12-16",
+            "2026-12-17",
+            "2026-12-18",
+            "2026-12-19",
+            "2026-12-20");
+    assertThat(JsonPath.<List<Map<String, Object>>>read(home, "$.week.days[?(@.today == true)]"))
+        .containsExactly(
+            Map.of(
+                "date",
+                "2026-12-17",
+                "weekday",
+                "Thu",
+                "dayOfMonth",
+                17,
+                "today",
+                true,
+                "marks",
+                List.of(
+                    Map.of("title", "Boxing", "kind", "Fixed", "logged", false),
+                    Map.of("title", "Gym · Full Body", "kind", "prescribed", "logged", false))));
+    assertThat(JsonPath.<String>read(home, "$.week.adherence")).isEqualTo("adherence 0 of 4");
+
+    logThursdayBoxing();
+
+    home = home();
+    assertThat(JsonPath.<List<Boolean>>read(home, "$.week.days[3].marks[*].logged"))
+        .containsExactly(true, false);
+    assertThat(JsonPath.<String>read(home, "$.week.adherence")).isEqualTo("adherence 1 of 4");
+  }
+
+  private void logThursdayBoxing() {
     assertThat(
             mvc.post()
                 .uri("/api/sessions/thu-boxing/2026-12-17/log")
@@ -99,6 +155,11 @@ class HomeApiIT {
                 .contentType(MediaType.APPLICATION_JSON)
                 .content("{\"effort\": 8, \"minutes\": 60, \"sessionType\": \"Conditioning\"}"))
         .hasStatusOk();
+  }
+
+  @Test
+  void showsTheLoggedSessionAndTheProposalItBrings() {
+    logThursdayBoxing();
 
     String home = home();
 

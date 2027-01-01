@@ -51,7 +51,6 @@ class WeekPlanController {
   String home(Model model) {
     AthleteId athlete = athletes.soleAthlete();
     HomeView home = views.home(athlete);
-    LocalDate monday = home.now().toLocalDate().with(previousOrSame(DayOfWeek.MONDAY));
 
     model.addAttribute("greeting", home.greeting());
     model.addAttribute("next", home.next());
@@ -59,13 +58,7 @@ class WeekPlanController {
     model.addAttribute("strip", home.days());
     model.addAttribute("today", home.today());
     model.addAttribute("coming", home.coming());
-    model.addAttribute(
-        "adherence",
-        logbook.weeklyStats(athlete, home.now()).stream()
-            .filter(stats -> stats.monday().equals(monday) && stats.planned() > 0)
-            .findFirst()
-            .map(stats -> "adherence " + stats.completed() + " of " + stats.planned())
-            .orElse("nothing planned so far"));
+    model.addAttribute("adherence", home.adherence());
     return "home";
   }
 

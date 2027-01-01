@@ -97,7 +97,7 @@ class SessionLoopE2EIT {
   }
 
   private void removeOneSetOfTodaysSquat(Page page) {
-    page.getByRole(AriaRole.LINK).filter(withText("Gym · Full Body")).click();
+    sessionCard(page, "Gym · Full Body").click();
     // Home lists a Back squat too, so wait until the occurrence replaces it.
     assertThat(heading(page, "Gym · Full Body")).isVisible();
     Locator squat = exercise(page, "Back squat");
@@ -117,7 +117,7 @@ class SessionLoopE2EIT {
 
   private void skipSaturdaysUpper(Page page) {
     link(page, "← Home").click();
-    Locator upper = page.getByRole(AriaRole.LINK).filter(withText("Gym · Upper"));
+    Locator upper = sessionCard(page, "Gym · Upper");
     upper.click();
 
     button(page, "I won't do it").click();
@@ -145,7 +145,8 @@ class SessionLoopE2EIT {
   }
 
   private void openTodaysBoxing(Page page) {
-    assertThat(heading(page, "Thursday 17 December")).isVisible();
+    assertThat(page.getByText("Thursday 17 December")).isVisible();
+    assertThat(heading(page, "Today: Gym · Full Body at 17:00")).isVisible();
     Locator today =
         page.locator("section").filter(new Locator.FilterOptions().setHas(heading(page, "Today")));
     assertThat(today.getByRole(AriaRole.LINK)).hasCount(2);
@@ -194,10 +195,7 @@ class SessionLoopE2EIT {
 
   private void decideOnFullBody(Page page) {
     link(page, "← Home").click();
-    page.getByRole(AriaRole.LINK)
-        .filter(withText("Gym · Full Body"))
-        .filter(withText("17:00"))
-        .click();
+    sessionCard(page, "Gym · Full Body").filter(withText("17:00")).click();
     assertThat(heading(page, "Exchange")).isVisible();
     assertThat(heading(page, "Cut intensity")).isVisible();
     screenshot(page, "occurrence.png");
@@ -225,6 +223,11 @@ class SessionLoopE2EIT {
     assertThat(exercise(page, "Back squat")).containsText("4 × 72% 1RM");
     assertThat(heading(page, "Exchange")).hasCount(0);
     assertThat(heading(page, "Cut intensity")).hasCount(0);
+  }
+
+  /** A Session under Today or Coming up; the headline and the week strip name it too. */
+  private static Locator sessionCard(Page page, String title) {
+    return page.locator("section").getByRole(AriaRole.LINK).filter(withText(title));
   }
 
   /** An exercise's row: the steps are list items too, but theirs hold buttons or lists. */

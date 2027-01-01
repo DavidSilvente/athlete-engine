@@ -63,11 +63,20 @@ public class HomeViews {
             .map(occurrence -> next(occurrence, week, today))
             .orElse(null),
         decision(week).orElse(null),
+        adherence(athlete, now, monday),
         days,
         days.get(todayIndex),
         days.subList(todayIndex + 1, days.size()).stream()
             .filter(day -> !day.sessions().isEmpty())
             .toList());
+  }
+
+  private String adherence(AthleteId athlete, LocalDateTime now, LocalDate monday) {
+    return logbook.weeklyStats(athlete, now).stream()
+        .filter(stats -> stats.monday().equals(monday) && stats.planned() > 0)
+        .findFirst()
+        .map(stats -> "adherence " + stats.completed() + " of " + stats.planned())
+        .orElse("nothing planned so far");
   }
 
   private static NextView next(SessionOccurrence occurrence, Evaluation week, LocalDate today) {
@@ -78,7 +87,7 @@ public class HomeViews {
             : date.equals(today.plusDays(1)) ? "Tomorrow" : Labels.day(date);
     String title = Labels.title(occurrence.planned(), week.effectiveContent(occurrence.key()));
     return new NextView(
-        Labels.path(occurrence.key()), day + ": " + title + " at " + occurrence.planned().time());
+        occurrence.key(), day + ": " + title + " at " + occurrence.planned().time());
   }
 
   /** What the Athlete has pending: Sessions to log first, otherwise Adjustments to decide. */
@@ -195,6 +204,7 @@ public class HomeViews {
    * @param now the instant it shows
    * @param next the next occurrence to do, or null
    * @param decision what is pending, or null
+   * @param adherence the completed Sessions of this week out of the planned ones
    * @param days Monday to Sunday of this week
    * @param coming the days after today that have Sessions
    */
@@ -203,11 +213,17 @@ public class HomeViews {
       String greeting,
       NextView next,
       DecisionView decision,
+      String adherence,
       List<DayView> days,
       DayView today,
       List<DayView> coming) {}
 
-  public record NextView(String path, String headline) {}
+  public record NextView(OccurrenceKey key, String headline) {
+
+    public String path() {
+      return Labels.path(key);
+    }
+  }
 
   /**
    * What is pending.

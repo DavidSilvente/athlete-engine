@@ -3,12 +3,39 @@ import type { Adjustment, Home, Occurrence } from '@/api/types'
 
 export const home: Home = {
   greeting: 'Thursday 17 December',
+  next: {
+    headline: 'Today: Gym · Full Body at 17:00',
+    sessionId: 'thu-full-body',
+    date: '2026-12-17',
+  },
   decision: {
     title: 'Log first',
     line: '1 Session to log before the engine proposes anything',
     action: 'Log it',
     sessionId: 'tue-boxing',
     date: '2026-12-15',
+  },
+  week: {
+    adherence: 'adherence 1 of 4',
+    days: [
+      {
+        date: '2026-12-17',
+        weekday: 'Thu',
+        dayOfMonth: 17,
+        today: true,
+        marks: [
+          { title: 'Boxing', kind: 'Fixed', logged: true },
+          { title: 'Gym · Full Body', kind: 'prescribed', logged: false },
+        ],
+      },
+      {
+        date: '2026-12-18',
+        weekday: 'Fri',
+        dayOfMonth: 18,
+        today: false,
+        marks: [{ title: 'Football · Match', kind: 'Unplanned', logged: true }],
+      },
+    ],
   },
   today: {
     date: '2026-12-17',
