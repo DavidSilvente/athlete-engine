@@ -1,4 +1,4 @@
-// JSON adapter and host of the React SPA (ADR 0009). It reuses the rules and wording of the pages.
+// JSON adapter and host of the React SPA (ADR 0009). It reuses the rules and wording of web.
 plugins { id("spring-conventions") }
 
 dependencies {

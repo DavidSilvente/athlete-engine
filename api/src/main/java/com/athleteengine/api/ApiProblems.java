@@ -10,7 +10,7 @@ import org.springframework.http.converter.HttpMessageNotReadableException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
 
-/** The API's refusals as Problem Details (RFC 9457), with the message the page shows. */
+/** The API's refusals as Problem Details (RFC 9457), with the message for the Athlete. */
 @RestControllerAdvice(
     assignableTypes = {
       OccurrenceApiController.class,

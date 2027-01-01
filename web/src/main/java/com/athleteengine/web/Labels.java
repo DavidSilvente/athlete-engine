@@ -7,7 +7,6 @@ import com.athleteengine.engine.Intensity;
 import com.athleteengine.engine.Intensity.PercentOfOneRepMax;
 import com.athleteengine.engine.Intensity.RepsInReserve;
 import com.athleteengine.engine.IntensityCut;
-import com.athleteengine.engine.OccurrenceKey;
 import com.athleteengine.engine.PlannedSession;
 import com.athleteengine.engine.PrescribedExercise;
 import com.athleteengine.engine.PrescribedSession;
@@ -22,7 +21,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Optional;
 
-/** How the pages name days, Sessions and Prescriptions. */
+/** How the screens name days, Sessions and Prescriptions. */
 public final class Labels {
 
   private static final DateTimeFormatter DAY =
@@ -35,7 +34,7 @@ public final class Labels {
     return DAY.format(date);
   }
 
-  /** A demand axis, as accumulation.html names it. */
+  /** A demand axis, as the screens name it. */
   public static String axis(Axis axis) {
     return switch (axis) {
       case SYSTEMIC -> "Systemic";
@@ -44,7 +43,7 @@ public final class Labels {
     };
   }
 
-  /** The Lever of an Adjustment, as the pages name it. */
+  /** The Lever of an Adjustment, as the screens name it. */
   static String lever(Adjustment adjustment) {
     return switch (adjustment) {
       case SessionExchange exchange -> "Exchange";
@@ -86,11 +85,6 @@ public final class Labels {
                 : Optional.empty())
         .map(Labels::exercises)
         .orElse(List.of());
-  }
-
-  /** The page of a Session occurrence, e.g. "/sessions/thu-boxing/2026-12-17". */
-  static String path(OccurrenceKey key) {
-    return "/sessions/" + key.plannedSessionId() + "/" + key.date();
   }
 
   static List<ExerciseView> exercises(Prescription prescription) {

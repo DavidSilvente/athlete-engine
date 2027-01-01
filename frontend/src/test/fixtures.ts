@@ -140,7 +140,7 @@ export const cutVolume: Adjustment = {
   },
   label: 'Cut volume',
   occurrences: ['Thu 17 Dec Gym · Full Body'],
-  reason: '…the engine’s reason, as the page shows it…',
+  reason: '…the engine’s reason…',
   proposed: [
     { name: 'Back squat', dose: '3 × 80% 1RM' },
     { name: 'Romanian deadlift', dose: '2 × RIR 2' },

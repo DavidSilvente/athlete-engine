@@ -17,7 +17,7 @@ import java.util.List;
 import java.util.Optional;
 import org.springframework.stereotype.Component;
 
-/** Logs an Unplanned session as entered on its page or sent to the API, and what it offers. */
+/** Logs an Unplanned session as entered, and offers what to choose from. */
 @Component
 public class UnplannedLogger {
 

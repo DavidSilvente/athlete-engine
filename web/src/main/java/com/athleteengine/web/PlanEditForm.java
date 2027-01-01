@@ -13,10 +13,8 @@ import java.time.DateTimeException;
 import java.time.DayOfWeek;
 import java.time.LocalDateTime;
 import java.time.LocalTime;
-import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
-import org.springframework.util.MultiValueMap;
 
 /** Keeps the submitted text separate from the domain values we validate at save time. */
 public record PlanEditForm(
@@ -44,40 +42,6 @@ public record PlanEditForm(
         prescribed == null
             ? List.of()
             : prescribed.prescription().exercises().stream().map(ExerciseRow::from).toList());
-  }
-
-  static PlanEditForm submitted(MultiValueMap<String, String> form) {
-    var columns =
-        List.of("name", "region", "sets", "intensityKind", "intensity").stream()
-            .map(key -> form.getOrDefault(key, List.of()))
-            .toList();
-    int count = columns.stream().mapToInt(List::size).max().orElse(0);
-    List<ExerciseRow> rows = new ArrayList<>();
-    for (int i = 0; i < count; i++) {
-      rows.add(
-          new ExerciseRow(
-              at(columns.get(0), i),
-              at(columns.get(1), i),
-              at(columns.get(2), i),
-              at(columns.get(3), i),
-              at(columns.get(4), i)));
-    }
-    return new PlanEditForm(
-        value(form, "base"),
-        value(form, "session"),
-        value(form, "choice"),
-        value(form, "day"),
-        value(form, "time"),
-        value(form, "minutes"),
-        rows);
-  }
-
-  private static String at(List<String> values, int index) {
-    return index < values.size() ? values.get(index) : "";
-  }
-
-  static String value(MultiValueMap<String, String> form, String key) {
-    return form.getFirst(key) == null ? "" : form.getFirst(key);
   }
 
   Optional<LocalDateTime> baseVersion() {

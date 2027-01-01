@@ -1,27 +1,27 @@
 # Session loop API
 
-The JSON API the SPA (`/app/`, ADR 0009) uses for the Session loop: Home, a Session occurrence, and the writes on it (log, skip, remove one set, accept, reject). It applies the same rules as the Thymeleaf pages (`WeekPlanController`, `SessionOccurrenceController`) and answers with the same messages. Issue #101, `odd/tasks/spa-frontend.md` S3 and S6.
+The JSON API the SPA (`/app/`, ADR 0009) uses for the Session loop: Home, a Session occurrence, and the writes on it (log, skip, remove one set, accept, reject). Its conventions apply to the other contracts in this folder too. Issue #101.
 
 ## Conventions
 
 | Topic | Rule |
 | --- | --- |
-| Base path | `/api`, same origin as the pages. |
+| Base path | `/api`, same origin as the SPA. |
 | Authentication | The session cookie from the sign-in form. Signed out, every `/api/**` request answers `401` with no body and no `Location`. |
 | CSRF | Every `POST` sends the value of the `XSRF-TOKEN` cookie in the `X-XSRF-TOKEN` header. A `POST` without it answers `403`. The SPA treats `401` and `403` without a session the same way: go to `/login`. |
 | Request cache | `/api/**` is never saved as the page to return to after sign-in, so signing in never lands on a JSON URL. |
 | Bodies | `application/json`, UTF-8. Dates are ISO `YYYY-MM-DD`, times `HH:mm` in the Athlete's zone. |
-| Display text | Fields named `day`, `title`, `label`, `headline`, `reason`, `logged`, `change`, `dose` are English text the server formats exactly as the pages do (`Labels`). The SPA shows them as they are and never rebuilds them. |
+| Display text | Fields named `day`, `title`, `label`, `headline`, `reason`, `logged`, `change`, `dose` are English text the server formats (`Labels`). The SPA shows them as they are and never rebuilds them. |
 | Writes | A successful write answers `200` with the Session occurrence in its new state, re-evaluated now, so the SPA needs no second request. Writes that may change other occurrences (log, skip, accept, reject, remove one set) also make the SPA's Home stale. |
-| Errors | `application/problem+json` (RFC 9457). `detail` is the exact message the page shows today. |
+| Errors | `application/problem+json` (RFC 9457). `detail` is the message for the Athlete. |
 
 ### Error statuses
 
-| Status | When | The page today |
-| --- | --- | --- |
-| `400` | The input is invalid. Nothing is stored. | Re-renders with `error` and the values entered. |
-| `404` | The planned Session has no occurrence on that date. | Renders `not-found`. |
-| `409` | The occurrence's state refuses the write (already logged, skipped, not started, no longer proposed). Nothing is stored. | Re-renders in its current state with `notice`. |
+| Status | When |
+| --- | --- |
+| `400` | The input is invalid. Nothing is stored. |
+| `404` | The planned Session has no occurrence on that date. |
+| `409` | The occurrence's state refuses the write (already logged, skipped, not started, no longer proposed). Nothing is stored. |
 
 A Problem body:
 
@@ -147,7 +147,7 @@ The next Session, the one decision waiting for the Athlete, the week at a glance
 | `coming` | The following days of the week that have Sessions, in order. |
 | `status` | `"Logged"`, `"Skipped"` or `""`. |
 | `chip` | The status, or `"Proposal"` when an Adjustment changes the occurrence, `"Adjusted"` or `"Planned"`. |
-| `logged` | The page's logged line, or `null`. For an Unplanned session: `"effort N · load L"` or `"effort not logged"`. |
+| `logged` | The logged line, or `null`. For an Unplanned session: `"effort N · load L"` or `"effort not logged"`. |
 
 ---
 
@@ -240,16 +240,16 @@ An occurrence with a proposal that changes it (`thu-full-body` after logging `th
 | Field | Meaning |
 | --- | --- |
 | `status` | `"open"`, `"logged"` or `"skipped"`. |
-| `logged` | E.g. `"effort 8, 60 min, Boxing · Conditioning · load 480"`; the page shows it as "Logged: …". `null` unless logged. |
+| `logged` | E.g. `"effort 8, 60 min, Boxing · Conditioning · load 480"`; the SPA shows it as "Logged: …". `null` unless logged. |
 | `canLog` | Open and started. `canSkip`: open. |
 | `change` | `"Exchanged: planned as …"` or `"Adjusted: an accepted Adjustment changed the planned Prescription"`, or `null`. |
-| `reduced` | The Athlete removed one set for this Session only; the page says "Adjusted: You removed one set for this Session only." |
-| `adjustmentsNotShown` | A non-fixed occurrence before last week; the page says "Adjustments are not shown for occurrences before last week". |
+| `reduced` | The Athlete removed one set for this Session only; the SPA says "Adjusted: You removed one set for this Session only." |
+| `adjustmentsNotShown` | A non-fixed occurrence before last week; the SPA says "Adjustments are not shown for occurrences before last week". |
 | `sessionTypes` | Names of the Session types the log may choose; empty unless `fixed`. |
 | `removeSetChoices` | `[{ "exercise": "…", "name": "…", "dose": "…" }]`: the exercises one set can be removed from, only while open and not started; send `exercise` to remove-set. |
-| `accumulation` | The "Before this Session" evidence. Non-empty only while open and not started (the page shows it when `canSkip` and not `canLog`). `label` is the axis as the page writes it; `sustained` is `previous >= 2`. |
+| `accumulation` | The "Before this Session" evidence. Non-empty only while open and not started (`canSkip` and not `canLog`). `label` is the name of the axis; `sustained` is `previous >= 2`. |
 | `missingLogs` | "Log first": Sessions to log before the engine proposes anything. `sessionId`/`date` are `null` for an incomplete log of an Unplanned session. |
-| `adjustments.forThis` / `.other` | The proposals that change this occurrence, and the other proposals for the next 24 h. None is hidden. `key` is what accept and reject send back (ADR 0008); its first occurrence is the target. `label` is "Exchange", "Cut volume" or "Cut intensity". `occurrences` are display lines (the page joins them with " ⇄ "). `comparison` is empty unless the proposal changes this occurrence; then `proposed` pairs with it by position. |
+| `adjustments.forThis` / `.other` | The proposals that change this occurrence, and the other proposals for the next 24 h. None is hidden. `key` is what accept and reject send back (ADR 0008); its first occurrence is the target. `label` is "Exchange", "Cut volume" or "Cut intensity". `occurrences` are display lines (the SPA joins them with " ⇄ "). `comparison` is empty unless the proposal changes this occurrence; then `proposed` pairs with it by position. |
 
 ### 404
 
@@ -290,7 +290,7 @@ Defining a new Session type (Fixed sessions only):
 
 The occurrence with `status: "logged"`, e.g. `"logged": "effort 8, 60 min, Boxing · Conditioning · load 480"`.
 
-### 400, checked in this order (the page's order)
+### 400, checked in this order
 
 Each row is the answer when it is the only problem. With several, the first row in this order answers. The occurrence's state (409) is checked after the Fixed-session row and before `minutes` 0 and `effort` 11.
 
@@ -306,7 +306,7 @@ Each row is the answer when it is the only problem. With several, the first row 
 | A Fixed session without a Session type | `thu-boxing on 2026-12-17 is a Fixed session: log its Session type` |
 | `minutes` 0 | `minutes must be at least 1: 0` |
 | `effort` 11 | `effort must be on the CR-10 scale: 11` |
-| A body that is not readable JSON of this shape (malformed, wrong types) | `The request body could not be read.` (the only message the pages have no equivalent for) |
+| A body that is not readable JSON of this shape (malformed, wrong types) | `The request body could not be read.` |
 
 ### 409
 
@@ -322,7 +322,7 @@ Each row is the answer when it is the only problem. With several, the first row 
 
 ## POST /api/sessions/{sessionId}/{date}/skip
 
-Marks the occurrence as skipped ("I didn't do it" / "I won't do it"). No body. The page's `back` parameter has no API equivalent: the SPA navigates itself.
+Marks the occurrence as skipped ("I didn't do it" / "I won't do it"). No body.
 
 ### 200
 
@@ -358,7 +358,7 @@ The occurrence with `reduced: true` and the exercise's dose one set lower.
 
 | Input | `detail` |
 | --- | --- |
-| `exercise` missing or blank | `Choose one exercise for this Session only.` (new message; the page's form always sends one) |
+| `exercise` missing or blank | `Choose one exercise for this Session only.` |
 
 ### 409
 
@@ -372,7 +372,7 @@ The occurrence with `reduced: true` and the exercise's dose one set lower.
 
 ## POST /api/sessions/{sessionId}/{date}/adjustments/accept
 
-Accepts the proposal named by `key`. The path names the occurrence whose page the Athlete decides from; the answer is that occurrence.
+Accepts the proposal named by `key`. The path names the occurrence the Athlete decides from; the answer is that occurrence.
 
 ### Request
 
@@ -431,7 +431,7 @@ Rejects the proposal named by `key`, with the Athlete's optional reason ("Why no
 }
 ```
 
-`reason` is optional. It is trimmed; blank counts as no reason. As today, the server sets no length limit; the SPA's field allows 500 characters, like the page's.
+`reason` is optional. It is trimmed; blank counts as no reason. The server sets no length limit; the SPA's field allows 500 characters.
 
 ### 200, 400, 409, 404
 

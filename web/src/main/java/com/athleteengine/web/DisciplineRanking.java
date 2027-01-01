@@ -11,7 +11,7 @@ import java.util.Optional;
 import java.util.TreeMap;
 import org.springframework.stereotype.Component;
 
-/** The Athlete's Discipline priority, as shown on its page or by the API, and saved from either. */
+/** The Athlete's Discipline priority, as shown and as entered. */
 @Component
 public class DisciplineRanking {
 

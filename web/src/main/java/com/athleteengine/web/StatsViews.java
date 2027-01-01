@@ -23,9 +23,8 @@ import java.util.stream.Collectors;
 import org.springframework.stereotype.Component;
 
 /**
- * What the weekly stats page and the API show: what to watch out for, this week's Sessions and
- * load, and earlier weeks, newest first. Every number is a count or a sum of logged facts (ADR
- * 0001).
+ * What the weekly stats show: what to watch out for, this week's Sessions and load, and earlier
+ * weeks, newest first. Every number is a count or a sum of logged facts (ADR 0001).
  */
 @Component
 public class StatsViews {
@@ -210,12 +209,7 @@ public class StatsViews {
       TrainingView training) {}
 
   /** A pending Adjustment: its Lever and target Session, and the engine's reason. */
-  public record AlertView(String line, String reason, OccurrenceKey key) {
-
-    public String path() {
-      return Labels.path(key);
-    }
-  }
+  public record AlertView(String line, String reason, OccurrenceKey key) {}
 
   public record DayHeader(String letter, String name) {}
 

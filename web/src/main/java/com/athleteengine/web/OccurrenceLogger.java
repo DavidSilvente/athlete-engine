@@ -13,7 +13,7 @@ import java.util.Optional;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.support.TransactionOperations;
 
-/** Logs a Session occurrence as entered on its page or sent to the API. */
+/** Logs a Session occurrence as entered. */
 @Component
 public class OccurrenceLogger {
 

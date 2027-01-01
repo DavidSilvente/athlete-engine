@@ -10,7 +10,7 @@ import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
-/** The Discipline priority (docs/api/priority.md), under the same rules as its page. */
+/** The Discipline priority (docs/api/priority.md). */
 @RestController
 @RequestMapping("/api/priority")
 class PriorityApiController {

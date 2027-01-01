@@ -1,6 +1,6 @@
 # Discipline priority API
 
-`GET` and `POST /api/priority`, for the SPA's `/app/priority`. The conventions (401, CSRF header, Problem Details) are those of [session-loop.md](session-loop.md). The rules and messages are the `/priority` page's (`DisciplineRanking`).
+`GET` and `POST /api/priority`, for the SPA's `/app/priority`. The conventions (401, CSRF header, Problem Details) are those of [session-loop.md](session-loop.md). `DisciplineRanking` holds the rules.
 
 ## GET /api/priority
 

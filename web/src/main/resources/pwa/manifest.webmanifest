@@ -1,9 +1,10 @@
 {
+  "id": "/",
   "name": "Athlete Engine",
   "short_name": "Athlete",
   "description": "Adjusts your multi-discipline training Plan to the load you actually accumulate.",
-  "start_url": "/",
-  "scope": "/",
+  "start_url": "/app/",
+  "scope": "/app/",
   "display": "standalone",
   "background_color": "#f3f4f8",
   "theme_color": "#f3f4f8",

@@ -13,7 +13,7 @@ import java.time.LocalDateTime;
 import java.util.List;
 import org.springframework.stereotype.Component;
 
-/** The accumulation evidence shown before a Session, on its page and in the API. */
+/** The accumulation evidence shown before a Session. */
 @Component
 public class AccumulationEvidence {
 

@@ -189,7 +189,7 @@ class OccurrenceApiController {
         view.adjustmentsNotShown(),
         view.sessionTypes(),
         view.choices().stream().map(choice -> choice(view, choice)).toList(),
-        // As the page: only while the occurrence is open and has not started.
+        // Only while the occurrence is open and has not started.
         view.canSkip() && !view.canLog()
             ? accumulation.before(key).stream().map(OccurrenceApiController::signal).toList()
             : List.of(),

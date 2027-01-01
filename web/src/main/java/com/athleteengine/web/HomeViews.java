@@ -24,7 +24,7 @@ import java.util.Locale;
 import java.util.Optional;
 import org.springframework.stereotype.Component;
 
-/** What the home page, this week's Plan and the API show of the week's days. */
+/** What Home and this week's Plan show of the week's days. */
 @Component
 public class HomeViews {
 
@@ -54,7 +54,6 @@ public class HomeViews {
     List<DayView> days = days(athlete, week, occurrences, monday);
     int todayIndex = today.getDayOfWeek().getValue() - 1;
     return new HomeView(
-        now,
         GREETING.format(today),
         occurrences.stream()
             .filter(occurrence -> occurrence.start().isAfter(now))
@@ -210,9 +209,8 @@ public class HomeViews {
   }
 
   /**
-   * What the home page shows.
+   * What Home shows.
    *
-   * @param now the instant it shows
    * @param next the next occurrence to do, or null
    * @param decision what is pending, or null
    * @param adherence the completed Sessions of this week out of the planned ones
@@ -220,7 +218,6 @@ public class HomeViews {
    * @param coming the days after today that have Sessions
    */
   public record HomeView(
-      LocalDateTime now,
       String greeting,
       NextView next,
       DecisionView decision,
@@ -229,24 +226,14 @@ public class HomeViews {
       DayView today,
       List<DayView> coming) {}
 
-  public record NextView(OccurrenceKey key, String headline) {
-
-    public String path() {
-      return Labels.path(key);
-    }
-  }
+  public record NextView(OccurrenceKey key, String headline) {}
 
   /**
    * What is pending.
    *
-   * @param key the occurrence to act on; null when nothing can be logged from a page
+   * @param key the occurrence to act on; null when there is none to open
    */
-  public record DecisionView(String title, String line, OccurrenceKey key, String action) {
-
-    public String path() {
-      return key == null ? null : Labels.path(key);
-    }
-  }
+  public record DecisionView(String title, String line, OccurrenceKey key, String action) {}
 
   public record DayView(
       String date,
@@ -276,10 +263,5 @@ public class HomeViews {
       String status,
       String chip,
       String logged,
-      List<ExerciseView> exercises) {
-
-    public String path() {
-      return Labels.path(key);
-    }
-  }
+      List<ExerciseView> exercises) {}
 }

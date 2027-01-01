@@ -14,9 +14,9 @@ These are features to explain, not to build.
 | Evidence | Research note on training load, with inline sources and verification levels | `docs/research/multi-sport-training-load.md` |
 | Domain language | Glossary of terms and invariants | `GLOSSARY.md` |
 | Architecture | Modular monolith. The `engine` is framework-free and `verifyFrameworkFree` enforces it in the build | `build.gradle.kts`, ADR-0003 |
-| Decisions | Eight ADRs | `docs/adr/` |
+| Decisions | Nine ADRs | `docs/adr/` |
 | Infrastructure | PostgreSQL with Flyway, Testcontainers integration tests, Error Prone, Spotless, GitHub Actions CI and a Docker image | `persistence/`, `.github/workflows/ci.yml`, `Dockerfile` |
-| Product | Mobile-first web app (Thymeleaf + htmx), a decide-then-log Session page, a Plan editor, weekly stats and accumulation notices | `web/` |
+| Product | Mobile-first React SPA over a JSON API: a decide-then-log Session screen, a Plan editor, weekly stats and accumulation notices | `frontend/`, `api/`, ADR-0009 |
 
 ## Phase 1 — Make it visible
 

@@ -16,7 +16,7 @@ import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
-/** Logging an Unplanned session (docs/api/unplanned.md), under the same rules as its page. */
+/** Logging an Unplanned session (docs/api/unplanned.md). */
 @RestController
 @RequestMapping("/api/sessions/unplanned")
 class UnplannedApiController {

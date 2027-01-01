@@ -10,8 +10,9 @@ import org.springframework.web.servlet.config.annotation.WebMvcConfigurer;
 import org.springframework.web.servlet.resource.PathResourceResolver;
 
 /**
- * Serves the SPA packaged by {@code :frontend} at /app/ (ADR 0009). A path that names no file gets
- * the SPA's shell, so the SPA routes deep links itself; a missing file stays a 404.
+ * Serves the SPA packaged by {@code :frontend} at /app/ (ADR 0009), where the root leads. A path
+ * that names no file gets the SPA's shell, so the SPA routes deep links itself; a missing file
+ * stays a 404.
  */
 @Configuration(proxyBeanMethods = false)
 class SpaConfiguration implements WebMvcConfigurer {
@@ -20,6 +21,7 @@ class SpaConfiguration implements WebMvcConfigurer {
 
   @Override
   public void addViewControllers(ViewControllerRegistry registry) {
+    registry.addRedirectViewController("/", "/app/");
     registry.addRedirectViewController("/app", "/app/");
     // The resource handler ignores an empty path, so the shell at /app/ is forwarded explicitly.
     registry.addViewController("/app/").setViewName("forward:/app/index.html");

@@ -21,7 +21,7 @@ import java.util.NoSuchElementException;
 import java.util.Optional;
 import org.springframework.stereotype.Component;
 
-/** What the recurring Plan editor page and the API show and save. */
+/** What the recurring Plan editor shows and saves. */
 @Component
 public class PlanEditViews {
 

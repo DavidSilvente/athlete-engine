@@ -18,8 +18,8 @@ import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 /**
- * The recurring Plan editor (docs/api/plan.md), under the same rules as its page. Every write
- * answers with the editor in its new state and an empty form.
+ * The recurring Plan editor (docs/api/plan.md). Every write answers with the editor in its new
+ * state and an empty form.
  */
 @RestController
 @RequestMapping("/api/plan/edit")
@@ -77,7 +77,7 @@ class PlanEditApiController {
     return new ExerciseBody(row.name(), row.region(), row.sets(), row.kind(), row.intensity());
   }
 
-  /** As the page reads a field that was not sent. */
+  /** A field that was not sent counts as empty. */
   private static String text(@Nullable String entered) {
     return Objects.requireNonNullElse(entered, "");
   }

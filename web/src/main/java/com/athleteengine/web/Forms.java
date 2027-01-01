@@ -2,7 +2,7 @@ package com.athleteengine.web;
 
 import java.util.Optional;
 
-/** How the pages read what the Athlete typed into a form. */
+/** How what the Athlete entered is read. */
 final class Forms {
 
   private Forms() {}
@@ -16,16 +16,8 @@ final class Forms {
     }
   }
 
-  /**
-   * The effort and minutes entered on a log form, each parsed as far as it could be: empty when it
-   * was not entered or is not a whole number.
-   */
+  /** The effort and minutes entered to log a Session; empty when not entered. */
   record EffortAndMinutes(Optional<Integer> effort, Optional<Integer> minutes) {
-
-    static EffortAndMinutes parse(Optional<String> effort, Optional<String> minutes) {
-      return new EffortAndMinutes(
-          effort.flatMap(Forms::wholeNumber), minutes.flatMap(Forms::wholeNumber));
-    }
 
     /** Why they cannot be logged, effort first; empty when both are whole numbers. */
     Optional<String> refusal() {

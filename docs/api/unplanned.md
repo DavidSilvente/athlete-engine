@@ -1,6 +1,6 @@
 # Unplanned session API
 
-`GET` and `POST /api/sessions/unplanned`, for the SPA's `/app/sessions/unplanned`. The conventions (401, CSRF header, Problem Details) are those of [session-loop.md](session-loop.md). The rules and messages are the `/sessions/unplanned` page's (`UnplannedLogger`).
+`GET` and `POST /api/sessions/unplanned`, for the SPA's `/app/sessions/unplanned`. The conventions (401, CSRF header, Problem Details) are those of [session-loop.md](session-loop.md). `UnplannedLogger` holds the rules.
 
 ## GET /api/sessions/unplanned
 

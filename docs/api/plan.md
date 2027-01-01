@@ -1,6 +1,6 @@
 # Plan API
 
-The JSON API of this week's Plan (`/app/plan`) and of the recurring Plan editor (`/app/plan/edit`). It applies the same rules as the pages (`WeekPlanController#plan`, `PlanEditController`) and answers with the same messages.
+The JSON API of this week's Plan (`/app/plan`) and of the recurring Plan editor (`/app/plan/edit`). `HomeViews#week` and `PlanEditViews` hold the rules.
 
 Conventions, authentication, CSRF and the Problem Details shape are those of [the Session loop API](session-loop.md).
 
@@ -117,7 +117,7 @@ The recurring Plan as it is now. Without `session`, `form` is empty (to add a Se
 
 Saves one recurring Session: adds it when `session` is `""`, otherwise replaces that one. It takes effect immediately; occurrences already started keep the Plan in force at their start (ADR 0006).
 
-Every field is the **text** the Athlete entered, as the page's form sends it, so that the server refuses it with the page's message. A field left out counts as `""`. A Fixed Session ignores `exercises`.
+Every field is the **text** the Athlete entered, so that the server can say what is wrong with it. A field left out counts as `""`. A Fixed Session ignores `exercises`.
 
 ```json
 {
@@ -143,7 +143,7 @@ Every field is the **text** the Athlete entered, as the page's form sends it, so
 
 ## Refusals of the writes
 
-Nothing is stored. The checks run in the page's order, so invalid input is said before a stale `base`.
+Nothing is stored. Invalid input is refused before a stale `base`.
 
 | Status | `detail` |
 | --- | --- |

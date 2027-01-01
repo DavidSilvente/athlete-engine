@@ -41,7 +41,7 @@ No validated fatigue model exists for strength and boxing combined. Fitness-fati
 | [0004](docs/adr/0004-single-athlete-form-login.md) | Single-Athlete protection is a form login with one configured credential |
 | [0005](docs/adr/0005-decided-adjustments-survive-plan-edits.md) | Decided Adjustments survive Plan edits and lapse when their occurrence leaves the Plan |
 | [0006](docs/adr/0006-plan-edits-apply-forward-only.md) | Plan edits apply forward only |
-| [0007](docs/adr/0007-plain-forms-first-htmx-where-it-earns-its-keep.md) | Plain forms first, htmx only where a partial update earns its keep |
+| [0007](docs/adr/0007-plain-forms-first-htmx-where-it-earns-its-keep.md) | Plain forms first, htmx only where a partial update earns its keep (superseded by 0009) |
 | [0008](docs/adr/0008-proposals-are-not-stored.md) | Proposals are not stored; only decided Adjustments are |
 | [0009](docs/adr/0009-react-spa-over-a-json-api.md) | The PWA becomes a React SPA over a JSON API, served by the same application |
 
@@ -55,8 +55,9 @@ flowchart LR
   app --> persistence
   app --> engine
   app --> api
+  api --> web
   api[api<br/>JSON + SPA host] --> frontend[frontend<br/>React SPA]
-  web[web<br/>Thymeleaf + htmx] --> engine
+  web[web<br/>sign-in, screen content] --> engine
   persistence[persistence<br/>PostgreSQL + Flyway] --> engine
   engine[engine<br/>domain and rules, plain Java]
 ```
@@ -64,13 +65,13 @@ flowchart LR
 | Module | Role |
 |---|---|
 | `engine` | Domain and Adjustment rules. Plain Java; `verifyFrameworkFree` fails the build if it depends on Spring or another module. |
-| `web` | Web adapter: Thymeleaf + htmx PWA, single-Athlete protection. |
-| `api` | Serves the React SPA at `/app/` and, as it grows, the JSON API under `/api` that replaces the Thymeleaf pages flow by flow ([ADR 0009](docs/adr/0009-react-spa-over-a-json-api.md)). |
-| `frontend` | The React + TypeScript SPA (Vite, Tailwind CSS). Gradle runs npm to build, lint and test it, and packages the build into the jar. |
+| `web` | Single-Athlete sign-in, the PWA manifest, and what each screen shows and accepts, in the words the Athlete reads. |
+| `api` | The JSON API under `/api` ([contracts](docs/api/)) and the host of the React SPA at `/app/`, where `/` leads ([ADR 0009](docs/adr/0009-react-spa-over-a-json-api.md)). |
+| `frontend` | The installable React + TypeScript SPA (Vite, Tailwind CSS), the only interface. Gradle runs npm to build, lint and test it, and packages the build into the jar. |
 | `persistence` | Persistence adapter: PostgreSQL, Flyway migrations (schema and the founder's seed), JDBC repositories for the engine's ports. |
 | `app` | Spring Boot application wiring the above. |
 
-The engine defines its repositories as ports; `persistence` implements them and `web` calls the engine. Neither adapter knows the other. [`docs/architecture.md`](docs/architecture.md) shows, step by step, how the engine evaluates the week and how a decision is checked again before it is stored.
+The engine defines its repositories as ports; `persistence` implements them, and `web` and `api` call the engine. Neither side knows the other. [`docs/architecture.md`](docs/architecture.md) shows, step by step, how the engine evaluates the week and how a decision is checked again before it is stored.
 
 ### Start reading here
 
@@ -101,7 +102,7 @@ To ease a single workout, open the upcoming Session and choose an exercise under
 
 ### Edit the recurring Plan
 
-Open **Edit recurring Plan** from **This week** (`/plan`). Add, edit, or remove one recurring Session at a time. Choose an existing Discipline for a Fixed session or an existing Session type for a non-fixed Session. Non-fixed Sessions need at least one exercise; enter its body region, sets, and a target in RIR or % 1RM.
+Open **Edit Plan** from Home, or **Edit recurring Plan** from **This week**. Add, edit, or remove one recurring Session at a time. Choose an existing Discipline for a Fixed session or an existing Session type for a non-fixed Session. Non-fixed Sessions need at least one exercise; enter its body region, sets, and a target in RIR or % 1RM.
 
 Saving creates a new Plan version immediately. Sessions that already started keep the Plan they started with. If someone saved a newer version while the form was open, reload the current Plan before reapplying your changes.
 
