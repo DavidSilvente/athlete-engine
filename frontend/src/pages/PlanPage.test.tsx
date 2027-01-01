@@ -3,6 +3,7 @@ import { fireEvent } from '@testing-library/react'
 import { Link, MemoryRouter } from 'react-router'
 import { afterEach, expect, test, vi } from 'vitest'
 import App from '@/App'
+import { basename } from '@/basename'
 import type { Plan } from '@/api/plan'
 import { mockApi } from '@/test/mockApi'
 import { renderApp } from '@/test/renderApp'
@@ -100,7 +101,7 @@ test('links back and to the other flows', async () => {
 
   await day('Wed 16 Dec')
   const href = (name: string) => screen.getByRole('link', { name }).getAttribute('href')
-  expect(href('← Today')).toBe('/app')
+  expect(href('← Today')).toBe('/app/')
   expect(href('Edit recurring Plan')).toBe('/app/plan/edit')
   expect(href('Weekly stats')).toBe('/app/stats')
   expect(href('Log an Unplanned session')).toBe('/app/sessions/unplanned')
@@ -109,7 +110,7 @@ test('links back and to the other flows', async () => {
 test('scrolls to the day of the address, also when navigating within the app', async () => {
   mockApi({ 'GET /api/plan': { body: plan } })
   render(
-    <MemoryRouter basename="/app" initialEntries={['/app/plan#2026-12-17']}>
+    <MemoryRouter basename={basename} initialEntries={['/app/plan#2026-12-17']}>
       <App />
       <Link to="/plan#2026-12-16">Jump</Link>
     </MemoryRouter>,

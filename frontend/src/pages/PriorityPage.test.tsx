@@ -36,7 +36,7 @@ test("shows the Athlete's Disciplines, unranked to start with", async () => {
       'needs a higher effort to count as hard for a higher-ranked one. An unranked Discipline ' +
       'outranks none and is outranked by none.',
   )
-  expect(screen.getByRole('link', { name: '← Home' }).getAttribute('href')).toBe('/app')
+  expect(screen.getByRole('link', { name: '← Home' }).getAttribute('href')).toBe('/app/')
   expect(disciplines()).toEqual(['Boxing', 'Gym'])
   expect(select('Boxing').value).toBe('')
   expect([...select('Boxing').options].map((option) => option.textContent)).toEqual([

@@ -108,12 +108,14 @@ class SessionLoopE2EIT {
       assertThat(page.getByText("720").first()).isVisible();
       screenshot(page, "stats.png");
 
-      link(page, "← Home").click();
+      link(page, "← This week").click();
+      link(page, "← Today").click();
       link(page, "Priority").click();
       assertThat(page.getByLabel("Boxing")).isVisible();
       screenshot(page, "priority.png");
 
       link(page, "← Home").click();
+      page.waitForURL("**/app/");
       link(page, "Edit Plan").click();
       link(page, "Thursday 17:00 · Gym · Full Body").click();
       assertThat(heading(page, "Edit Session")).isVisible();

@@ -18,12 +18,12 @@ A correct implementation of a wrong rule is still wrong, and passing tests say n
 | Engine tests | 400 tests in 19 classes: 167 example-based, 233 property-style cases |
 | Persistence tests | 55 tests against a real PostgreSQL (Testcontainers) |
 | Application tests | 204 tests against a real PostgreSQL: 201 over HTTP, and 3 that drive the SPA in a phone-sized headless Chromium |
-| SPA tests | 82 component tests (Vitest), plus oxlint |
+| SPA tests | 84 component tests (Vitest), plus oxlint |
 | Error Prone, `-Werror` | Every compiler and Error Prone warning fails the build |
 | Spotless | google-java-format on all Java code |
 | `verifyFrameworkFree` | Fails if the `engine` module depends on Spring or another module, test classpath included |
 
-Counts are from the build of 2027-01-01.
+Counts are from the build of 2027-01-02.
 
 ### Invariants pinned as properties
 

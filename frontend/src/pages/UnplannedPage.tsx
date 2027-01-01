@@ -15,8 +15,11 @@ export default function UnplannedPage() {
   const { data: options, error } = useUnplannedOptions()
   return (
     <>
-      <Link className="inline-flex min-h-11 items-center self-start font-bold text-primary" to="/">
-        ← Home
+      <Link
+        className="inline-flex min-h-11 items-center self-start font-bold text-primary"
+        to="/plan"
+      >
+        ← This week
       </Link>
       <h1 className="text-[1.625rem] leading-tight font-bold">Log an Unplanned session</h1>
       <p className="text-muted-foreground">

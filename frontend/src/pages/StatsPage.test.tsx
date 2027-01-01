@@ -70,12 +70,12 @@ const show = (body: Stats) => {
 const section = (heading: string) =>
   within(screen.getByRole('heading', { name: heading }).closest('section')!)
 
-test('shows the week it covers and leads back Home', async () => {
+test('shows the week it covers and leads back to this week', async () => {
   show(stats)
 
   expect(await screen.findByText(week.range)).toBeDefined()
   expect(screen.getByRole('heading', { level: 1, name: 'Weekly stats' })).toBeDefined()
-  expect(screen.getByRole('link', { name: '← Home' }).getAttribute('href')).toBe('/app')
+  expect(screen.getByRole('link', { name: '← This week' }).getAttribute('href')).toBe('/app/plan')
 })
 
 test('watches out for each pending Adjustment, linking to its occurrence', async () => {

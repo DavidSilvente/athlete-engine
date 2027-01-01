@@ -3,6 +3,7 @@ import { fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { MemoryRouter, useLocation } from 'react-router'
 import { expect, test, vi } from 'vitest'
 import App from '@/App'
+import { basename } from '@/basename'
 import type { UnplannedOptions } from '@/api/unplanned'
 import { mockApi } from '@/test/mockApi'
 
@@ -20,7 +21,7 @@ function Path() {
 
 async function open() {
   render(
-    <MemoryRouter basename="/app" initialEntries={['/app/sessions/unplanned']}>
+    <MemoryRouter basename={basename} initialEntries={['/app/sessions/unplanned']}>
       <App />
       <Path />
     </MemoryRouter>,
@@ -52,7 +53,7 @@ test('starts now and explains what each Demand axis does', async () => {
   expect(
     screen.getByText("A Session that wasn't in the Plan still counts toward your recent load."),
   ).toBeDefined()
-  expect(screen.getByRole('link', { name: '← Home' }).getAttribute('href')).toBe('/app')
+  expect(screen.getByRole('link', { name: '← This week' }).getAttribute('href')).toBe('/app/plan')
   expect(field('Date').value).toBe('2026-12-20')
   expect(field('Started at').value).toBe('09:45')
   expect(field('Minutes').value).toBe('')

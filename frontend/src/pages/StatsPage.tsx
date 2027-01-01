@@ -9,8 +9,11 @@ export default function StatsPage() {
   const { data: stats, error } = useStats()
   return (
     <>
-      <Link className="inline-flex min-h-11 items-center self-start font-bold text-primary" to="/">
-        ← Home
+      <Link
+        className="inline-flex min-h-11 items-center self-start font-bold text-primary"
+        to="/plan"
+      >
+        ← This week
       </Link>
       <div>
         <h1 className="text-[1.625rem] leading-tight font-bold">Weekly stats</h1>
