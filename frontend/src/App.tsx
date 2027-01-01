@@ -10,7 +10,7 @@ export default function App() {
   )
   return (
     <QueryClientProvider client={queryClient}>
-      <main className="mx-auto flex min-h-dvh max-w-lg flex-col gap-4 p-4">
+      <main className="mx-auto flex min-h-dvh max-w-[40rem] flex-col gap-4 px-4.5 pt-5 pb-10">
         <Routes>
           <Route path="/" element={<HomePage />} />
           <Route path="/sessions/:sessionId/:date" element={<OccurrencePage />} />

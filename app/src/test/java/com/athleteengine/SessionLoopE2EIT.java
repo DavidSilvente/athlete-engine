@@ -100,7 +100,7 @@ class SessionLoopE2EIT {
     page.getByRole(AriaRole.LINK).filter(withText("Gym · Full Body")).click();
     // Home lists a Back squat too, so wait until the occurrence replaces it.
     assertThat(heading(page, "Gym · Full Body")).isVisible();
-    Locator squat = page.getByRole(AriaRole.LISTITEM).filter(withText("Back squat"));
+    Locator squat = exercise(page, "Back squat");
     assertThat(squat).containsText("4 × 80% 1RM");
 
     button(page, "Back squat · 4 × 80% 1RM − 1 set").click();
@@ -222,10 +222,16 @@ class SessionLoopE2EIT {
     page.reload();
 
     assertThat(page.getByText(adjusted)).isVisible();
-    assertThat(page.getByRole(AriaRole.LISTITEM).filter(withText("Back squat")))
-        .containsText("4 × 72% 1RM");
+    assertThat(exercise(page, "Back squat")).containsText("4 × 72% 1RM");
     assertThat(heading(page, "Exchange")).hasCount(0);
     assertThat(heading(page, "Cut intensity")).hasCount(0);
+  }
+
+  /** An exercise's row: the steps are list items too, but theirs hold buttons or lists. */
+  private static Locator exercise(Page page, String name) {
+    return page.getByRole(AriaRole.LISTITEM)
+        .filter(withText(name))
+        .filter(new Locator.FilterOptions().setHasNot(page.getByRole(AriaRole.BUTTON)));
   }
 
   private int count(String table) {
