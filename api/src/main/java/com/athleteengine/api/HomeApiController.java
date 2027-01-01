@@ -1,5 +1,8 @@
 package com.athleteengine.api;
 
+import static com.athleteengine.api.DayBodies.day;
+
+import com.athleteengine.api.DayBodies.DayBody;
 import com.athleteengine.engine.AthleteRepository;
 import com.athleteengine.engine.OccurrenceKey;
 import com.athleteengine.web.HomeViews;
@@ -7,9 +10,6 @@ import com.athleteengine.web.HomeViews.DayView;
 import com.athleteengine.web.HomeViews.DecisionView;
 import com.athleteengine.web.HomeViews.HomeView;
 import com.athleteengine.web.HomeViews.NextView;
-import com.athleteengine.web.HomeViews.SessionView;
-import com.athleteengine.web.HomeViews.UnplannedView;
-import com.athleteengine.web.Labels.ExerciseView;
 import java.time.LocalDate;
 import java.util.List;
 import java.util.stream.Stream;
@@ -77,29 +77,6 @@ class HomeApiController {
         key == null ? null : key.date());
   }
 
-  private static DayBody day(DayView day, String label) {
-    return new DayBody(
-        day.date(),
-        label,
-        day.sessions().stream().map(HomeApiController::session).toList(),
-        day.unplanned());
-  }
-
-  private static SessionBody session(SessionView session) {
-    return new SessionBody(
-        session.key().plannedSessionId(),
-        session.key().date(),
-        session.time(),
-        session.minutes(),
-        session.title(),
-        session.badge(),
-        session.fixed(),
-        session.status(),
-        session.chip(),
-        session.logged(),
-        session.exercises());
-  }
-
   record HomeBody(
       String greeting,
       @Nullable NextBody next,
@@ -124,20 +101,4 @@ class HomeApiController {
       String action,
       @Nullable String sessionId,
       @Nullable LocalDate date) {}
-
-  record DayBody(
-      String date, String label, List<SessionBody> sessions, List<UnplannedView> unplanned) {}
-
-  record SessionBody(
-      String sessionId,
-      LocalDate date,
-      String time,
-      long minutes,
-      String title,
-      String badge,
-      boolean fixed,
-      String status,
-      String chip,
-      @Nullable String logged,
-      List<ExerciseView> exercises) {}
 }

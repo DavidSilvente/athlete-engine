@@ -6,6 +6,8 @@ import OccurrencePage from '@/pages/OccurrencePage'
 import StatsPage from '@/pages/StatsPage'
 import PriorityPage from '@/pages/PriorityPage'
 import UnplannedPage from '@/pages/UnplannedPage'
+import PlanEditPage from '@/pages/PlanEditPage'
+import PlanPage from '@/pages/PlanPage'
 
 export default function App() {
   const [queryClient] = useState(
@@ -20,6 +22,8 @@ export default function App() {
           <Route path="/stats" element={<StatsPage />} />
           <Route path="/priority" element={<PriorityPage />} />
           <Route path="/sessions/unplanned" element={<UnplannedPage />} />
+          <Route path="/plan" element={<PlanPage />} />
+          <Route path="/plan/edit" element={<PlanEditPage />} />
         </Routes>
       </main>
     </QueryClientProvider>

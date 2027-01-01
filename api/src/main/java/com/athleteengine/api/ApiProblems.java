@@ -1,5 +1,6 @@
 package com.athleteengine.api;
 
+import com.athleteengine.engine.PlanEditConflictException;
 import jakarta.servlet.http.HttpServletRequest;
 import java.net.URI;
 import java.util.NoSuchElementException;
@@ -13,6 +14,7 @@ import org.springframework.web.bind.annotation.RestControllerAdvice;
 @RestControllerAdvice(
     assignableTypes = {
       OccurrenceApiController.class,
+      PlanEditApiController.class,
       PriorityApiController.class,
       UnplannedApiController.class
     })
@@ -37,6 +39,11 @@ class ApiProblems {
 
   @ExceptionHandler(IllegalStateException.class)
   ProblemDetail conflict(IllegalStateException e, HttpServletRequest request) {
+    return problem(HttpStatus.CONFLICT, e.getMessage(), request);
+  }
+
+  @ExceptionHandler(PlanEditConflictException.class)
+  ProblemDetail stalePlan(PlanEditConflictException e, HttpServletRequest request) {
     return problem(HttpStatus.CONFLICT, e.getMessage(), request);
   }
 

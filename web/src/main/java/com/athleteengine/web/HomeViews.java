@@ -134,8 +134,19 @@ public class HomeViews {
     return number + " " + noun + (number == 1 ? "" : "s");
   }
 
+  /** Monday to Sunday of this week. */
+  public List<DayView> week(AthleteId athlete) {
+    LocalDateTime now = LocalDateTime.now(clock);
+    LocalDate monday = now.toLocalDate().with(previousOrSame(DayOfWeek.MONDAY));
+    return days(
+        athlete,
+        logbook.evaluate(athlete, now),
+        plans.history(athlete).occurrencesBetween(monday, monday.plusWeeks(1)),
+        monday);
+  }
+
   /** The seven days from {@code monday}, each with its occurrences and Unplanned sessions. */
-  List<DayView> days(
+  private List<DayView> days(
       AthleteId athlete, Evaluation week, List<SessionOccurrence> occurrences, LocalDate monday) {
     List<LoggedSession> unplanned =
         logbook.unplannedSessionsBetween(

@@ -19,7 +19,7 @@ import java.util.Optional;
 import org.springframework.util.MultiValueMap;
 
 /** Keeps the submitted text separate from the domain values we validate at save time. */
-record PlanEditForm(
+public record PlanEditForm(
     String base,
     String session,
     String choice,
@@ -122,8 +122,9 @@ record PlanEditForm(
     }
   }
 
-  record ExerciseRow(String name, String region, String sets, String kind, String intensity) {
-    static ExerciseRow blank() {
+  public record ExerciseRow(
+      String name, String region, String sets, String kind, String intensity) {
+    public static ExerciseRow blank() {
       return new ExerciseRow("", "", "", "", "");
     }
 

@@ -1,19 +1,8 @@
 package com.athleteengine.web;
 
-import static java.time.temporal.TemporalAdjusters.previousOrSame;
-
 import com.athleteengine.engine.AthleteId;
 import com.athleteengine.engine.AthleteRepository;
-import com.athleteengine.engine.Evaluation;
-import com.athleteengine.engine.Logbook;
-import com.athleteengine.engine.PlanRepository;
-import com.athleteengine.engine.SessionOccurrence;
 import com.athleteengine.web.HomeViews.HomeView;
-import java.time.Clock;
-import java.time.DayOfWeek;
-import java.time.LocalDate;
-import java.time.LocalDateTime;
-import java.util.List;
 import org.springframework.stereotype.Controller;
 import org.springframework.ui.Model;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -29,21 +18,10 @@ import org.springframework.web.bind.annotation.GetMapping;
 class WeekPlanController {
 
   private final AthleteRepository athletes;
-  private final PlanRepository plans;
-  private final Logbook logbook;
-  private final Clock clock;
   private final HomeViews views;
 
-  WeekPlanController(
-      AthleteRepository athletes,
-      PlanRepository plans,
-      Logbook logbook,
-      Clock clock,
-      HomeViews views) {
+  WeekPlanController(AthleteRepository athletes, HomeViews views) {
     this.athletes = athletes;
-    this.plans = plans;
-    this.logbook = logbook;
-    this.clock = clock;
     this.views = views;
   }
 
@@ -64,12 +42,7 @@ class WeekPlanController {
 
   @GetMapping("/plan")
   String plan(Model model) {
-    AthleteId athlete = athletes.soleAthlete();
-    Evaluation week = logbook.evaluate(athlete, LocalDateTime.now(clock));
-    LocalDate monday = LocalDate.now(clock).with(previousOrSame(DayOfWeek.MONDAY));
-    List<SessionOccurrence> occurrences =
-        plans.history(athlete).occurrencesBetween(monday, monday.plusWeeks(1));
-    model.addAttribute("days", views.days(athlete, week, occurrences, monday));
+    model.addAttribute("days", views.week(athletes.soleAthlete()));
     return "plan";
   }
 }
