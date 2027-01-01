@@ -17,12 +17,13 @@ A correct implementation of a wrong rule is still wrong, and passing tests say n
 |---|---|
 | Engine tests | 400 tests in 19 classes: 167 example-based, 233 property-style cases |
 | Persistence tests | 55 tests against a real PostgreSQL (Testcontainers) |
-| Application tests | 138 end-to-end tests through the web pages, against a real PostgreSQL |
+| Application tests | 204 tests against a real PostgreSQL: 201 over HTTP, and 3 that drive the SPA in a phone-sized headless Chromium |
+| SPA tests | 82 component tests (Vitest), plus oxlint |
 | Error Prone, `-Werror` | Every compiler and Error Prone warning fails the build |
 | Spotless | google-java-format on all Java code |
 | `verifyFrameworkFree` | Fails if the `engine` module depends on Spring or another module, test classpath included |
 
-Counts are from the build of 2026-12-29.
+Counts are from the build of 2027-01-01.
 
 ### Invariants pinned as properties
 
@@ -48,7 +49,7 @@ Another property failed during that work, and the property was wrong, not the co
 ### What the tests do not prove
 
 - **That the Athlete's inputs are right.** Effort ratings and Demand profiles are the Athlete's own judgement. The engine checks that they are well-formed, not that they are accurate.
-- **Behaviour on real devices.** The application tests drive the pages over HTTP. They do not run a mobile browser.
+- **Behaviour on real devices.** The browser tests use a headless Chromium at a phone's screen size. They do not run on a physical phone, in Safari, or as an installed app.
 - **Anything about outcomes.** No test can say whether following a proposal makes the Athlete fresher or stronger. That is the second question.
 
 ## 2. Model validity
