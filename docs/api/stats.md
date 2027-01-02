@@ -9,6 +9,9 @@
 | `logFirst` | The Sessions to log before the engine proposes anything, shaped like Home's `decision`; `null` when none is missing. `sessionId` and `date` are `null` when there is no occurrence to open. |
 | `alerts` | The pending Adjustments; `sessionId` and `date` name the target occurrence. Empty, with `logFirst` `null`, means there is nothing to watch out for. |
 | `week` | This week so far; `null` when nothing was ever planned. |
+| `week.monday`, `week.today` | The first day of the week and the last one it covers. |
+| `week.areas[].axis` | `UPPER_BODY_IMPACT`, `SYSTEMIC` or `LOWER_BODY`. |
+| `week.sessions` | The Logged sessions of the week, planned and Unplanned, from the first to the last. |
 | `week.areas[].cells` | Monday to Sunday: the strongest Session loading the area that day. `level` is `hard`, `moderate` or, with no load, empty like `effort`. |
 | `week.training.heights` | The trend, oldest first, at most six weeks, as percentages of the highest load. `trendLabel` says the same in words. |
 | `week.training.disciplines[].share` | The Discipline's percentage of the week's load. |
@@ -36,10 +39,13 @@ The seeded week of the integration tests, after logging Monday to Thursday of th
   ],
   "week": {
     "range": "Week of Mon 21 Dec · up to Thu 24 Dec",
+    "monday": "2026-12-21",
+    "today": "2026-12-24",
     "days": [{ "letter": "M", "name": "Monday" }],
     "areas": [
       {
         "name": "Systemic",
+        "axis": "SYSTEMIC",
         "cells": [
           { "effort": "", "level": "" },
           { "effort": "8", "level": "hard" }
@@ -47,6 +53,9 @@ The seeded week of the integration tests, after logging Monday to Thursday of th
         "hard": 1,
         "moderate": 0
       }
+    ],
+    "sessions": [
+      { "date": "2026-12-24", "title": "Boxing · Conditioning", "minutes": 60, "effort": 8 }
     ],
     "hardThreshold": 7,
     "hardNote": "Hard = effort 7 or more on a Session type rated High on that area. Last week: upper 2, systemic 2, lower 1.",

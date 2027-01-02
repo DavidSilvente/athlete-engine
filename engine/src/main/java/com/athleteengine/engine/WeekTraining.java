@@ -4,6 +4,7 @@ import static java.util.Objects.requireNonNull;
 
 import com.athleteengine.engine.DemandProfile.Axis;
 import java.time.DayOfWeek;
+import java.time.LocalDateTime;
 import java.util.Collections;
 import java.util.Comparator;
 import java.util.List;
@@ -18,8 +19,10 @@ import java.util.TreeMap;
  *
  * @param hits one per Session and demand axis it loaded
  * @param loadByDiscipline the summed Session load of each Discipline with a load logged, by name
+ * @param sessions the Logged sessions with an effort, from the first to the last
  */
-public record WeekTraining(List<Hit> hits, SortedMap<String, Integer> loadByDiscipline) {
+public record WeekTraining(
+    List<Hit> hits, SortedMap<String, Integer> loadByDiscipline, List<Done> sessions) {
 
   /**
    * How much a Session loaded an axis, weakest first. Hard: its effort reaches the Athlete's hard
@@ -40,8 +43,17 @@ public record WeekTraining(List<Hit> hits, SortedMap<String, Integer> loadByDisc
     }
   }
 
+  /** A Logged session, named after its Session type, or its Discipline when that is unknown. */
+  public record Done(LocalDateTime start, int minutes, String title, int effort) {
+    public Done {
+      requireNonNull(start);
+      requireNonNull(title);
+    }
+  }
+
   public WeekTraining {
     hits = List.copyOf(hits);
+    sessions = sessions.stream().sorted(Comparator.comparing(Done::start)).toList();
     loadByDiscipline = Collections.unmodifiableSortedMap(new TreeMap<>(loadByDiscipline));
   }
 

@@ -378,6 +378,7 @@ public final class Logbook {
       List<LoggedSession> sessions, PlanHistory history, EffectiveWeek week, int hardThreshold) {
     List<WeekTraining.Hit> hits = new ArrayList<>();
     SortedMap<String, Integer> loadByDiscipline = new TreeMap<>();
+    List<WeekTraining.Done> done = new ArrayList<>();
     for (LoggedSession session : sessions) {
       if (session.effort().isEmpty()) {
         continue;
@@ -391,6 +392,12 @@ public final class Logbook {
               .orElseThrow();
       loadByDiscipline.merge(discipline.name(), session.sessionLoad().getAsInt(), Integer::sum);
       int effort = session.effort().getAsInt();
+      done.add(
+          new WeekTraining.Done(
+              session.start(),
+              session.minutes(),
+              type.map(SessionType::displayName).orElse(discipline.name()),
+              effort));
       for (DemandProfile.Axis axis : DemandProfile.Axis.values()) {
         type.flatMap(known -> loadLevel(known, axis, effort >= hardThreshold))
             .ifPresent(level ->
@@ -398,7 +405,7 @@ public final class Logbook {
                     new WeekTraining.Hit(axis, session.start().getDayOfWeek(), effort, level)));
       }
     }
-    return new WeekTraining(hits, loadByDiscipline);
+    return new WeekTraining(hits, loadByDiscipline, done);
   }
 
   /** How a Session of {@code type} loaded {@code axis}, if it did: see {@link WeekTraining}. */

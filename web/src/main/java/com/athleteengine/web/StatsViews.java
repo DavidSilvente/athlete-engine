@@ -58,11 +58,14 @@ public class StatsViews {
     int hardThreshold = athletes.ruleSettings(athlete).hardEffortThreshold();
     return new WeekView(
         "Week of " + Labels.day(current.monday()) + " · up to " + Labels.day(today),
+        current.monday(),
+        today,
         Arrays.stream(DayOfWeek.values()).map(StatsViews::day).toList(),
         List.of(
             area("Upper body / impact", Axis.UPPER_BODY_IMPACT, current.training()),
             area("Systemic", Axis.SYSTEMIC, current.training()),
             area("Lower body", Axis.LOWER_BODY, current.training())),
+        current.training().sessions().stream().map(StatsViews::session).toList(),
         hardThreshold,
         "Hard = effort "
             + hardThreshold
@@ -92,11 +95,16 @@ public class StatsViews {
   private static AreaView area(String name, Axis axis, WeekTraining training) {
     return new AreaView(
         name,
+        axis.name(),
         Arrays.stream(DayOfWeek.values())
             .map(day -> training.strongest(axis, day).map(StatsViews::cell).orElse(CellView.EMPTY))
             .toList(),
         training.hardSessions(axis),
         training.moderateSessions(axis));
+  }
+
+  private static DoneView session(WeekTraining.Done done) {
+    return new DoneView(done.start().toLocalDate(), done.title(), done.minutes(), done.effort());
   }
 
   private static CellView cell(WeekTraining.Hit hit) {
@@ -198,12 +206,16 @@ public class StatsViews {
    * @param range e.g. "Week of Mon 21 Dec · up to Sat 26 Dec"
    * @param days Monday to Sunday
    * @param areas one row per demand axis
+   * @param sessions the Logged sessions with an effort, from the first to the last
    * @param hardThreshold the effort from which a Session is hard
    */
   public record WeekView(
       String range,
+      LocalDate monday,
+      LocalDate today,
       List<DayHeader> days,
       List<AreaView> areas,
+      List<DoneView> sessions,
       int hardThreshold,
       String hardNote,
       TrainingView training) {}
@@ -216,11 +228,15 @@ public class StatsViews {
   /**
    * One demand axis of the week's grid.
    *
+   * @param axis its code, for a client that names it itself
    * @param cells Monday to Sunday
    * @param hard how many hard Sessions loaded the area in the week
    * @param moderate how many Sessions loaded it moderately
    */
-  public record AreaView(String name, List<CellView> cells, int hard, int moderate) {}
+  public record AreaView(String name, String axis, List<CellView> cells, int hard, int moderate) {}
+
+  /** A Logged session of the week. */
+  public record DoneView(LocalDate date, String title, int minutes, int effort) {}
 
   /**
    * One area on one day.

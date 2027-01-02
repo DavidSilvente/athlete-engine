@@ -89,8 +89,20 @@ class StatsApiIT {
     assertThat(JsonPath.<Map<String, Object>>read(stats, "$"))
         .containsOnlyKeys("logFirst", "alerts", "week", "earlier");
     assertThat(JsonPath.<Map<String, Object>>read(stats, "$.week"))
-        .containsOnlyKeys("range", "days", "areas", "hardThreshold", "hardNote", "training")
-        .containsEntry("range", "Week of Mon 14 Dec · up to Thu 17 Dec");
+        .containsOnlyKeys(
+            "range",
+            "monday",
+            "today",
+            "days",
+            "areas",
+            "sessions",
+            "hardThreshold",
+            "hardNote",
+            "training")
+        .containsEntry("range", "Week of Mon 14 Dec · up to Thu 17 Dec")
+        .containsEntry("monday", "2026-12-14")
+        .containsEntry("today", "2026-12-17")
+        .containsEntry("sessions", List.of());
     // Started so far: Monday, Tuesday (×2) and Thursday boxing; none logged.
     assertThat(training(stats))
         .containsOnlyKeys(
@@ -180,6 +192,8 @@ class StatsApiIT {
         .endsWith("Sunday");
     assertThat(JsonPath.<List<String>>read(stats, "$.week.areas[*].name"))
         .containsExactly("Upper body / impact", "Systemic", "Lower body");
+    assertThat(JsonPath.<List<String>>read(stats, "$.week.areas[*].axis"))
+        .containsExactly("UPPER_BODY_IMPACT", "SYSTEMIC", "LOWER_BODY");
     assertThat(cells(stats, 0)).containsExactly("9 hard", "7 hard", "", "8 moderate", "", "", "");
     assertThat(cells(stats, 1)).containsExactly("9 hard", "6 moderate", "", "8 hard", "", "", "");
     assertThat(cells(stats, 2)).containsExactly("9 moderate", "", "", "8 hard", "", "", "");
@@ -196,6 +210,21 @@ class StatsApiIT {
         .isEqualTo(
             "Hard = effort 7 or more on a Session type rated High on that area."
                 + " Last week: upper 2, systemic 2, lower 1.");
+  }
+
+  @Test
+  void listsTheSessionsDoneThisWeekOnly() {
+    logTheWeek();
+
+    assertThat(JsonPath.<List<Object>>read(stats(), "$.week.sessions"))
+        .containsExactly(
+            done("2026-12-14", "Boxing · Sparring", 60, 9),
+            done("2026-12-15", "Boxing · Sparring", 60, 6),
+            done("2026-12-15", "Gym · Upper (aesthetic)", 75, 7),
+            done("2026-12-17", "Boxing · Conditioning", 60, 8));
+
+    clock.moveTo(NEXT_THURSDAY);
+    assertThat(JsonPath.<List<Object>>read(stats(), "$.week.sessions")).isEmpty();
   }
 
   @Test
@@ -292,6 +321,10 @@ class StatsApiIT {
 
     assertThat(JsonPath.<Object>read(stats, "$.week")).isNull();
     assertThat(JsonPath.<List<Object>>read(stats, "$.earlier")).isEmpty();
+  }
+
+  private static Map<String, Object> done(String date, String title, int minutes, int effort) {
+    return Map.of("date", date, "title", title, "minutes", minutes, "effort", effort);
   }
 
   /** Monday to Thursday: two hard boxing Sessions, an easy one and a hard gym one. */
