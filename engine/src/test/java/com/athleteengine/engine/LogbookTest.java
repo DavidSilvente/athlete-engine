@@ -870,6 +870,17 @@ class LogbookTest {
   }
 
   @Test
+  void aLogTurnedIntoASkipHalfwayThroughAReadStillCountsAsLogged() {
+    logbook.log(ATHLETE, THURSDAY_BOXING, CONDITIONING_AT_8, AFTER_THURSDAY_BOXING);
+    occurrences.afterNextReadOfLogs(() -> logbook.markNotDone(ATHLETE, THURSDAY_BOXING));
+
+    Evaluation week = logbook.evaluate(ATHLETE, AFTER_THURSDAY_BOXING);
+
+    assertThat(week.missingLogs()).isEmpty();
+    assertThat(week.adjustments()).isNotEmpty();
+  }
+
+  @Test
   void aSessionHasNoOccurrenceOnAnotherDay() {
     OccurrenceKey wednesdayBoxing = new OccurrenceKey(THU_BOXING.id(), THURSDAY_DATE.minusDays(1));
 
@@ -1007,6 +1018,11 @@ class LogbookTest {
     private final List<LoggedSession> logs = new ArrayList<>();
     private final Set<SkippedSession> skips = new LinkedHashSet<>();
     private Runnable beforeNextWrite = () -> {};
+    private Runnable afterNextReadOfLogs = () -> {};
+
+    void afterNextReadOfLogs(Runnable concurrentRequest) {
+      afterNextReadOfLogs = concurrentRequest;
+    }
 
     void beforeNextWrite(Runnable concurrentRequest) {
       beforeNextWrite = concurrentRequest;
@@ -1035,10 +1051,15 @@ class LogbookTest {
         @Override
         public List<LoggedSession> startedBetween(
             AthleteId athlete, LocalDateTime from, LocalDateTime to) {
-          return logs.stream()
-              .filter(s -> !s.start().isBefore(from) && s.start().isBefore(to))
-              .sorted(Comparator.comparing(LoggedSession::start))
-              .toList();
+          List<LoggedSession> read =
+              logs.stream()
+                  .filter(s -> !s.start().isBefore(from) && s.start().isBefore(to))
+                  .sorted(Comparator.comparing(LoggedSession::start))
+                  .toList();
+          Runnable concurrentRequest = afterNextReadOfLogs;
+          afterNextReadOfLogs = () -> {};
+          concurrentRequest.run();
+          return read;
         }
       };
     }

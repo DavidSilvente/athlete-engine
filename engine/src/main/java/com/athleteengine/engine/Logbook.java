@@ -272,10 +272,16 @@ public final class Logbook {
    */
   public Evaluation evaluate(AthleteId athlete, LocalDateTime now) {
     EvaluatedSpan span = EvaluatedSpan.around(now);
+    List<LoggedSession> sessions =
+        logs.startedBetween(athlete, span.from().atStartOfDay(), span.to().atStartOfDay());
+    Set<OccurrenceKey> logged = loggedOccurrences(sessions);
     return engine.evaluate(
         plans.history(athlete),
-        logs.startedBetween(athlete, span.from().atStartOfDay(), span.to().atStartOfDay()),
-        skips.datedBetween(athlete, span.from(), span.to()),
+        sessions,
+        // A log may become a skip between both reads; the one read first counts.
+        skips.datedBetween(athlete, span.from(), span.to()).stream()
+            .filter(skip -> !logged.contains(skip.occurrenceKey()))
+            .toList(),
         adjustments.decidedTargeting(athlete, span.from(), span.to()),
         athletes.ruleSettings(athlete),
         athletes.disciplinePriority(athlete),
@@ -356,6 +362,12 @@ public final class Logbook {
         .findFirst();
   }
 
+  private static Set<OccurrenceKey> loggedOccurrences(List<LoggedSession> sessions) {
+    return sessions.stream()
+        .flatMap(log -> log.occurrenceKey().stream())
+        .collect(Collectors.toSet());
+  }
+
   /**
    * How each week went, newest first, from the week the Plan's first version applies in to the week
    * of {@code now}: see {@link WeekStats}. Empty when nothing was ever planned.
@@ -370,8 +382,7 @@ public final class Logbook {
     List<SessionOccurrence> occurrences = history.occurrencesBetween(first, end);
     List<LoggedSession> sessions =
         logs.startedBetween(athlete, first.atStartOfDay(), end.atStartOfDay());
-    Set<OccurrenceKey> logged =
-        sessions.stream().flatMap(log -> log.occurrenceKey().stream()).collect(Collectors.toSet());
+    Set<OccurrenceKey> logged = loggedOccurrences(sessions);
     Set<OccurrenceKey> skipped =
         skips.datedBetween(athlete, first, end).stream()
             .map(SkippedSession::occurrenceKey)
