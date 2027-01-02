@@ -9,9 +9,11 @@ import com.jayway.jsonpath.JsonPath;
 import java.io.UnsupportedEncodingException;
 import java.nio.charset.StandardCharsets;
 import java.time.Instant;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import org.assertj.core.api.InstanceOfAssertFactories;
+import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -99,6 +101,12 @@ class SessionLoopApiIT {
             "reduced",
             "adjustmentsNotShown",
             "sessionTypes",
+            "demand",
+            "types",
+            "log",
+            "prescription",
+            "exchangedFrom",
+            "eased",
             "removeSetChoices",
             "accumulation",
             "missingLogs",
@@ -158,7 +166,16 @@ class SessionLoopApiIT {
 
     Map<String, Object> cut = proposal(body, "Cut intensity");
     assertThat(cut)
-        .containsOnlyKeys("key", "label", "occurrences", "reason", "proposed", "comparison")
+        .containsOnlyKeys(
+            "key",
+            "label",
+            "occurrences",
+            "reason",
+            "proposed",
+            "comparison",
+            "sessions",
+            "from",
+            "to")
         .containsEntry("occurrences", List.of("Thu 17 Dec Gym · Full Body"));
     assertThat(cut.get("key"))
         .asInstanceOf(InstanceOfAssertFactories.MAP)
@@ -180,6 +197,106 @@ class SessionLoopApiIT {
         .containsExactlyInAnyOrder("Exchange", "Cut intensity");
     assertThat(read(boxing, "$.adjustments.other[?(@.label == 'Cut intensity')].comparison[*]"))
         .isEqualTo(List.of());
+  }
+
+  @Test
+  void givesTheDemandOfWhatCanBeLoggedAndWhatWasLogged() {
+    String open = body(THU_BOXING);
+    assertThat(read(open, "$.demand")).isNull();
+    assertThat(read(open, "$.log")).isNull();
+    assertThat(read(open, "$.types[*].name")).isEqualTo(BOXING_TYPES);
+    assertThat(read(open, "$.types[1].demand"))
+        .isEqualTo(Map.of("upperBodyImpact", "HIGH", "lowerBody", "MEDIUM", "systemic", "HIGH"));
+
+    logThursdayBoxing("Sparring", 5);
+
+    assertThat(read(body(THU_BOXING), "$.log"))
+        .isEqualTo(Map.of("effort", 5, "minutes", 60, "sessionType", "Sparring"));
+  }
+
+  @Test
+  void givesThePrescriptionAsNumbers() {
+    String body = body(THU_FULL_BODY);
+
+    assertThat(read(body, "$.demand"))
+        .isEqualTo(Map.of("upperBodyImpact", "MEDIUM", "lowerBody", "HIGH", "systemic", "MEDIUM"));
+    Map<String, Object> squat = exercise("Back squat", 4, 80.0, null);
+    Map<String, Object> deadlift = exercise("Romanian deadlift", 3, null, 2);
+    assertThat(JsonPath.<List<Object>>read(body, "$.prescription")).startsWith(squat, deadlift);
+    assertThat(read(body, "$.removeSetChoices[0].sets")).isEqualTo(4);
+    assertThat(read(body, "$.exchangedFrom")).isNull();
+    assertThat(read(body, "$.eased")).isEqualTo(false);
+  }
+
+  @Test
+  void givesWhatEachProposalWouldChange() {
+    logThursdayBoxing("Conditioning", 8);
+
+    // The same facts wherever the proposal is read from.
+    for (String proposals :
+        List.of(
+            JsonPath.parse(body(THU_FULL_BODY)).read("$.adjustments.forThis").toString(),
+            JsonPath.parse(body(THU_BOXING)).read("$.adjustments.other").toString())) {
+      Map<String, Object> cut = lever(proposals, "CUT_INTENSITY");
+      assertThat(cut.get("sessions"))
+          .isEqualTo(List.of(session("thu-full-body", "2026-12-17", "17:00", "Gym · Full Body")));
+      assertThat(cut.get("from"))
+          .asInstanceOf(InstanceOfAssertFactories.LIST)
+          .startsWith(exercise("Back squat", 4, 80.0, null));
+      assertThat(cut.get("to"))
+          .asInstanceOf(InstanceOfAssertFactories.LIST)
+          .startsWith(exercise("Back squat", 4, 72.0, null));
+      Map<String, Object> exchange = lever(proposals, "EXCHANGE");
+      assertThat(exchange.get("sessions"))
+          .isEqualTo(
+              List.of(
+                  session("thu-full-body", "2026-12-17", "17:00", "Gym · Full Body"),
+                  session("sat-upper", "2026-12-19", "10:00", "Gym · Upper")));
+      assertThat(exchange.get("from")).isEqualTo(List.of());
+    }
+  }
+
+  @Test
+  void saysWhatAnAcceptedProposalChanged() {
+    logThursdayBoxing("Conditioning", 8);
+    assertThat(post(THU_FULL_BODY + "/adjustments/accept", decision("Cut intensity", null)))
+        .hasStatusOk();
+    assertThat(read(body(THU_FULL_BODY), "$.eased")).isEqualTo(true);
+    assertThat(read(body(THU_FULL_BODY), "$.exchangedFrom")).isNull();
+  }
+
+  @Test
+  void saysWhatAnExchangedSessionWasPlannedAs() {
+    logThursdayBoxing("Conditioning", 8);
+    assertThat(post(THU_FULL_BODY + "/adjustments/accept", decision("Exchange", null)))
+        .hasStatusOk();
+
+    String exchanged = body(THU_FULL_BODY);
+    assertThat(read(exchanged, "$.exchangedFrom")).isEqualTo("Gym · Full Body");
+    assertThat(read(exchanged, "$.eased")).isEqualTo(false);
+    assertThat(read(exchanged, "$.demand.upperBodyImpact")).isEqualTo("HIGH");
+  }
+
+  private static Map<String, Object> exercise(
+      String name, int sets, @Nullable Double percent, @Nullable Integer reserve) {
+    Map<String, Object> exercise = new HashMap<>();
+    exercise.put("name", name);
+    exercise.put("sets", sets);
+    exercise.put("percent", percent);
+    exercise.put("reserve", reserve);
+    return exercise;
+  }
+
+  private static Map<String, Object> session(
+      String sessionId, String date, String time, String title) {
+    return Map.of("sessionId", sessionId, "date", date, "time", time, "title", title);
+  }
+
+  private static Map<String, Object> lever(String proposals, String lever) {
+    List<Map<String, Object>> found =
+        JsonPath.read(proposals, "$[?(@.key.lever == '" + lever + "')]");
+    assertThat(found).hasSize(1);
+    return found.getFirst();
   }
 
   @Test

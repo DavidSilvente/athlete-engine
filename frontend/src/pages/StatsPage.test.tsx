@@ -1,6 +1,7 @@
 import { screen, within } from '@testing-library/react'
 import { expect, test } from 'vitest'
 import type { Level, Stats, Week } from '@/api/stats'
+import { boxingFact } from '@/test/fixtures'
 import { mockApi } from '@/test/mockApi'
 import { renderApp } from '@/test/renderApp'
 import { area, idleAreas, stats, total, week } from '@/test/stats'
@@ -162,7 +163,7 @@ test('shows no effort or load number', async () => {
 
 test('says the week is incomplete while a Session is not logged', async () => {
   show({
-    logFirst: { title: '', line: '', action: '', sessionId: 'thu-boxing', date: '2026-12-24' },
+    missing: [{ ...boxingFact, date: '2026-12-24' }],
   })
   await loaded()
 

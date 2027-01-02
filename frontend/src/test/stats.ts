@@ -9,10 +9,10 @@ export const area = (axis: Axis, ...levels: Level[]) => ({
 export const idleAreas = [area('UPPER_BODY_IMPACT'), area('SYSTEMIC'), area('LOWER_BODY')]
 
 const sessions: Done[] = [
-  { date: '2026-12-21', title: 'Boxing · Technique', minutes: 60, effort: 5 },
-  { date: '2026-12-22', title: 'Boxing · Sparring', minutes: 60, effort: 7 },
-  { date: '2026-12-22', title: 'Gym · Upper', minutes: 75, effort: 3 },
-  { date: '2026-12-24', title: 'Boxing · Conditioning', minutes: 50, effort: 8 },
+  { sessionId: 'mon-boxing', date: '2026-12-21', title: 'Boxing · Technique', minutes: 60, effort: 5 },
+  { sessionId: 'tue-boxing', date: '2026-12-22', title: 'Boxing · Sparring', minutes: 60, effort: 7 },
+  { sessionId: null, date: '2026-12-22', title: 'Gym · Upper', minutes: 75, effort: 3 },
+  { sessionId: 'thu-boxing', date: '2026-12-24', title: 'Boxing · Conditioning', minutes: 50, effort: 8 },
 ]
 
 // Monday technique, Tuesday sparring and upper body, Thursday conditioning.
@@ -37,4 +37,4 @@ export const total = (monday: string, minutes: number, changes: Partial<WeekTota
   ...changes,
 })
 
-export const stats: Stats = { logFirst: null, week, weeks: [total('2026-12-21', 245)] }
+export const stats: Stats = { missing: [], week, weeks: [total('2026-12-21', 245)] }

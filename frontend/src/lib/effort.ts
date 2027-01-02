@@ -7,3 +7,11 @@ export const feelOf = (effort: number): Feel =>
 
 /** Whether a Session felt "Duro" or "A tope". */
 export const feltHard = (effort: number) => ['Duro', 'A tope'].includes(feelOf(effort))
+
+/** The words, with the effort each one saves and how it felt while training. */
+export const feels: { feel: Feel; effort: number; hint: string }[] = [
+  { feel: 'Suave', effort: 3, hint: 'Podía hablar sin parar' },
+  { feel: 'Normal', effort: 5, hint: 'Me costaba hablar' },
+  { feel: 'Duro', effort: 7, hint: 'Solo palabras sueltas' },
+  { feel: 'A tope', effort: 9, hint: 'No podía más' },
+]

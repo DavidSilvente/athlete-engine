@@ -1,7 +1,10 @@
 import { useState } from 'react'
+import { Link } from 'react-router'
 import type { Week } from '@/api/stats'
 import { BodyFigure } from '@/components/BodyFigure'
-import { MissingLog, Title, WeekScreen, type PlannedStats } from '@/components/week'
+import { Pick } from '@/components/Pick'
+import { Title } from '@/components/screen'
+import { MissingLog, WeekScreen, type PlannedStats } from '@/components/week'
 import { feelOf } from '@/lib/effort'
 import {
   allDays,
@@ -15,6 +18,7 @@ import {
   weekdays,
   zones,
 } from '@/lib/load'
+import { sessionPath } from '@/lib/session'
 import { daysBetween } from '@/lib/time'
 import { cn } from '@/lib/utils'
 
@@ -22,9 +26,10 @@ export default function BodyPage() {
   return <WeekScreen name="Mi cuerpo">{(stats) => <WeekOnTheBody {...stats} />}</WeekScreen>
 }
 
-type Row = { name: string; side: string; note: string }
+/** `correct` is where its log can be corrected. */
+type Row = { name: string; side: string; note: string; correct?: string }
 
-function WeekOnTheBody({ week, logFirst }: PlannedStats) {
+function WeekOnTheBody({ week, missing }: PlannedStats) {
   /** A day, from Monday, or null for the whole week. */
   const [picked, setPicked] = useState<number | null>(null)
   const today = todayOf(week)
@@ -50,11 +55,12 @@ function WeekOnTheBody({ week, logFirst }: PlannedStats) {
             return (
               <Pick
                 key={name}
+                name="day"
                 label={describeDay(week, day)}
                 checked={picked === day}
                 disabled={day > today}
                 onPick={() => setPicked(day)}
-                className="flex flex-col items-center gap-1 border-transparent py-2 text-sm text-muted-foreground peer-checked:text-foreground peer-disabled:opacity-55"
+                className="flex flex-col items-center gap-1 py-2 text-sm text-muted-foreground peer-checked:text-foreground peer-disabled:opacity-55"
               >
                 <BodyFigure load={loadOn(week.areas, [day])} className="h-28 w-full" />
                 {letter}
@@ -63,10 +69,11 @@ function WeekOnTheBody({ week, logFirst }: PlannedStats) {
           })}
         </div>
         <Pick
+          name="day"
           label="Toda la semana junta"
           checked={picked === null}
           onPick={() => setPicked(null)}
-          className="grid min-h-12 place-items-center border-transparent bg-card"
+          className="grid min-h-12 place-items-center bg-card"
         >
           Toda la semana junta
         </Pick>
@@ -74,62 +81,33 @@ function WeekOnTheBody({ week, logFirst }: PlannedStats) {
 
       {rows.length > 0 && (
         <ul aria-label="Detalle" className="mt-3 flex flex-col">
-          {rows.map(({ name, side, note }, index) => (
-            <li key={index} className="grid grid-cols-[1fr_auto] gap-x-3 border-b py-2.5">
+          {rows.map(({ name, side, note, correct }, index) => (
+            <li key={index} className="relative grid grid-cols-[1fr_auto] gap-x-3 border-b py-2.5">
               <b>{name}</b>
               <b>{side}</b>
               <span className="text-muted-foreground">{note}</span>
+              {correct && (
+                <Link
+                  to={correct}
+                  aria-label={`Corregir ${name}`}
+                  // The whole row opens it.
+                  className="text-right underline underline-offset-3 after:absolute after:inset-0"
+                >
+                  Corregir
+                </Link>
+              )}
             </li>
           ))}
         </ul>
       )}
 
-      <MissingLog logFirst={logFirst} />
+      <MissingLog missing={missing} />
 
       <p className="mt-4 flex gap-4 text-sm text-muted-foreground">
         <Key className="bg-hard">Mucha carga</Key>
         <Key className="bg-moderate">Algo de carga</Key>
       </p>
     </>
-  )
-}
-
-function Pick({
-  label,
-  checked,
-  disabled,
-  onPick,
-  className,
-  children,
-}: {
-  label: string
-  checked: boolean
-  disabled?: boolean
-  onPick: () => void
-  className: string
-  children: React.ReactNode
-}) {
-  return (
-    <label className="relative block font-semibold">
-      <input
-        type="radio"
-        name="day"
-        aria-label={label}
-        checked={checked}
-        disabled={disabled}
-        onChange={onPick}
-        className="peer absolute inset-0 size-full cursor-pointer opacity-0 disabled:cursor-default"
-      />
-      <span
-        aria-hidden="true"
-        className={cn(
-          'rounded-lg border-2 peer-checked:border-foreground peer-checked:bg-accent peer-focus-visible:outline-3 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-ring peer-focus-visible:outline-solid',
-          className,
-        )}
-      >
-        {children}
-      </span>
-    </label>
   )
 }
 
@@ -171,10 +149,11 @@ function oneDay({ areas, monday, sessions }: Week, day: number): { heading: stri
   const hit = hardZones(loadOn(areas, [day]))
   return {
     heading: `${weekdays[day].name}, ${hit || (done.length > 0 ? 'sin mucha carga' : 'nada registrado')}`,
-    rows: done.map(({ title: name, effort, minutes }) => ({
+    rows: done.map(({ sessionId, date, title: name, effort, minutes }) => ({
       name,
       side: feelOf(effort),
       note: `${minutes} min`,
+      correct: sessionId ? sessionPath({ sessionId, date }, '/correct') : undefined,
     })),
   }
 }

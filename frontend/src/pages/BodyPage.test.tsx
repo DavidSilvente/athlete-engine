@@ -1,12 +1,13 @@
 import { fireEvent, screen, within } from '@testing-library/react'
 import { expect, test } from 'vitest'
 import type { Stats, Week } from '@/api/stats'
+import { boxingFact } from '@/test/fixtures'
 import { mockApi } from '@/test/mockApi'
 import { renderApp } from '@/test/renderApp'
 import { area, idleAreas, stats, week } from '@/test/stats'
 
-const show = (changes: Partial<Week> = {}, logFirst: Stats['logFirst'] = null) => {
-  mockApi({ 'GET /api/stats': { body: { ...stats, logFirst, week: { ...week, ...changes } } } })
+const show = (changes: Partial<Week> = {}, missing: Stats['missing'] = []) => {
+  mockApi({ 'GET /api/stats': { body: { ...stats, missing, week: { ...week, ...changes } } } })
   renderApp('/app/body')
 }
 const title = () => screen.getByRole('heading', { level: 1 }).textContent
@@ -44,7 +45,7 @@ test('picking a day shows that day on the figure and what was done', async () =>
     }),
   ).toBeDefined()
   expect(rows()).toEqual([
-    ['Boxing · Sparring', 'Duro', '60 min'],
+    ['Boxing · Sparring', 'Duro', '60 min', 'Corregir'],
     ['Gym · Upper', 'Suave', '75 min'],
   ])
 
@@ -77,7 +78,7 @@ test('a light day and a day with nothing logged say so', async () => {
 
   pick(/^Lunes/)
   expect(title()).toBe('Lunes, sin mucha carga')
-  expect(rows()).toEqual([['Boxing · Technique', 'Normal', '60 min']])
+  expect(rows()).toEqual([['Boxing · Technique', 'Normal', '60 min', 'Corregir']])
 
   pick(/^Miércoles/)
   expect(title()).toBe('Miércoles, nada registrado')
@@ -116,6 +117,17 @@ test('a week with no hard day keeps the zones it loaded a little', async () => {
   ])
 })
 
+test('a Session of the Plan leads to correcting it', async () => {
+  show()
+  await screen.findByText('Esta semana, hasta el jueves')
+
+  pick(/^Martes/)
+
+  const link = screen.getByRole('link', { name: 'Corregir Boxing · Sparring' })
+  expect(link.getAttribute('href')).toBe('/app/sessions/tue-boxing/2026-12-22/correct')
+  expect(screen.queryByRole('link', { name: 'Corregir Gym · Upper' })).toBeNull()
+})
+
 test('a week with nothing logged says so', async () => {
   show({ sessions: [], areas: idleAreas })
 
@@ -123,8 +135,7 @@ test('a week with nothing logged says so', async () => {
 })
 
 test('says the figure is incomplete while a Session is not logged', async () => {
-  const logFirst = { title: '', line: '', action: '', sessionId: 'thu-boxing', date: '2026-12-24' }
-  show({}, logFirst)
+  show({}, [{ ...boxingFact, date: '2026-12-24' }])
 
   expect(await screen.findByText(/Te falta registrar algún entreno/)).toBeDefined()
   expect(screen.getByRole('link', { name: 'Registrarlo' }).getAttribute('href')).toBe(
@@ -133,14 +144,14 @@ test('says the figure is incomplete while a Session is not logged', async () => 
 })
 
 test('offers no link when the missing Session cannot be opened', async () => {
-  show({}, { title: '', line: '', action: '', sessionId: null, date: null })
+  show({}, [{ ...boxingFact, sessionId: null, status: 'incomplete' }])
 
   expect(await screen.findByText(/Te falta registrar algún entreno/)).toBeDefined()
   expect(screen.queryByRole('link', { name: 'Registrarlo' })).toBeNull()
 })
 
 test('with no Plan yet it leads to writing one', async () => {
-  mockApi({ 'GET /api/stats': { body: { logFirst: null, week: null, weeks: [] } } })
+  mockApi({ 'GET /api/stats': { body: { missing: [], week: null, weeks: [] } } })
   renderApp('/app/body')
 
   expect(await screen.findByText('Todavía no has escrito tu semana.')).toBeDefined()

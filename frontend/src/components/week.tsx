@@ -2,8 +2,10 @@
 import type { ReactNode } from 'react'
 import { Link } from 'react-router'
 import { useStats, type Stats, type Week } from '@/api/stats'
+import { Screen, Title } from '@/components/screen'
 import { Alert, AlertDescription } from '@/components/ui/alert'
 import { Button } from '@/components/ui/button'
+import { sessionPath } from '@/lib/session'
 
 export type PlannedStats = Stats & { week: Week }
 
@@ -17,7 +19,7 @@ export function WeekScreen({
 }) {
   const { data: stats, error } = useStats()
   return (
-    <div lang="es" className="flex flex-1 flex-col">
+    <Screen>
       {stats ? (
         stats.week ? (
           children({ ...stats, week: stats.week })
@@ -37,31 +39,20 @@ export function WeekScreen({
       ) : (
         <p>Cargando…</p>
       )}
-    </div>
+    </Screen>
   )
 }
 
-/** `live` announces a title that changes with what the Athlete picks. */
-export function Title({ live, children }: { live?: boolean; children: string }) {
-  return (
-    <h1
-      aria-live={live ? 'polite' : undefined}
-      className="text-3xl leading-[1.12] font-extrabold tracking-tight text-balance"
-    >
-      {children}
-    </h1>
-  )
-}
-
-export function MissingLog({ logFirst }: { logFirst: Stats['logFirst'] }) {
-  if (!logFirst) return null
+export function MissingLog({ missing }: { missing: Stats['missing'] }) {
+  if (missing.length === 0) return null
+  const [{ sessionId, date }] = missing
   return (
     <div className="mt-4 text-warn">
       <p>Te falta registrar algún entreno, así que el muñeco está incompleto.</p>
-      {logFirst.sessionId && logFirst.date && (
+      {sessionId && (
         <Link
           className="inline-flex min-h-11 items-center font-bold underline underline-offset-3"
-          to={`/sessions/${logFirst.sessionId}/${logFirst.date}`}
+          to={sessionPath({ sessionId, date })}
         >
           Registrarlo
         </Link>

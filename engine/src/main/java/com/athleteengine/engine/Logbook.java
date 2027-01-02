@@ -11,6 +11,7 @@ import java.time.format.DateTimeFormatter;
 import java.time.temporal.TemporalAdjusters;
 import java.util.ArrayList;
 import java.util.Comparator;
+import java.util.EnumMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -420,6 +421,25 @@ public final class Logbook {
     return weeks;
   }
 
+  /** What the Athlete trained from the start of {@code from} to {@code now}, both included. */
+  public WeekTraining trainingSince(AthleteId athlete, LocalDate from, LocalDateTime now) {
+    PlanHistory history = plans.history(athlete);
+    LocalDate end = now.toLocalDate().plusDays(1);
+    // An accepted exchange may reach from any day of the week of either end.
+    LocalDate first = mondayOf(from);
+    LocalDate last = mondayOf(now.toLocalDate()).plusWeeks(1);
+    return training(
+        logs.startedBetween(athlete, from.atStartOfDay(), end.atStartOfDay()).stream()
+            .filter(log -> !log.start().isAfter(now))
+            .toList(),
+        history,
+        effective(
+            history,
+            history.occurrencesBetween(first, last),
+            adjustments.decidedTargeting(athlete, first, last)),
+        athletes.ruleSettings(athlete).hardEffortThreshold());
+  }
+
   /** The effective content of {@code occurrences}, to tell what each log without a type was. */
   static EffectiveWeek effective(
       PlanHistory history, List<SessionOccurrence> occurrences, List<DecidedAdjustment> decided) {
@@ -454,18 +474,21 @@ public final class Logbook {
               .orElseThrow();
       loadByDiscipline.merge(discipline.name(), session.sessionLoad().getAsInt(), Integer::sum);
       int effort = session.effort().getAsInt();
+      Map<DemandProfile.Axis, WeekTraining.Level> loads = new EnumMap<>(DemandProfile.Axis.class);
+      for (DemandProfile.Axis axis : DemandProfile.Axis.values()) {
+        type.flatMap(known -> loadLevel(known, axis, effort >= hardThreshold))
+            .ifPresent(level -> loads.put(axis, level));
+      }
+      loads.forEach((axis, level) ->
+          hits.add(new WeekTraining.Hit(axis, session.start().getDayOfWeek(), effort, level)));
       done.add(
           new WeekTraining.Done(
               session.start(),
               session.minutes(),
               type.map(SessionType::displayName).orElse(discipline.name()),
-              effort));
-      for (DemandProfile.Axis axis : DemandProfile.Axis.values()) {
-        type.flatMap(known -> loadLevel(known, axis, effort >= hardThreshold))
-            .ifPresent(level ->
-                hits.add(
-                    new WeekTraining.Hit(axis, session.start().getDayOfWeek(), effort, level)));
-      }
+              effort,
+              session.occurrenceKey(),
+              loads));
     }
     return new WeekTraining(hits, loadByDiscipline, done);
   }

@@ -3,9 +3,10 @@ package com.athleteengine.web;
 import com.athleteengine.engine.AthleteId;
 import com.athleteengine.engine.DemandProfile.Axis;
 import com.athleteengine.engine.Logbook;
+import com.athleteengine.engine.OccurrenceKey;
 import com.athleteengine.engine.WeekStats;
 import com.athleteengine.engine.WeekTraining;
-import com.athleteengine.web.HomeViews.DecisionView;
+import com.athleteengine.web.HomeViews.SessionFact;
 import java.time.Clock;
 import java.time.DayOfWeek;
 import java.time.LocalDate;
@@ -35,7 +36,7 @@ public class StatsViews {
     LocalDateTime now = LocalDateTime.now(clock);
     List<WeekStats> weeks = logbook.weeklyStats(athlete, now);
     return new StatsView(
-        HomeViews.logFirst(logbook.evaluate(athlete, now)).orElse(null),
+        HomeViews.missing(logbook.evaluate(athlete, now)),
         weeks.stream().findFirst().map(week -> thisWeek(week, now.toLocalDate())).orElse(null),
         weeks.stream().map(StatsViews::total).toList());
   }
@@ -63,7 +64,12 @@ public class StatsViews {
   }
 
   private static DoneView session(WeekTraining.Done done) {
-    return new DoneView(done.start().toLocalDate(), done.title(), done.minutes(), done.effort());
+    return new DoneView(
+        done.occurrence().map(OccurrenceKey::plannedSessionId).orElse(null),
+        done.start().toLocalDate(),
+        done.title(),
+        done.minutes(),
+        done.effort());
   }
 
   private static WeekTotalView total(WeekStats week) {
@@ -79,11 +85,11 @@ public class StatsViews {
   /**
    * What the weekly stats show.
    *
-   * @param logFirst the Sessions to log before the engine proposes anything, or null
+   * @param missing the Sessions to log before the engine proposes anything
    * @param week this week so far; null when nothing was ever planned
    * @param weeks how each week went, newest first, from this one back to the first Plan's
    */
-  public record StatsView(DecisionView logFirst, WeekView week, List<WeekTotalView> weeks) {}
+  public record StatsView(List<SessionFact> missing, WeekView week, List<WeekTotalView> weeks) {}
 
   /**
    * This week so far.
@@ -101,8 +107,12 @@ public class StatsViews {
    */
   public record AreaView(String axis, List<String> levels) {}
 
-  /** A Logged session of the week. */
-  public record DoneView(LocalDate date, String title, int minutes, int effort) {}
+  /**
+   * A Logged session of the week.
+   *
+   * @param sessionId its planned Session, or null for an Unplanned one
+   */
+  public record DoneView(String sessionId, LocalDate date, String title, int minutes, int effort) {}
 
   /**
    * How a week went.

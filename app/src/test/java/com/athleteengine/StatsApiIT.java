@@ -17,8 +17,10 @@ import java.io.UnsupportedEncodingException;
 import java.nio.charset.StandardCharsets;
 import java.time.Instant;
 import java.time.LocalDateTime;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -85,7 +87,7 @@ class StatsApiIT {
     String stats = stats();
 
     assertThat(JsonPath.<Map<String, Object>>read(stats, "$"))
-        .containsOnlyKeys("logFirst", "week", "weeks");
+        .containsOnlyKeys("missing", "week", "weeks");
     assertThat(JsonPath.<Map<String, Object>>read(stats, "$.week"))
         .containsOnlyKeys("monday", "today", "areas", "sessions")
         .containsEntry("monday", "2026-12-14")
@@ -109,24 +111,21 @@ class StatsApiIT {
   }
 
   @Test
-  void asksForTheMissingLogFirst() {
-    Map<String, Object> logFirst = JsonPath.read(stats(), "$.logFirst");
-
-    assertThat(logFirst)
-        .containsOnlyKeys("title", "line", "action", "sessionId", "date")
-        .containsEntry("title", "Log first")
-        .containsEntry("action", "Log it")
-        .containsEntry("sessionId", "thu-boxing")
-        .containsEntry("date", "2026-12-17");
-    assertThat((String) logFirst.get("line"))
-        .endsWith("to log before the engine proposes anything");
+  void listsTheSessionsStillToLog() {
+    assertThat(JsonPath.<List<Map<String, Object>>>read(stats(), "$.missing"))
+        .singleElement()
+        .satisfies(missing ->
+            assertThat(missing)
+                .containsEntry("sessionId", "thu-boxing")
+                .containsEntry("date", "2026-12-17")
+                .containsEntry("status", "open"));
   }
 
   @Test
-  void asksForNoLogBeforeAnythingStarted() {
+  void nothingIsMissingBeforeAnythingStarted() {
     clock.moveTo(Instant.parse("2026-12-14T07:00:00Z"));
 
-    assertThat(JsonPath.<Object>read(stats(), "$.logFirst")).isNull();
+    assertThat(JsonPath.<List<Object>>read(stats(), "$.missing")).isEmpty();
   }
 
   @Test
@@ -148,10 +147,10 @@ class StatsApiIT {
 
     assertThat(JsonPath.<List<Object>>read(stats(), "$.week.sessions"))
         .containsExactly(
-            done("2026-12-14", "Boxing · Sparring", 60, 9),
-            done("2026-12-15", "Boxing · Sparring", 60, 6),
-            done("2026-12-15", "Gym · Upper (aesthetic)", 75, 7),
-            done("2026-12-17", "Boxing · Conditioning", 60, 8));
+            done("mon-boxing", "2026-12-14", "Boxing · Sparring", 60, 9),
+            done("tue-boxing", "2026-12-15", "Boxing · Sparring", 60, 6),
+            done("tue-upper-aesthetic", "2026-12-15", "Gym · Upper (aesthetic)", 75, 7),
+            done("thu-boxing", "2026-12-17", "Boxing · Conditioning", 60, 8));
 
     clock.moveTo(NEXT_THURSDAY);
     assertThat(JsonPath.<List<Object>>read(stats(), "$.week.sessions")).isEmpty();
@@ -184,7 +183,7 @@ class StatsApiIT {
     String stats = stats();
 
     assertThat(JsonPath.<List<Object>>read(stats, "$.week.sessions"))
-        .containsExactly(done("2026-12-16", "Football · Match", 90, 5));
+        .containsExactly(done(null, "2026-12-16", "Football · Match", 90, 5));
     assertThat(weeks(stats)).containsExactly(week("2026-12-14", 90, 0, 4, 0, 0));
   }
 
@@ -219,8 +218,15 @@ class StatsApiIT {
         "decided", decided);
   }
 
-  private static Map<String, Object> done(String date, String title, int minutes, int effort) {
-    return Map.of("date", date, "title", title, "minutes", minutes, "effort", effort);
+  private static Map<String, Object> done(
+      @Nullable String sessionId, String date, String title, int minutes, int effort) {
+    Map<String, Object> done = new HashMap<>();
+    done.put("sessionId", sessionId);
+    done.put("date", date);
+    done.put("title", title);
+    done.put("minutes", minutes);
+    done.put("effort", effort);
+    return done;
   }
 
   /** Monday to Thursday: two hard boxing Sessions, an easy one and a hard gym one. */

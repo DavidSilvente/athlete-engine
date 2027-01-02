@@ -1,184 +1,146 @@
-// The example bodies of docs/api/session-loop.md.
-import type { Adjustment, Home, Occurrence } from '@/api/types'
+// The example bodies of docs/api/session-loop.md, on Thursday 17 December 2026.
+import type { Adjustment, Home, Occurrence, SessionFact } from '@/api/types'
 
+export const boxingFact: SessionFact = {
+  sessionId: 'thu-boxing',
+  date: '2026-12-17',
+  time: '09:00',
+  minutes: 60,
+  title: 'Boxing',
+  status: 'open',
+  effort: null,
+}
+
+export const fullBodyFact: SessionFact = {
+  ...boxingFact,
+  sessionId: 'thu-full-body',
+  time: '17:00',
+  minutes: 75,
+  title: 'Gym · Full Body',
+}
+
+const sparring = { date: '2026-12-15', title: 'Boxing · Sparring' }
+
+// Boxing is over and waits to be logged; Full Body comes later.
 export const home: Home = {
-  greeting: 'Thursday 17 December',
-  next: {
-    headline: 'Today: Gym · Full Body at 17:00',
-    sessionId: 'thu-full-body',
-    date: '2026-12-17',
-  },
-  decision: {
-    title: 'Log first',
-    line: '1 Session to log before the engine proposes anything',
-    action: 'Log it',
-    sessionId: 'tue-boxing',
-    date: '2026-12-15',
-  },
-  week: {
-    adherence: 'adherence 1 of 4',
-    days: [
-      {
-        date: '2026-12-17',
-        weekday: 'Thu',
-        dayOfMonth: 17,
-        today: true,
-        marks: [
-          { title: 'Boxing', kind: 'Fixed', logged: true },
-          { title: 'Gym · Full Body', kind: 'prescribed', logged: false },
-        ],
-      },
-      {
-        date: '2026-12-18',
-        weekday: 'Fri',
-        dayOfMonth: 18,
-        today: false,
-        marks: [{ title: 'Football · Match', kind: 'Unplanned', logged: true }],
-      },
-    ],
-  },
-  today: {
-    date: '2026-12-17',
-    label: 'Today',
-    sessions: [
-      {
-        sessionId: 'thu-boxing',
-        date: '2026-12-17',
-        time: '09:00',
-        minutes: 60,
-        title: 'Boxing',
-        badge: 'BO',
-        fixed: true,
-        status: 'Logged',
-        chip: 'Logged',
-        logged: 'effort 8, 60 min, Boxing · Conditioning · load 480',
-        exercises: [],
-      },
-      {
-        sessionId: 'thu-full-body',
-        date: '2026-12-17',
-        time: '17:00',
-        minutes: 75,
-        title: 'Gym · Full Body',
-        badge: 'GY',
-        fixed: false,
-        status: '',
-        chip: 'Planned',
-        logged: null,
-        exercises: [
-          { name: 'Back squat', dose: '4 × 80% 1RM' },
-          { name: 'Romanian deadlift', dose: '3 × RIR 2' },
-        ],
-      },
-    ],
-    unplanned: [],
-  },
-  coming: [
-    {
-      date: '2026-12-18',
-      label: 'Fri 18 Dec',
-      sessions: [
-        {
-          sessionId: 'fri-boxing',
-          date: '2026-12-18',
-          time: '09:00',
-          minutes: 60,
-          title: 'Boxing',
-          badge: 'BO',
-          fixed: true,
-          status: '',
-          chip: 'Proposal',
-          logged: null,
-          exercises: [],
-        },
-      ],
-      unplanned: [
-        { time: '11:00', title: 'Football · Match', minutes: 90, logged: 'effort 8 · load 720' },
-      ],
-    },
+  now: '2026-12-17T10:30',
+  recent: [
+    { axis: 'UPPER_BODY_IMPACT', level: 'hard', session: sparring },
+    { axis: 'SYSTEMIC', level: 'hard', session: sparring },
+    { axis: 'LOWER_BODY', level: 'moderate', session: sparring },
   ],
+  missing: [boxingFact],
+  pending: [],
+  today: [boxingFact, fullBodyFact],
+  next: fullBodyFact,
 }
 
 export const boxing: Occurrence = {
   sessionId: 'thu-boxing',
   date: '2026-12-17',
-  day: 'Thu 17 Dec',
   time: '09:00',
   minutes: 60,
   title: 'Boxing',
-  badge: 'BO',
   fixed: true,
-  exercises: [],
   status: 'open',
-  logged: null,
-  canLog: false,
+  canLog: true,
   canSkip: true,
-  change: null,
   reduced: false,
   adjustmentsNotShown: false,
-  sessionTypes: ['Conditioning', 'Sparring'],
-  removeSetChoices: [],
-  accumulation: [],
-  missingLogs: [
+  demand: null,
+  types: [
+    { name: 'Technique', demand: { upperBodyImpact: 'MEDIUM', lowerBody: 'LOW', systemic: 'LOW' } },
+    { name: 'Sparring', demand: { upperBodyImpact: 'HIGH', lowerBody: 'MEDIUM', systemic: 'HIGH' } },
     {
-      day: 'Tue 15 Dec',
-      time: '09:00',
-      discipline: 'Boxing',
-      what: 'effort and Session type',
-      sessionId: 'tue-boxing',
-      date: '2026-12-15',
+      name: 'Conditioning',
+      demand: { upperBodyImpact: 'MEDIUM', lowerBody: 'HIGH', systemic: 'HIGH' },
     },
   ],
+  log: null,
+  prescription: [],
+  exchangedFrom: null,
+  eased: false,
+  removeSetChoices: [],
+  accumulation: [],
+  missingLogs: [],
   adjustments: { forThis: [], other: [] },
 }
 
-export const cutVolume: Adjustment = {
-  key: {
-    rule: 'R1_LOWER_BODY_CLASH',
-    lever: 'CUT_VOLUME',
-    occurrences: [{ sessionId: 'thu-full-body', date: '2026-12-17' }],
-  },
-  label: 'Cut volume',
-  occurrences: ['Thu 17 Dec Gym · Full Body'],
-  reason: '…the engine’s reason…',
-  proposed: [
-    { name: 'Back squat', dose: '3 × 80% 1RM' },
-    { name: 'Romanian deadlift', dose: '2 × RIR 2' },
+export const loggedBoxing: Occurrence = {
+  ...boxing,
+  status: 'logged',
+  canLog: false,
+  canSkip: false,
+  log: { effort: 8, minutes: 60, sessionType: 'Conditioning' },
+}
+
+export const fullBody: Occurrence = {
+  ...boxing,
+  sessionId: 'thu-full-body',
+  time: '17:00',
+  minutes: 75,
+  title: 'Gym · Full Body',
+  fixed: false,
+  canLog: false,
+  demand: { upperBodyImpact: 'MEDIUM', lowerBody: 'HIGH', systemic: 'MEDIUM' },
+  types: [],
+  prescription: [
+    { name: 'Back squat', sets: 4, percent: 80, reserve: null },
+    { name: 'Romanian deadlift', sets: 3, percent: null, reserve: 2 },
   ],
-  comparison: [
-    { name: 'Back squat', planned: '4 × 80% 1RM', proposed: '3 × 80% 1RM' },
-    { name: 'Romanian deadlift', planned: '3 × RIR 2', proposed: '2 × RIR 2' },
+  removeSetChoices: [
+    { exercise: 'opaque-back-squat', name: 'Back squat', sets: 4 },
+    { exercise: 'opaque-deadlift', name: 'Romanian deadlift', sets: 3 },
   ],
 }
 
-// Only an occurrence that is not Fixed carries accumulation.
-export const upper: Occurrence = {
-  ...boxing,
+const fullBodyRef = {
+  sessionId: 'thu-full-body',
+  date: '2026-12-17',
+  time: '17:00',
+  title: 'Gym · Full Body',
+}
+const upperRef = {
   sessionId: 'sat-upper',
   date: '2026-12-19',
-  day: 'Sat 19 Dec',
   time: '10:00',
-  minutes: 75,
   title: 'Gym · Upper',
-  badge: 'GY',
-  fixed: false,
-  sessionTypes: [],
-  exercises: [{ name: 'Bench press', dose: '4 × 80% 1RM' }],
-  removeSetChoices: [
-    {
-      exercise: 'opaque-bench-press',
-      name: 'Bench press',
-      dose: '4 × 80% 1RM',
-    },
+}
+const keyOf = (rule: string, lever: string, ...sessions: (typeof upperRef)[]) => ({
+  rule,
+  lever,
+  occurrences: sessions.map(({ sessionId, date }) => ({ sessionId, date })),
+})
+
+export const exchange: Adjustment = {
+  key: keyOf('R1_LOWER_BODY_CLASH', 'EXCHANGE', fullBodyRef, upperRef),
+  sessions: [fullBodyRef, upperRef],
+  from: [],
+  to: [],
+}
+
+export const fewerSets: Adjustment = {
+  key: keyOf('R1_LOWER_BODY_CLASH', 'CUT_VOLUME', fullBodyRef),
+  sessions: [fullBodyRef],
+  from: [
+    { name: 'Back squat', sets: 4, percent: 80, reserve: null },
+    { name: 'Bench press', sets: 3, percent: 75, reserve: null },
   ],
-  accumulation: [
-    {
-      axis: 'UPPER_BODY_IMPACT',
-      label: 'Upper body / impact',
-      recent: 2,
-      previous: 2,
-      sustained: true,
-    },
+  to: [
+    { name: 'Back squat', sets: 3, percent: 80, reserve: null },
+    { name: 'Bench press', sets: 3, percent: 75, reserve: null },
   ],
-  missingLogs: [],
+}
+
+export const lessWeight: Adjustment = {
+  key: keyOf('R3_SYSTEMIC', 'CUT_INTENSITY', fullBodyRef),
+  sessions: [fullBodyRef],
+  from: [
+    { name: 'Back squat', sets: 4, percent: 75, reserve: null },
+    { name: 'Romanian deadlift', sets: 3, percent: null, reserve: 2 },
+  ],
+  to: [
+    { name: 'Back squat', sets: 4, percent: 67.5, reserve: null },
+    { name: 'Romanian deadlift', sets: 3, percent: null, reserve: 4 },
+  ],
 }

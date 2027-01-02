@@ -2,11 +2,11 @@ import type { ReactNode } from 'react'
 import { Link } from 'react-router'
 import type { Area, Done, Week, WeekTotal } from '@/api/stats'
 import { BodyFigure } from '@/components/BodyFigure'
-import { MissingLog, Title, WeekScreen, type PlannedStats } from '@/components/week'
+import { Title } from '@/components/screen'
+import { MissingLog, WeekScreen, type PlannedStats } from '@/components/week'
 import { feltHard } from '@/lib/effort'
 import {
   allDays,
-  capitalised,
   daysAt,
   describeDay,
   loadOn,
@@ -14,14 +14,14 @@ import {
   weekdays,
   zones,
 } from '@/lib/load'
-import { daysBetween, duration, weekRange } from '@/lib/time'
+import { capitalised, daysBetween, duration, weekRange } from '@/lib/time'
 import { cn } from '@/lib/utils'
 
 export default function StatsPage() {
   return <WeekScreen name="Mi semana">{(stats) => <MyWeek {...stats} />}</WeekScreen>
 }
 
-function MyWeek({ week, weeks, logFirst }: PlannedStats) {
+function MyWeek({ week, weeks, missing }: PlannedStats) {
   const [current, ...earlier] = weeks
   const { planned, completed, minutes } = current
   const hardDays = daysAt('hard', week.areas).length
@@ -48,7 +48,7 @@ function MyWeek({ week, weeks, logFirst }: PlannedStats) {
           </li>
         ))}
       </ol>
-      <MissingLog logFirst={logFirst} />
+      <MissingLog missing={missing} />
 
       <ul aria-label="Resumen" className="mt-5 flex justify-between gap-3 text-muted-foreground">
         <Figure value={duration(minutes)}>entrenadas</Figure>

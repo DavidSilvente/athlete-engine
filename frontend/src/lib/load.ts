@@ -1,7 +1,9 @@
 // What the week's areas say about the body, and how to say it in words.
 import type { Area, Axis, Level, Week } from '@/api/stats'
+import type { Demand, Home } from '@/api/types'
 import type { Load } from '@/components/BodyFigure'
-import { daysBetween } from './time'
+import { feltHard } from './effort'
+import { capitalised, daysBetween } from './time'
 
 export const weekdays = [
   { name: 'Lunes', letter: 'L' },
@@ -13,13 +15,50 @@ export const weekdays = [
   { name: 'Domingo', letter: 'D' },
 ]
 
-export const zones: { zone: keyof Load; axis: Axis; name: string }[] = [
-  { zone: 'upper', axis: 'UPPER_BODY_IMPACT', name: 'Tren superior' },
-  { zone: 'lower', axis: 'LOWER_BODY', name: 'Piernas' },
-  { zone: 'whole', axis: 'SYSTEMIC', name: 'Cuerpo entero' },
+type Zone = {
+  zone: keyof Load
+  axis: Axis
+  demand: keyof Demand
+  name: string
+  /** The name inside a sentence. */
+  the: string
+}
+
+export const zones: Zone[] = [
+  {
+    zone: 'upper',
+    axis: 'UPPER_BODY_IMPACT',
+    demand: 'upperBodyImpact',
+    name: 'Tren superior',
+    the: 'el tren superior',
+  },
+  { zone: 'lower', axis: 'LOWER_BODY', demand: 'lowerBody', name: 'Piernas', the: 'las piernas' },
+  { zone: 'whole', axis: 'SYSTEMIC', demand: 'systemic', name: 'Cuerpo entero', the: 'todo el cuerpo' },
 ]
 
-const levelText: Record<Level, string> = { hard: 'mucha carga', moderate: 'algo de carga', '': '' }
+const loadFrom = (levelOf: (zone: Zone) => Level) =>
+  Object.fromEntries(zones.map((zone) => [zone.zone, levelOf(zone)])) as Load
+
+/** What a Session of this demand does to the body at that effort, as Logbook#loadLevel has it. */
+export function loadOf(demand: Partial<Demand> | null | undefined, effort: number | null): Load {
+  const hard = effort !== null && feltHard(effort)
+  return loadFrom(({ demand: axis }) => {
+    if (effort === null) return ''
+    const level = demand?.[axis]
+    if (level === 'HIGH') return hard ? 'hard' : 'moderate'
+    return level === 'MEDIUM' && hard ? 'moderate' : ''
+  })
+}
+
+/** What the last days left on the body. */
+export const recentLoad = (recent: Home['recent']) =>
+  loadFrom(({ axis }) => recent.find((area) => area.axis === axis)?.level ?? '')
+
+/** The axes alone, all with a lot of load. */
+export const loadedOn = (axes: Axis[]) =>
+  loadFrom(({ axis }) => (axes.includes(axis) ? 'hard' : ''))
+
+export const levelText: Record<Level, string> = { hard: 'mucha carga', moderate: 'algo de carga', '': 'sin carga' }
 
 const strongest = (levels: Level[]): Level =>
   levels.includes('hard') ? 'hard' : levels.includes('moderate') ? 'moderate' : ''
@@ -30,7 +69,7 @@ export function loadOn(areas: Area[], days: number[]): Load {
     const levels = areas.find((area) => area.axis === axis)?.levels ?? []
     return strongest(days.map((day) => levels[day] ?? ''))
   }
-  return Object.fromEntries(zones.map(({ zone, axis }) => [zone, levelOf(axis)])) as Load
+  return loadFrom(({ axis }) => levelOf(axis))
 }
 
 export const allDays = weekdays.map((_, day) => day)
@@ -54,15 +93,14 @@ export const describe = (load: Load) =>
     .join('; ') || 'sin carga'
 
 const list = new Intl.ListFormat('es')
-export const capitalised = (text: string) => text.charAt(0).toUpperCase() + text.slice(1)
 
 /** E.g. "Martes y jueves". */
 export const dayList = (days: number[]) =>
   capitalised(list.format(days.map((day) => weekdays[day].name.toLowerCase())))
 
-/** The zones a day hit hard, e.g. "tren superior y piernas"; the whole body only when alone. */
-export function hardZones(load: Load) {
+/** The zones hit hard, e.g. "tren superior y piernas"; the whole body only when alone. */
+export function hardZones(load: Load, as: 'name' | 'the' = 'name') {
   const hard = zones.filter(({ zone }) => load[zone] === 'hard')
   const parts = hard.filter(({ zone }) => zone !== 'whole')
-  return list.format((parts.length > 0 ? parts : hard).map(({ name }) => name.toLowerCase()))
+  return list.format((parts.length > 0 ? parts : hard).map((zone) => zone[as].toLowerCase()))
 }

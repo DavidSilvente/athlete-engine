@@ -21,3 +21,27 @@ export function weekRange(monday: string) {
   const from = first.getUTCMonth() === last.getUTCMonth() ? day : dayAndMonth
   return `del ${from.format(first)} al ${dayAndMonth.format(last)}`
 }
+
+const weekday = new Intl.DateTimeFormat('es', { weekday: 'long', timeZone: 'UTC' })
+
+/** E.g. "jueves". */
+export const weekdayOf = (date: string) => weekday.format(new Date(date))
+
+/** E.g. "Jueves 17 de diciembre". */
+export const fullDay = (date: string) =>
+  capitalised(`${weekdayOf(date)} ${dayAndMonth.format(new Date(date))}`)
+
+/** E.g. "hoy", "ayer", "el domingo" or, a week away or more, "el jueves 24". */
+export function relativeDay(today: string, date: string) {
+  const away = daysBetween(today, date)
+  if (away === 0) return 'hoy'
+  if (away === 1) return 'mañana'
+  if (away === -1) return 'ayer'
+  const name = `el ${weekdayOf(date)}`
+  return Math.abs(away) < 7 ? name : `${name} ${day.format(new Date(date))}`
+}
+
+/** E.g. "9:00" for "09:00". */
+export const clock = (time: string) => time.replace(/^0/, '')
+
+export const capitalised = (text: string) => text.charAt(0).toUpperCase() + text.slice(1)

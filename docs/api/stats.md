@@ -6,12 +6,12 @@
 
 | Field | Content |
 | --- | --- |
-| `logFirst` | The Sessions to log before the engine proposes anything, shaped like Home's `decision`; `null` when none is missing. `sessionId` and `date` are `null` when there is no occurrence to open. |
+| `missing` | The Sessions to log before the engine proposes anything, like [Home's](session-loop.md#get-apihome); empty when none is. |
 | `week` | This week so far; `null` when nothing was ever planned. |
 | `week.monday`, `week.today` | The first day of the week and the last one it covers. |
 | `week.areas[].axis` | `UPPER_BODY_IMPACT`, `SYSTEMIC` or `LOWER_BODY`. |
 | `week.areas[].levels` | Monday to Sunday, the strongest load a Session put on the area that day: `hard`, `moderate` or, with no load, empty. |
-| `week.sessions` | The Logged sessions of the week, planned and Unplanned, from the first to the last. |
+| `week.sessions` | The Logged sessions of the week, planned and Unplanned, from the first to the last. `sessionId` is `null` for an Unplanned one. |
 | `weeks` | How each week went, newest first, from this one back to the week of the first Plan. Empty when nothing was ever planned. |
 | `weeks[].minutes` | The minutes trained, planned or not. |
 | `weeks[].completed`, `weeks[].planned` | The planned occurrences logged, out of those started by now or skipped beforehand. |
@@ -25,13 +25,13 @@ The seeded week of the integration tests, after logging Monday to Thursday of th
 
 ```json
 {
-  "logFirst": null,
+  "missing": [],
   "week": {
     "monday": "2026-12-21",
     "today": "2026-12-24",
     "areas": [{ "axis": "SYSTEMIC", "levels": ["", "", "", "hard", "", "", ""] }],
     "sessions": [
-      { "date": "2026-12-24", "title": "Boxing · Conditioning", "minutes": 60, "effort": 8 }
+      { "sessionId": "thu-boxing", "date": "2026-12-24", "title": "Boxing · Conditioning", "minutes": 60, "effort": 8 }
     ]
   },
   "weeks": [

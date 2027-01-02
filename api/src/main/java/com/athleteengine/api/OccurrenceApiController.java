@@ -17,8 +17,13 @@ import com.athleteengine.web.OccurrenceLogger;
 import com.athleteengine.web.OccurrenceViews;
 import com.athleteengine.web.OccurrenceViews.AdjustmentView;
 import com.athleteengine.web.OccurrenceViews.ComparisonView;
+import com.athleteengine.web.OccurrenceViews.DemandView;
+import com.athleteengine.web.OccurrenceViews.ExerciseFact;
+import com.athleteengine.web.OccurrenceViews.LogView;
 import com.athleteengine.web.OccurrenceViews.MissingLogView;
 import com.athleteengine.web.OccurrenceViews.OccurrenceView;
+import com.athleteengine.web.OccurrenceViews.SessionRef;
+import com.athleteengine.web.OccurrenceViews.TypeView;
 import java.time.Clock;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
@@ -221,6 +226,12 @@ class OccurrenceApiController {
         view.reduced(),
         view.adjustmentsNotShown(),
         view.sessionTypes(),
+        view.facts().demand(),
+        view.facts().types(),
+        view.facts().log(),
+        view.facts().prescription(),
+        view.facts().exchangedFrom(),
+        view.facts().eased(),
         view.choices().stream().map(choice -> choice(view, choice)).toList(),
         // Only while the occurrence is open and has not started.
         view.canSkip() && !view.canLog()
@@ -234,7 +245,11 @@ class OccurrenceApiController {
 
   private static ChoiceBody choice(OccurrenceView view, ManualReduction choice) {
     ExerciseView exercise = view.exercises().get(choice.index());
-    return new ChoiceBody(choice.choice(), exercise.name(), exercise.dose());
+    return new ChoiceBody(
+        choice.choice(),
+        exercise.name(),
+        exercise.dose(),
+        view.facts().prescription().get(choice.index()).sets());
   }
 
   private static SignalBody signal(Accumulation signal) {
@@ -269,7 +284,10 @@ class OccurrenceApiController {
         view.occurrences(),
         view.reason(),
         view.proposed(),
-        view.comparison());
+        view.comparison(),
+        view.sessions(),
+        view.from(),
+        view.to());
   }
 
   record LogRequest(
@@ -326,12 +344,18 @@ class OccurrenceApiController {
       boolean reduced,
       boolean adjustmentsNotShown,
       List<String> sessionTypes,
+      @Nullable DemandView demand,
+      List<TypeView> types,
+      @Nullable LogView log,
+      List<ExerciseFact> prescription,
+      @Nullable String exchangedFrom,
+      boolean eased,
       List<ChoiceBody> removeSetChoices,
       List<SignalBody> accumulation,
       List<MissingLogBody> missingLogs,
       AdjustmentsBody adjustments) {}
 
-  record ChoiceBody(String exercise, String name, String dose) {}
+  record ChoiceBody(String exercise, String name, String dose, int sets) {}
 
   record SignalBody(String axis, String label, int recent, int previous, boolean sustained) {}
 
@@ -351,5 +375,8 @@ class OccurrenceApiController {
       List<String> occurrences,
       String reason,
       List<ExerciseView> proposed,
-      List<ComparisonView> comparison) {}
+      List<ComparisonView> comparison,
+      List<SessionRef> sessions,
+      List<ExerciseFact> from,
+      List<ExerciseFact> to) {}
 }

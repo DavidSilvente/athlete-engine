@@ -139,12 +139,14 @@ class UnplannedApiIT {
     logUnplanned(footballMatch());
 
     assertThat(today())
-        .containsExactly(
-            Map.of(
-                "time", "08:00",
-                "title", "Football · Match",
-                "minutes", 90,
-                "logged", "effort 8 · load 720"));
+        .singleElement()
+        .satisfies(match ->
+            assertThat(match)
+                .containsEntry("time", "08:00")
+                .containsEntry("title", "Football · Match")
+                .containsEntry("minutes", 90)
+                .containsEntry("status", "logged")
+                .containsEntry("effort", 8));
   }
 
   @Test
@@ -346,8 +348,9 @@ class UnplannedApiIT {
     return options(body(UNPLANNED), label).get(index);
   }
 
+  /** Today's Unplanned sessions, the ones without a planned Session. */
   private List<Map<String, Object>> today() {
-    return JsonPath.read(body("/api/home"), "$.today.unplanned");
+    return JsonPath.read(body("/api/home"), "$.today[?(@.sessionId == null)]");
   }
 
   private List<String> titlesToday() {

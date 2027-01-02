@@ -25,6 +25,7 @@ import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.NoSuchElementException;
 import java.util.Optional;
 import java.util.OptionalInt;
@@ -468,8 +469,44 @@ class LogbookTest {
     assertThat(week.minutes()).isEqualTo(150);
     assertThat(week.sessions())
         .containsExactly(
-            new WeekTraining.Done(THURSDAY_DATE.atTime(9, 0), 60, CONDITIONING.displayName(), 8),
-            new WeekTraining.Done(SUNDAY_DATE.atTime(8, 0), 90, FOOTBALL_MATCH.displayName(), 6));
+            new WeekTraining.Done(
+                THURSDAY_DATE.atTime(9, 0),
+                60,
+                CONDITIONING.displayName(),
+                8,
+                Optional.of(THURSDAY_BOXING),
+                Map.of(
+                    Axis.SYSTEMIC,
+                    WeekTraining.Level.HARD,
+                    Axis.LOWER_BODY,
+                    WeekTraining.Level.HARD,
+                    Axis.UPPER_BODY_IMPACT,
+                    WeekTraining.Level.MODERATE)),
+            new WeekTraining.Done(
+                SUNDAY_DATE.atTime(8, 0),
+                90,
+                FOOTBALL_MATCH.displayName(),
+                6,
+                Optional.empty(),
+                Map.of(Axis.LOWER_BODY, WeekTraining.Level.MODERATE)));
+  }
+
+  @Test
+  void theTrainingSinceADayLeavesOutWhatStartedBeforeItOrHasNotStarted() {
+    logbook.log(ATHLETE, THURSDAY_BOXING, CONDITIONING_AT_8, AFTER_THURSDAY_BOXING);
+    logUnplanned(SUNDAY_DATE.atTime(8, 0), FOOTBALL_MATCH, 90, 6);
+
+    assertThat(logbook.trainingSince(ATHLETE, THURSDAY_DATE, AFTER_SUNDAY_MATCH).sessions())
+        .hasSize(2);
+    assertThat(
+            logbook
+                .trainingSince(ATHLETE, THURSDAY_DATE.plusDays(1), AFTER_SUNDAY_MATCH)
+                .sessions())
+        .extracting(WeekTraining.Done::title)
+        .containsExactly(FOOTBALL_MATCH.displayName());
+    assertThat(logbook.trainingSince(ATHLETE, THURSDAY_DATE, AFTER_THURSDAY_BOXING).sessions())
+        .extracting(WeekTraining.Done::title)
+        .containsExactly(CONDITIONING.displayName());
   }
 
   @Test

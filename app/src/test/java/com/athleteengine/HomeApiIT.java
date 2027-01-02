@@ -1,14 +1,18 @@
 package com.athleteengine;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.tuple;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.user;
 
 import com.jayway.jsonpath.JsonPath;
 import java.io.UnsupportedEncodingException;
 import java.nio.charset.StandardCharsets;
+import java.time.Instant;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -45,166 +49,154 @@ class HomeApiIT {
   }
 
   @Test
-  void showsTodayTheComingDaysAndWhatToLogFirst() {
+  void saysWhatIsMissingWhatTodayHoldsAndWhatIsNext() {
     String home = home();
 
     assertThat(JsonPath.<Map<String, Object>>read(home, "$"))
-        .containsOnlyKeys("greeting", "next", "decision", "week", "today", "coming");
-    assertThat(JsonPath.<String>read(home, "$.greeting")).isEqualTo("Thursday 17 December");
-    assertThat(JsonPath.<Map<String, Object>>read(home, "$.decision"))
-        .containsOnlyKeys("title", "line", "action", "sessionId", "date")
-        .containsEntry("title", "Log first")
-        .containsEntry("action", "Log it");
-    assertThat(JsonPath.<String>read(home, "$.decision.line"))
-        .endsWith("to log before the engine proposes anything");
-    assertThat(JsonPath.<String>read(home, "$.today.date")).isEqualTo("2026-12-17");
-    assertThat(JsonPath.<String>read(home, "$.today.label")).isEqualTo("Today");
-    assertThat(JsonPath.<List<Object>>read(home, "$.today.unplanned")).isEmpty();
-    assertThat(JsonPath.<Map<String, Object>>read(home, "$.today.sessions[0]"))
-        .containsOnlyKeys(
-            "sessionId",
-            "date",
-            "time",
-            "minutes",
-            "title",
-            "badge",
-            "fixed",
-            "status",
-            "chip",
-            "logged",
-            "exercises")
-        .containsEntry("sessionId", "thu-boxing")
-        .containsEntry("date", "2026-12-17")
-        .containsEntry("time", "09:00")
-        .containsEntry("minutes", 60)
-        .containsEntry("title", "Boxing")
-        .containsEntry("badge", "BO")
-        .containsEntry("fixed", true)
-        .containsEntry("status", "")
-        .containsEntry("chip", "Planned")
-        .containsEntry("logged", null)
-        .containsEntry("exercises", List.of());
-    assertThat(JsonPath.<List<String>>read(home, "$.coming[*].label")).startsWith("Fri 18 Dec");
-    assertThat(JsonPath.<List<String>>read(home, "$.coming[0].sessions[*].date"))
-        .containsOnly("2026-12-18");
+        .containsOnlyKeys("now", "recent", "missing", "pending", "today", "next");
+    assertThat(JsonPath.<String>read(home, "$.now")).isEqualTo("2026-12-17T10:30");
+    Map<String, Object> boxing = open("thu-boxing", "2026-12-17", "09:00", 60, "Boxing");
+    Map<String, Object> fullBody =
+        open("thu-full-body", "2026-12-17", "17:00", 75, "Gym · Full Body");
+    assertThat(list(home, "$.missing")).containsExactly(boxing);
+    assertThat(list(home, "$.pending")).isEmpty();
+    assertThat(list(home, "$.today")).containsExactly(boxing, fullBody);
+    assertThat(JsonPath.<Map<String, Object>>read(home, "$.next")).isEqualTo(fullBody);
   }
 
   @Test
-  void headlinesTheNextOccurrenceThatIsNotSkipped() {
-    assertThat(JsonPath.<Map<String, Object>>read(home(), "$.next"))
-        .isEqualTo(
-            Map.of(
-                "headline", "Today: Gym · Full Body at 17:00",
-                "sessionId", "thu-full-body",
-                "date", "2026-12-17"));
+  void theNextSessionIsTheFirstNotSkippedEvenOnAnotherDay() {
+    post("/api/sessions/thu-full-body/2026-12-17/skip", "");
 
-    assertThat(
-            mvc.post()
-                .uri("/api/sessions/thu-full-body/2026-12-17/skip")
-                .with(user("athlete"))
-                .with(csrf()))
-        .hasStatusOk();
-
-    assertThat(JsonPath.<String>read(home(), "$.next.headline")).startsWith("Tomorrow: Boxing at ");
-  }
-
-  @Test
-  void marksWhatEachDayOfTheWeekHoldsAndSaysTheAdherence() {
     String home = home();
 
-    assertThat(JsonPath.<List<String>>read(home, "$.week.days[*].date"))
-        .containsExactly(
-            "2026-12-14",
-            "2026-12-15",
-            "2026-12-16",
-            "2026-12-17",
-            "2026-12-18",
-            "2026-12-19",
-            "2026-12-20");
-    assertThat(JsonPath.<List<Map<String, Object>>>read(home, "$.week.days[?(@.today == true)]"))
-        .containsExactly(
-            Map.of(
-                "date",
-                "2026-12-17",
-                "weekday",
-                "Thu",
-                "dayOfMonth",
-                17,
-                "today",
-                true,
-                "marks",
-                List.of(
-                    Map.of("title", "Boxing", "kind", "Fixed", "logged", false),
-                    Map.of("title", "Gym · Full Body", "kind", "prescribed", "logged", false))));
-    assertThat(JsonPath.<String>read(home, "$.week.adherence")).isEqualTo("adherence 0 of 4");
-
-    logThursdayBoxing();
-
-    home = home();
-    assertThat(JsonPath.<List<Boolean>>read(home, "$.week.days[3].marks[*].logged"))
-        .containsExactly(true, false);
-    assertThat(JsonPath.<String>read(home, "$.week.adherence")).isEqualTo("adherence 1 of 4");
-  }
-
-  private void logThursdayBoxing() {
-    assertThat(
-            mvc.post()
-                .uri("/api/sessions/thu-boxing/2026-12-17/log")
-                .with(user("athlete"))
-                .with(csrf())
-                .contentType(MediaType.APPLICATION_JSON)
-                .content("{\"effort\": 8, \"minutes\": 60, \"sessionType\": \"Conditioning\"}"))
-        .hasStatusOk();
+    assertThat(JsonPath.<Map<String, Object>>read(home, "$.next"))
+        .isEqualTo(open("fri-boxing", "2026-12-18", "09:00", 60, "Boxing"));
+    assertThat(JsonPath.<String>read(home, "$.today[1].status")).isEqualTo("skipped");
   }
 
   @Test
-  void showsTheLoggedSessionAndTheProposalItBrings() {
+  void saysHowTheLoggedSessionWasAndWhichSessionWaitsForADecision() {
     logThursdayBoxing();
 
     String home = home();
 
-    assertThat(JsonPath.<String>read(home, "$.today.sessions[0].status")).isEqualTo("Logged");
-    assertThat(JsonPath.<String>read(home, "$.today.sessions[0].chip")).isEqualTo("Logged");
-    assertThat(JsonPath.<String>read(home, "$.today.sessions[0].logged"))
-        .isEqualTo("effort 8, 60 min, Boxing · Conditioning · load 480");
-    assertThat(JsonPath.<String>read(home, "$.today.sessions[1].chip")).isEqualTo("Proposal");
-    assertThat(JsonPath.<Map<String, Object>>read(home, "$.decision"))
-        .isEqualTo(
-            Map.of(
-                "title", "2 Adjustments to decide",
-                "line", "Exchange: Thu 17 Dec Gym · Full Body",
-                "action", "Review",
-                "sessionId", "thu-full-body",
-                "date", "2026-12-17"));
+    Map<String, Object> boxing = open("thu-boxing", "2026-12-17", "09:00", 60, "Boxing");
+    boxing.put("title", "Boxing · Conditioning");
+    boxing.put("status", "logged");
+    boxing.put("effort", 8);
+    assertThat(list(home, "$.today")).first().isEqualTo(boxing);
+    assertThat(list(home, "$.missing")).isEmpty();
+    // Two proposals change Thursday full body; it waits once.
+    assertThat(list(home, "$.pending"))
+        .containsExactly(open("thu-full-body", "2026-12-17", "17:00", 75, "Gym · Full Body"));
   }
 
   @Test
-  void listsTheUnplannedSessionsOfTheDay() {
-    assertThat(
-            mvc.post()
-                .uri("/api/sessions/unplanned")
-                .with(user("athlete"))
-                .with(csrf())
-                .contentType(MediaType.APPLICATION_JSON)
-                .content(
-                    """
-                    {"date": "2026-12-17", "time": "08:00", "minutes": 90, "effort": 8,
-                     "sessionType": "Boxing:Sparring"}\
-                    """))
-        .hasStatusOk();
+  void theMinutesOfALoggedSessionAreTheOnesLogged() {
+    post(
+        "/api/sessions/thu-boxing/2026-12-17/log",
+        "{\"effort\": 3, \"minutes\": 45, \"sessionType\": \"Technique\"}");
 
-    assertThat(JsonPath.<List<Object>>read(home(), "$.today.unplanned"))
+    assertThat(JsonPath.<Integer>read(home(), "$.today[0].minutes")).isEqualTo(45);
+  }
+
+  @Test
+  void showsTheStrongestLoadOfTheLastThreeDaysAndTheSessionBehindIt() {
+    assertThat(JsonPath.<List<Map<String, Object>>>read(home(), "$.recent"))
+        .extracting("axis", "level", "session")
         .containsExactly(
-            Map.of(
-                "time", "08:00",
-                "title", "Boxing · Sparring",
-                "minutes", 90,
-                "logged", "effort 8 · load 720"));
+            tuple("UPPER_BODY_IMPACT", "", null),
+            tuple("SYSTEMIC", "", null),
+            tuple("LOWER_BODY", "", null));
+
+    // Monday is a fourth day back: it does not count. Tuesday does.
+    log("mon-boxing/2026-12-14", 9, "Conditioning");
+    log("tue-boxing/2026-12-15", 8, "Sparring");
+    log("thu-boxing/2026-12-17", 5, "Conditioning");
+
+    assertThat(JsonPath.<List<Map<String, Object>>>read(home(), "$.recent"))
+        .extracting("axis", "level", "session")
+        .containsExactly(
+            tuple(
+                "UPPER_BODY_IMPACT",
+                "hard",
+                Map.of("date", "2026-12-15", "title", "Boxing · Sparring")),
+            tuple("SYSTEMIC", "hard", Map.of("date", "2026-12-15", "title", "Boxing · Sparring")),
+            tuple(
+                "LOWER_BODY",
+                "moderate",
+                Map.of("date", "2026-12-17", "title", "Boxing · Conditioning")));
+  }
+
+  @Test
+  void theLastThreeDaysReachIntoLastWeek() {
+    clock.moveTo(Instant.parse("2026-12-21T07:00:00Z"));
+    log("sat-upper/2026-12-19", 8, null);
+
+    assertThat(JsonPath.<Map<String, Object>>read(home(), "$.recent[0]"))
+        .containsEntry("level", "hard")
+        .containsEntry("session", Map.of("date", "2026-12-19", "title", "Gym · Upper"));
+  }
+
+  @Test
+  void listsTheUnplannedSessionsOfTodayAmongTheOthers() {
+    post(
+        "/api/sessions/unplanned",
+        """
+        {"date": "2026-12-17", "time": "08:00", "minutes": 90, "effort": 8,
+         "sessionType": "Boxing:Sparring"}\
+        """);
+
+    Map<String, Object> sparring = open(null, "2026-12-17", "08:00", 90, "Boxing · Sparring");
+    sparring.put("status", "logged");
+    sparring.put("effort", 8);
+    assertThat(list(home(), "$.today")).hasSize(3).first().isEqualTo(sparring);
   }
 
   @Test
   void signedOutItAnswers401() {
     assertThat(mvc.get().uri("/api/home")).hasStatus(HttpStatus.UNAUTHORIZED);
+  }
+
+  /** A Session nothing was logged for yet. */
+  private static Map<String, Object> open(
+      @Nullable String sessionId, String date, String time, int minutes, String title) {
+    Map<String, Object> session = new HashMap<>();
+    session.put("sessionId", sessionId);
+    session.put("date", date);
+    session.put("time", time);
+    session.put("minutes", minutes);
+    session.put("title", title);
+    session.put("status", "open");
+    session.put("effort", null);
+    return session;
+  }
+
+  private static List<Map<String, Object>> list(String home, String path) {
+    return JsonPath.read(home, path);
+  }
+
+  private void logThursdayBoxing() {
+    log("thu-boxing/2026-12-17", 8, "Conditioning");
+  }
+
+  private void log(String occurrence, int effort, @Nullable String type) {
+    post(
+        "/api/sessions/" + occurrence + "/log",
+        "{\"effort\": %d, \"minutes\": 60%s}"
+            .formatted(effort, type == null ? "" : ", \"sessionType\": \"" + type + "\""));
+  }
+
+  private void post(String uri, String json) {
+    assertThat(
+            mvc.post()
+                .uri(uri)
+                .with(user("athlete"))
+                .with(csrf())
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(json))
+        .hasStatusOk();
   }
 
   private String home() {

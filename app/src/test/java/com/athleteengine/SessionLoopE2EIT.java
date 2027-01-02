@@ -67,20 +67,60 @@ class SessionLoopE2EIT {
       decideOnFullBody(page);
 
       phone.clearCookies();
-      link(page, "← Home").click();
+      link(page, "Volver").click();
       page.waitForURL("**/login");
     }
   }
 
   @Test
-  void theAthleteRemovesOneSetAndSkipsAnOccurrence() {
+  void theAthleteRemovesOneSetSkipsAnOccurrenceAndUndoesIt() {
     try (Playwright playwright = playwright();
         Browser browser = playwright.chromium().launch();
         BrowserContext phone = phone(browser)) {
       Page page = phone.newPage();
       signIn(page);
       removeOneSetOfTodaysSquat(page);
-      skipSaturdaysUpper(page);
+      skipAndUndo(page);
+    }
+  }
+
+  @Test
+  void theAthleteCorrectsALogFromTheBody() {
+    try (Playwright playwright = playwright();
+        Browser browser = playwright.chromium().launch();
+        BrowserContext phone = phone(browser)) {
+      Page page = phone.newPage();
+      signIn(page);
+      link(page, "Contar cómo ha ido").click();
+      pick(page, "Conditioning");
+      pick(page, "Duro: solo palabras sueltas");
+      button(page, "Guardar").click();
+      assertThat(heading(page, "Te has cargado las piernas")).isVisible();
+
+      link(page, "Volver").click();
+      link(page, "Mi cuerpo").click();
+      pick(page, "Jueves: tren superior");
+      link(page, "Corregir Boxing · Conditioning").click();
+      assertThat(heading(page, "Corregir Boxing")).isVisible();
+      screenshot(page, "correct.png");
+      pick(page, "Technique");
+      pick(page, "Normal: me costaba hablar");
+      button(page, "5 minutos menos").click();
+      button(page, "Guardar cambios").click();
+
+      assertThat(heading(page, "Ningún día fuerte por ahora")).isVisible();
+      assertThat(
+              jdbc.sql("select effort || ' ' || minutes from logged_session")
+                  .query(String.class)
+                  .single())
+          .isEqualTo("5 55");
+
+      pick(page, "Jueves: sin carga");
+      link(page, "Corregir Boxing · Technique").click();
+      button(page, "En realidad no lo hice").click();
+      assertThat(heading(page, "Vale, sin Boxing")).isVisible();
+      assertThat(count("logged_session")).isZero();
+      assertThat(count("skipped_session")).isEqualTo(1);
     }
   }
 
@@ -92,7 +132,7 @@ class SessionLoopE2EIT {
       Page page = phone.newPage();
       signIn(page, "/");
 
-      link(page, "Log Unplanned").click();
+      link(page, "He entrenado otra cosa").click();
       page.getByLabel("Minutes").fill("90");
       effort(page, "8").check();
       sessionType(page).selectOption("Boxing · Sparring");
@@ -114,7 +154,8 @@ class SessionLoopE2EIT {
 
       link(page, "← Home").click();
       page.waitForURL("**/app/");
-      link(page, "Edit Plan").click();
+      link(page, "Mi semana").click();
+      link(page, "Ver y editar la semana").click();
       link(page, "Thursday 17:00 · Gym · Full Body").click();
       assertThat(heading(page, "Edit Session")).isVisible();
       page.getByLabel("Duration (minutes)").fill("an hour");
@@ -125,19 +166,13 @@ class SessionLoopE2EIT {
 
       link(page, "← This week").click();
       link(page, "← Today").click();
-      page.getByRole(AriaRole.NAVIGATION, new Page.GetByRoleOptions().setName("Days of this week"))
-          .getByRole(AriaRole.LINK)
-          .last()
-          .click();
-      page.waitForURL("**/app/plan#2026-12-20");
-      assertThat(heading(page, "Sun 20 Dec")).isInViewport();
+      link(page, "Ver toda la semana").click();
+      assertThat(heading(page, "This week")).isVisible();
 
       link(page, "Mi cuerpo").click();
       assertThat(heading(page, "El jueves, tu día fuerte")).isVisible();
       screenshot(page, "body.png");
-      // The input lies over its figure, so this is the tap of a finger on the day.
-      page.getByRole(AriaRole.RADIO, new Page.GetByRoleOptions().setName("Jueves: tren superior"))
-          .click();
+      pick(page, "Jueves: tren superior");
       assertThat(heading(page, "Jueves, tren superior")).isVisible();
       assertThat(page.getByText("Boxing · Sparring")).isVisible();
       assertThat(page.getByText("A tope")).isVisible();
@@ -158,42 +193,42 @@ class SessionLoopE2EIT {
   }
 
   private void removeOneSetOfTodaysSquat(Page page) {
-    sessionCard(page, "Gym · Full Body").click();
-    // Home lists a Back squat too, so wait until the occurrence replaces it.
-    assertThat(heading(page, "Gym · Full Body")).isVisible();
-    Locator squat = exercise(page, "Back squat");
-    assertThat(squat).containsText("4 × 80% 1RM");
+    link(page, "Luego: Full Body").click();
+    assertThat(heading(page, "Full Body")).isVisible();
+    assertThat(exercise(page, "Back squat")).containsText("4 series al 80");
+    screenshot(page, "before.png");
 
-    button(page, "Back squat · 4 × 80% 1RM − 1 set").click();
+    link(page, "Quitar una serie").click();
+    pick(page, "Back squat");
+    screenshot(page, "remove-set.png");
+    button(page, "Quitar la serie").click();
 
-    String reduced = "Adjusted: You removed one set for this Session only.";
+    String reduced = "Le has quitado una serie, solo por esta vez.";
     assertThat(page.getByText(reduced)).isVisible();
-    assertThat(squat).containsText("3 × 80% 1RM");
+    assertThat(exercise(page, "Back squat")).containsText("3 series al 80");
 
     page.reload();
 
     assertThat(page.getByText(reduced)).isVisible();
-    assertThat(squat).containsText("3 × 80% 1RM");
+    assertThat(exercise(page, "Back squat")).containsText("3 series al 80");
   }
 
-  private void skipSaturdaysUpper(Page page) {
-    link(page, "← Home").click();
-    Locator upper = sessionCard(page, "Gym · Upper");
-    upper.click();
+  private void skipAndUndo(Page page) {
+    button(page, "No lo voy a hacer").click();
 
-    button(page, "I won't do it").click();
-
-    Locator skipped = page.getByText("Skipped", new Page.GetByTextOptions().setExact(true));
-    assertThat(skipped).isVisible();
+    assertThat(heading(page, "Vale, sin Full Body")).isVisible();
+    screenshot(page, "skipped.png");
 
     page.reload();
+    link(page, "Volver a Hoy").click();
+    Locator today = page.getByRole(AriaRole.LIST, new Page.GetByRoleOptions().setName("Hoy"));
+    assertThat(today).containsText("No hecho");
 
-    assertThat(skipped).isVisible();
-    assertThat(button(page, "I won't do it")).hasCount(0);
+    today.getByRole(AriaRole.LINK).filter(withText("Full Body")).click();
+    button(page, "Deshacer").click();
 
-    link(page, "← Home").click();
-
-    assertThat(upper).containsText("Skipped");
+    assertThat(exercise(page, "Back squat")).containsText("3 series al 80");
+    assertThat(count("skipped_session")).isZero();
   }
 
   private void signIn(Page page) {
@@ -210,96 +245,84 @@ class SessionLoopE2EIT {
   }
 
   private void openTodaysBoxing(Page page) {
-    assertThat(page.getByText("Thursday 17 December")).isVisible();
-    assertThat(heading(page, "Today: Gym · Full Body at 17:00")).isVisible();
-    Locator today =
-        page.locator("section").filter(new Locator.FilterOptions().setHas(heading(page, "Today")));
-    assertThat(today.getByRole(AriaRole.LINK)).hasCount(2);
+    assertThat(page.getByText("Jueves 17 de diciembre")).isVisible();
+    assertThat(heading(page, "Así llega tu cuerpo a hoy")).isVisible();
+    assertThat(heading(page, "Boxing, 9:00")).isVisible();
     screenshot(page, "home.png");
 
-    today.getByRole(AriaRole.LINK).filter(withText("09:00")).click();
+    link(page, "Contar cómo ha ido").click();
 
-    assertThat(heading(page, "Boxing")).isVisible();
+    assertThat(heading(page, "¿Qué tal Boxing?")).isVisible();
   }
 
   private void logBoxing(BrowserContext phone, Page page) {
     Page stale = phone.newPage();
     stale.navigate(page.url());
-    assertThat(button(stale, "Save")).isVisible();
+    assertThat(button(stale, "Guardar")).isVisible();
     page.bringToFront();
 
-    effort(page, "7").check();
-    page.getByLabel("Minutes").fill("45");
-    button(page, "Save").click();
+    pick(page, "A tope");
+    button(page, "5 minutos menos").click();
+    button(page, "Guardar").click();
 
-    assertThat(page.getByRole(AriaRole.ALERT))
-        .hasText("thu-boxing on 2026-12-17 is a Fixed session: log its Session type");
-    assertThat(effort(page, "7")).isChecked();
-    assertThat(page.getByLabel("Minutes")).hasValue("45");
+    assertThat(page.getByRole(AriaRole.ALERT)).hasText("Dime qué has hecho.");
+    assertThat(page.getByText("55 min")).isVisible();
     assertThat(count("logged_session")).isZero();
 
-    effort(page, "8").check();
-    page.getByLabel("Minutes").fill("60");
-    sessionType(page).selectOption("Conditioning");
-    button(page, "Save").click();
+    pick(page, "Conditioning");
+    screenshot(page, "log.png");
+    button(page, "Guardar").click();
 
-    String logged = "Logged: effort 8, 60 min, Boxing · Conditioning · load 480";
+    String logged = "Conditioning · 55 min, a tope";
     assertThat(page.getByText(logged)).isVisible();
+    assertThat(heading(page, "Te has cargado las piernas")).isVisible();
 
     stale.bringToFront();
-    effort(stale, "3").check();
-    sessionType(stale).selectOption("Sparring");
-    button(stale, "Save").click();
+    pick(stale, "Sparring");
+    pick(stale, "Suave");
+    button(stale, "Guardar").click();
 
     assertThat(stale.getByRole(AriaRole.ALERT))
-        .hasText("thu-boxing on 2026-12-17 is already logged");
+        .hasText("Esto ha cambiado mientras lo mirabas. Ya lo tienes al día.");
     assertThat(stale.getByText(logged)).isVisible();
     assertThat(count("logged_session")).isEqualTo(1);
     stale.close();
   }
 
+  /** Boxing clashes with Full Body twice over: an exchange and less weight are proposed. */
   private void decideOnFullBody(Page page) {
-    link(page, "← Home").click();
-    sessionCard(page, "Gym · Full Body").filter(withText("17:00")).click();
-    assertThat(heading(page, "Exchange")).isVisible();
-    assertThat(heading(page, "Cut intensity")).isVisible();
-    screenshot(page, "occurrence.png");
+    page.reload();
+    assertThat(heading(page, "Vienen otra vez piernas")).isVisible();
+    pick(page, "Hacerlo con menos peso");
+    Locator after = page.getByRole(AriaRole.LIST, new Page.GetByRoleOptions().setName("Así queda"));
+    assertThat(after).containsText("Back squat");
+    screenshot(page, "choose.png");
+    button(page, "Hacerlo con menos peso").click();
 
-    card(page, "Exchange").getByLabel("Why not? (optional)").fill("I want to squat today");
-    button(card(page, "Exchange"), "Reject").click();
+    assertThat(radio(page, "Hacerlo con menos peso")).hasCount(0);
+    pick(page, "Dejarlo como está");
+    page.getByLabel("Con tus palabras").fill("I want to squat today");
+    button(page, "Dejarlo como está").click();
 
-    assertThat(heading(page, "Exchange")).hasCount(0);
+    assertThat(link(page, "Volver a Hoy")).isVisible();
+    // The exchange and the fewer sets its rule falls back to.
     assertThat(
             jdbc.sql("select count(*) from adjustment where rejection_reason = ?")
                 .param("I want to squat today")
                 .query(Integer.class)
                 .single())
-        .isEqualTo(1);
+        .isEqualTo(2);
 
-    button(card(page, "Cut intensity"), "Accept").click();
-
-    String adjusted = "Adjusted: an accepted Adjustment changed the planned Prescription";
-    assertThat(page.getByText(adjusted)).isVisible();
-    assertThat(heading(page, "Cut intensity")).hasCount(0);
-
-    page.reload();
-
-    assertThat(page.getByText(adjusted)).isVisible();
-    assertThat(exercise(page, "Back squat")).containsText("4 × 72% 1RM");
-    assertThat(heading(page, "Exchange")).hasCount(0);
-    assertThat(heading(page, "Cut intensity")).hasCount(0);
+    link(page, "Volver a Hoy").click();
+    link(page, "Ver el entreno").click();
+    assertThat(page.getByText("Va más suave que en tu semana, como elegiste.")).isVisible();
+    assertThat(exercise(page, "Back squat")).containsText("4 series al 72");
+    assertThat(page.getByRole(AriaRole.RADIO)).hasCount(0);
   }
 
-  /** A Session under Today or Coming up; the headline and the week strip name it too. */
-  private static Locator sessionCard(Page page, String title) {
-    return page.locator("section").getByRole(AriaRole.LINK).filter(withText(title));
-  }
-
-  /** An exercise's row: the steps are list items too, but theirs hold buttons or lists. */
+  /** An exercise's row. */
   private static Locator exercise(Page page, String name) {
-    return page.getByRole(AriaRole.LISTITEM)
-        .filter(withText(name))
-        .filter(new Locator.FilterOptions().setHasNot(page.getByRole(AriaRole.BUTTON)));
+    return page.getByRole(AriaRole.LISTITEM).filter(withText(name));
   }
 
   private int count(String table) {
@@ -319,10 +342,6 @@ class SessionLoopE2EIT {
     return page.getByRole(AriaRole.BUTTON, new Page.GetByRoleOptions().setName(name));
   }
 
-  private static Locator button(Locator within, String name) {
-    return within.getByRole(AriaRole.BUTTON, new Locator.GetByRoleOptions().setName(name));
-  }
-
   private static Locator sessionType(Page page) {
     return page.getByLabel("Session type", new Page.GetByLabelOptions().setExact(true));
   }
@@ -332,9 +351,13 @@ class SessionLoopE2EIT {
         AriaRole.RADIO, new Page.GetByRoleOptions().setName(value).setExact(true));
   }
 
-  private static Locator card(Page page, String label) {
-    return page.getByRole(AriaRole.ARTICLE)
-        .filter(new Locator.FilterOptions().setHas(heading(page, label)));
+  private static Locator radio(Page page, String name) {
+    return page.getByRole(AriaRole.RADIO, new Page.GetByRoleOptions().setName(name));
+  }
+
+  /** The input lies over what it picks, so this is the tap of a finger. */
+  private static void pick(Page page, String name) {
+    radio(page, name).first().click();
   }
 
   private static Locator.FilterOptions withText(String text) {
