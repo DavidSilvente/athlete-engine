@@ -75,7 +75,7 @@ class PriorityApiIT {
                 .uri(PRIORITY)
                 .with(csrf())
                 .contentType(MediaType.APPLICATION_JSON)
-                .content(ranking(rank("Gym", 1))))
+                .content(ranking(rank("Gimnasio", 1))))
         .hasStatus(HttpStatus.UNAUTHORIZED);
     assertUnranked();
   }
@@ -87,7 +87,7 @@ class PriorityApiIT {
                 .uri(PRIORITY)
                 .with(user("athlete"))
                 .contentType(MediaType.APPLICATION_JSON)
-                .content(ranking(rank("Gym", 1))))
+                .content(ranking(rank("Gimnasio", 1))))
         .hasStatus(HttpStatus.FORBIDDEN);
     assertUnranked();
   }
@@ -99,39 +99,40 @@ class PriorityApiIT {
 
   @Test
   void rankingGymAboveBoxingShowsThemInThatOrder() {
-    MvcTestResult result = post(ranking(rank("Boxing", 2), rank("Gym", 1)));
+    MvcTestResult result = post(ranking(rank("Boxeo", 2), rank("Gimnasio", 1)));
 
     assertThat(result).hasStatusOk();
-    assertRanked(text(result), rank("Gym", 1), rank("Boxing", 2));
-    assertRanked(body(PRIORITY), rank("Gym", 1), rank("Boxing", 2));
+    assertRanked(text(result), rank("Gimnasio", 1), rank("Boxeo", 2));
+    assertRanked(body(PRIORITY), rank("Gimnasio", 1), rank("Boxeo", 2));
   }
 
   @Test
   void reorderingPutsBoxingFirst() {
-    post(ranking(rank("Gym", 1), rank("Boxing", 2)));
+    post(ranking(rank("Gimnasio", 1), rank("Boxeo", 2)));
 
-    assertThat(post(ranking(rank("Gym", 2), rank("Boxing", 1)))).hasStatusOk();
+    assertThat(post(ranking(rank("Gimnasio", 2), rank("Boxeo", 1)))).hasStatusOk();
 
-    assertRanked(body(PRIORITY), rank("Boxing", 1), rank("Gym", 2));
+    assertRanked(body(PRIORITY), rank("Boxeo", 1), rank("Gimnasio", 2));
   }
 
   @Test
   void unrankingADisciplineLeavesTheOtherRankedFirst() {
-    post(ranking(rank("Gym", 1), rank("Boxing", 2)));
+    post(ranking(rank("Gimnasio", 1), rank("Boxeo", 2)));
 
-    assertThat(post(ranking(rank("Gym", null), rank("Boxing", 2)))).hasStatusOk();
+    assertThat(post(ranking(rank("Gimnasio", null), rank("Boxeo", 2)))).hasStatusOk();
 
-    assertRanked(body(PRIORITY), rank("Boxing", 1), rank("Gym", null));
+    assertRanked(body(PRIORITY), rank("Boxeo", 1), rank("Gimnasio", null));
   }
 
   @Test
   void twoDisciplinesOfTheSameRankAreRefusedStoringNothing() {
-    post(ranking(rank("Gym", 1)));
+    post(ranking(rank("Gimnasio", 1)));
 
     assertRefused(
-        ranking(rank("Boxing", 1), rank("Gym", 1)), "Give each ranked Discipline its own rank.");
+        ranking(rank("Boxeo", 1), rank("Gimnasio", 1)),
+        "Give each ranked Discipline its own rank.");
 
-    assertRanked(body(PRIORITY), rank("Gym", 1), rank("Boxing", null));
+    assertRanked(body(PRIORITY), rank("Gimnasio", 1), rank("Boxeo", null));
   }
 
   @ParameterizedTest
@@ -141,13 +142,13 @@ class PriorityApiIT {
           """
           {}; Choose a rank for each Discipline, or leave it unranked.
           {"disciplines": [null]}; Choose a rank for each Discipline, or leave it unranked.
-          {"disciplines": [{"discipline": "Gym", "rank": 0}]}; Choose a rank for each Discipline, or leave it unranked.
-          {"disciplines": [{"discipline": "Gym", "rank": 2}]}; Choose a rank for each Discipline, or leave it unranked.
+          {"disciplines": [{"discipline": "Gimnasio", "rank": 0}]}; Choose a rank for each Discipline, or leave it unranked.
+          {"disciplines": [{"discipline": "Gimnasio", "rank": 2}]}; Choose a rank for each Discipline, or leave it unranked.
           {"disciplines": [{"rank": 1}]}; Name the Discipline
           {"disciplines": [{"discipline": "Chess", "rank": 1}]}; Unknown Discipline: Chess
-          {"disciplines": [{"discipline": "Gym", "rank": 1}, {"discipline": "gym", "rank": 2}]}; Gym is ranked twice
-          {"disciplines": [{"discipline": "Gym", "rank": "1"}]}; The request body could not be read.
-          {"disciplines": [{"discipline": "Gym", "rank": 1.5}]}; The request body could not be read.
+          {"disciplines": [{"discipline": "Gimnasio", "rank": 1}, {"discipline": "gimnasio", "rank": 2}]}; Gimnasio is ranked twice
+          {"disciplines": [{"discipline": "Gimnasio", "rank": "1"}]}; The request body could not be read.
+          {"disciplines": [{"discipline": "Gimnasio", "rank": 1.5}]}; The request body could not be read.
           """)
   void anInvalidRankingIsRefusedStoringNothing(String request, String detail) {
     assertRefused(request, detail);
@@ -156,7 +157,7 @@ class PriorityApiIT {
 
   @Test
   void aDisciplineDefinedWhileLoggingAnUnplannedSessionShowsUnrankedReadyToRank() {
-    post(ranking(rank("Gym", 1), rank("Boxing", 2)));
+    post(ranking(rank("Gimnasio", 1), rank("Boxeo", 2)));
     assertThat(
             post(
                 "/api/sessions/unplanned",
@@ -168,25 +169,25 @@ class PriorityApiIT {
                 """))
         .hasStatusOk();
 
-    assertRanked(body(PRIORITY), rank("Gym", 1), rank("Boxing", 2), rank("Football", null));
+    assertRanked(body(PRIORITY), rank("Gimnasio", 1), rank("Boxeo", 2), rank("Football", null));
 
-    assertThat(post(ranking(rank("Gym", 1), rank("Boxing", 3), rank("Football", 2)))).hasStatusOk();
-    assertRanked(body(PRIORITY), rank("Gym", 1), rank("Football", 2), rank("Boxing", 3));
+    assertThat(post(ranking(rank("Gimnasio", 1), rank("Boxeo", 3), rank("Football", 2))))
+        .hasStatusOk();
+    assertRanked(body(PRIORITY), rank("Gimnasio", 1), rank("Football", 2), rank("Boxeo", 3));
   }
 
   @Test
   void withNoDisciplineRankedConditioningAtSevenIsHardForThursdayFullBody() {
     logThursdayConditioningAtSeven();
 
-    assertThat(JsonPath.<List<String>>read(body(THU_FULL_BODY), "$.adjustments.forThis[*].reason"))
-        .anySatisfy(reason ->
-            assertThat(reason)
-                .contains("Boxing · Conditioning at effort 7 on Thu 09:00 loaded the lower body"));
+    assertThat(
+            JsonPath.<List<String>>read(body(THU_FULL_BODY), "$.adjustments.forThis[*].key.rule"))
+        .contains("R1_LOWER_BODY_CLASH");
   }
 
   @Test
   void withGymRankedAboveBoxingConditioningAtSevenIsNotHardForThursdayFullBody() {
-    post(ranking(rank("Gym", 1), rank("Boxing", 2)));
+    post(ranking(rank("Gimnasio", 1), rank("Boxeo", 2)));
 
     logThursdayConditioningAtSeven();
 
@@ -200,12 +201,12 @@ class PriorityApiIT {
     assertThat(
             post(
                 THU_BOXING + "/log",
-                "{\"effort\": 7, \"minutes\": 60, \"sessionType\": \"Conditioning\"}"))
+                "{\"effort\": 7, \"minutes\": 60, \"sessionType\": \"Acondicionamiento\"}"))
         .hasStatusOk();
   }
 
   private void assertUnranked() {
-    assertRanked(body(PRIORITY), rank("Boxing", null), rank("Gym", null));
+    assertRanked(body(PRIORITY), rank("Boxeo", null), rank("Gimnasio", null));
   }
 
   private static void assertRanked(String json, String... rows) {

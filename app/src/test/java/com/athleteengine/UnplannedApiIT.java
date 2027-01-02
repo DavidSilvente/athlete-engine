@@ -14,6 +14,7 @@ import java.time.ZoneId;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
@@ -67,6 +68,7 @@ import org.springframework.test.web.servlet.assertj.MvcTestResult;
 class UnplannedApiIT {
 
   private static final String UNPLANNED = "/api/sessions/unplanned";
+  private static final String MATCH = UNPLANNED + "/2026-12-20/08:00";
   private static final String SUN_LOWER = "/api/sessions/sun-lower/2026-12-20";
   private static final String BOTH = "Choose a listed Session type or define a new one, not both.";
 
@@ -106,9 +108,127 @@ class UnplannedApiIT {
         .containsOnlyKeys("date", "time", "sessionTypes", "disciplines")
         .containsEntry("date", "2026-12-20")
         .containsEntry("time", "09:45")
-        .containsEntry("disciplines", List.of("Boxing", "Gym"));
+        .containsEntry("disciplines", List.of("Boxeo", "Gimnasio"));
     assertThat(JsonPath.<List<Object>>read(form, "$.sessionTypes"))
-        .contains(Map.of("value", "Boxing:Sparring", "label", "Boxing · Sparring"));
+        .contains(
+            Map.of(
+                "value",
+                "Boxeo:Sparring",
+                "label",
+                "Boxeo · Sparring",
+                "discipline",
+                "Boxeo",
+                "name",
+                "Sparring",
+                "demand",
+                Map.of("upperBodyImpact", "HIGH", "lowerBody", "MEDIUM", "systemic", "HIGH")));
+  }
+
+  @Test
+  void showsOneByItsStart() {
+    logUnplanned(footballMatch());
+
+    assertThat(JsonPath.<Map<String, Object>>read(body(MATCH), "$"))
+        .containsExactlyInAnyOrderEntriesOf(
+            Map.of(
+                "date", "2026-12-20",
+                "time", "08:00",
+                "minutes", 90,
+                "effort", 8,
+                "sessionType", "Football:Match",
+                "title", "Football · Match",
+                "demand",
+                    Map.of("upperBodyImpact", "LOW", "lowerBody", "HIGH", "systemic", "MEDIUM")));
+  }
+
+  @Test
+  void correctingOneReplacesItAndAnswersItInItsNewStart() {
+    logUnplanned(footballMatch());
+    Map<String, Object> sparring = withChosen(option("Boxeo · Sparring", 0));
+    sparring.put("time", "07:30");
+    sparring.put("minutes", 45);
+    sparring.put("effort", 5);
+
+    MvcTestResult result = post(MATCH + "/correct", json(sparring));
+
+    assertThat(result).hasStatusOk();
+    assertThat(JsonPath.<Map<String, Object>>read(text(result), "$"))
+        .containsEntry("time", "07:30")
+        .containsEntry("title", "Boxeo · Sparring");
+    assertThat(today())
+        .singleElement()
+        .satisfies(session ->
+            assertThat(session)
+                .containsEntry("time", "07:30")
+                .containsEntry("title", "Boxeo · Sparring")
+                .containsEntry("minutes", 45)
+                .containsEntry("effort", 5));
+  }
+
+  @Test
+  void aCorrectionIsRefusedLikeALog() {
+    logUnplanned(footballMatch());
+    Map<String, Object> noEffort = footballMatch();
+    noEffort.remove("effort");
+    Map<String, Object> tonight = footballMatch();
+    tonight.put("time", "20:00");
+
+    assertRefused(
+        MATCH + "/correct",
+        json(noEffort),
+        HttpStatus.BAD_REQUEST,
+        "Choose an effort on the CR-10 scale, from 0 to 10.");
+    assertRefused(
+        MATCH + "/correct",
+        json(tonight),
+        HttpStatus.CONFLICT,
+        "Football · Match on 2026-12-20 at 20:00 has not started yet");
+    assertThat(titlesToday()).containsExactly("Football · Match");
+  }
+
+  @Test
+  void removingOneAnswersWhatItWasSoThatItCanBeLoggedAgain() {
+    logUnplanned(footballMatch());
+
+    MvcTestResult result = post(MATCH + "/remove", "");
+
+    assertThat(result).hasStatusOk();
+    assertThat(logged()).isZero();
+    Map<String, Object> removed = JsonPath.read(text(result), "$");
+    removed.keySet().retainAll(Set.of("date", "time", "minutes", "effort", "sessionType"));
+    assertThat(logUnplanned(removed)).hasStatusOk();
+    assertThat(titlesToday()).containsExactly("Football · Match");
+  }
+
+  @Test
+  void oneThatIsNotLoggedIsNotFound() {
+    String detail = "No Unplanned session starts at Sun 20 Dec 08:00";
+
+    assertThat(mvc.get().uri(MATCH).with(user("athlete"))).hasStatus(HttpStatus.NOT_FOUND);
+    assertRefused(MATCH + "/correct", json(footballMatch()), HttpStatus.NOT_FOUND, detail);
+    assertRefused(MATCH + "/remove", "", HttpStatus.NOT_FOUND, detail);
+    assertNothingStored();
+  }
+
+  @Test
+  void aYearNoSessionCanStartInIsNotFound() {
+    for (String start : List.of("/+999999999-12-31/23:59", "/+300000-01-01/08:00")) {
+      assertThat(mvc.get().uri(UNPLANNED + start).with(user("athlete")))
+          .hasStatus(HttpStatus.NOT_FOUND);
+      assertThat(post(UNPLANNED + start + "/remove", "")).hasStatus(HttpStatus.NOT_FOUND);
+    }
+  }
+
+  @Test
+  void theSecondsOfAStartAreDropped() {
+    Map<String, Object> match = footballMatch();
+    match.put("time", "08:00:30");
+
+    assertThat(logUnplanned(match)).hasStatusOk();
+
+    assertThat(today())
+        .singleElement()
+        .satisfies(it -> assertThat(it).containsEntry("time", "08:00"));
   }
 
   @Test
@@ -118,20 +238,18 @@ class UnplannedApiIT {
     assertThat(logUnplanned(footballMatch())).hasStatusOk();
 
     String lower = body(SUN_LOWER);
-    assertThat(JsonPath.<List<String>>read(lower, "$.adjustments.forThis[*].label"))
-        .contains("Cut volume")
-        .doesNotContain("Exchange");
-    assertThat(JsonPath.<List<String>>read(lower, "$.adjustments.other[*].label"))
-        .doesNotContain("Exchange");
-    assertThat(JsonPath.<List<String>>read(lower, "$.adjustments.forThis[*].reason"))
-        .anySatisfy(reason ->
-            assertThat(reason)
-                .contains("Football · Match at effort 8 on Sun 08:00 loaded the lower body"));
+    assertThat(JsonPath.<List<String>>read(lower, "$.adjustments.forThis[*].key.lever"))
+        .contains("CUT_VOLUME")
+        .doesNotContain("EXCHANGE");
+    assertThat(JsonPath.<List<String>>read(lower, "$.adjustments.other[*].key.lever"))
+        .doesNotContain("EXCHANGE");
+    assertThat(JsonPath.<List<String>>read(lower, "$.adjustments.forThis[*].key.rule"))
+        .contains("R1_LOWER_BODY_CLASH");
     assertThat(
             JsonPath.<List<Object>>read(
                 lower,
-                "$.adjustments.forThis[?(@.label == 'Cut volume')].proposed[?(@.name == 'Back squat')].dose"))
-        .containsExactly("2 × 80% 1RM");
+                "$.adjustments.forThis[?(@.key.lever == 'CUT_VOLUME')].to[?(@.name == 'Back squat')].sets"))
+        .containsExactly(2);
   }
 
   @Test
@@ -139,12 +257,14 @@ class UnplannedApiIT {
     logUnplanned(footballMatch());
 
     assertThat(today())
-        .containsExactly(
-            Map.of(
-                "time", "08:00",
-                "title", "Football · Match",
-                "minutes", 90,
-                "logged", "effort 8 · load 720"));
+        .singleElement()
+        .satisfies(match ->
+            assertThat(match)
+                .containsEntry("time", "08:00")
+                .containsEntry("title", "Football · Match")
+                .containsEntry("minutes", 90)
+                .containsEntry("status", "logged")
+                .containsEntry("effort", 8));
   }
 
   @Test
@@ -158,9 +278,9 @@ class UnplannedApiIT {
 
   @Test
   void anUnplannedSessionCanTakeAnExistingSessionType() {
-    assertThat(logUnplanned(withChosen(option("Boxing · Sparring", 0)))).hasStatusOk();
+    assertThat(logUnplanned(withChosen(option("Boxeo · Sparring", 0)))).hasStatusOk();
 
-    assertThat(titlesToday()).containsExactly("Boxing · Sparring");
+    assertThat(titlesToday()).containsExactly("Boxeo · Sparring");
   }
 
   @ParameterizedTest
@@ -174,7 +294,7 @@ class UnplannedApiIT {
           {"date": "2026-12-20", "time": "08:00"}; Choose an effort on the CR-10 scale, from 0 to 10.
           {"date": "2026-12-20", "time": "08:00", "effort": 8}; Enter the minutes as a whole number.
           {"date": "2026-12-20", "time": "08:00", "effort": 8, "minutes": 90, "sessionType": "Pads", "newSessionType": {"name": "X"}}; Choose a listed Session type or define a new one, not both.
-          {"date": "2026-12-20", "time": "08:00", "effort": 8, "minutes": 90, "sessionType": "Boxing · Sparring"}; Unknown Session type: Boxing · Sparring
+          {"date": "2026-12-20", "time": "08:00", "effort": 8, "minutes": 90, "sessionType": "Boxeo · Sparring"}; Unknown Session type: Boxeo · Sparring
           {"date": "2026-12-20", "time": "08:00", "effort": 8, "minutes": 90}; Name the Discipline
           {"date": "2026-12-20", "time": "08:00", "effort": 8, "minutes": 90, "newSessionType": {"discipline": "Football", "name": "Match", "systemic": "LOW"}}; Choose the Demand profile: low, medium or high on each axis.
           {"date": "2026-12-20", "time": "08:00", "effort": 8, "minutes": 90, "newSessionType": {"name": "Match", "systemic": "LOW", "lowerBody": "LOW", "upperBodyImpact": "LOW"}}; Name the Discipline
@@ -265,10 +385,8 @@ class UnplannedApiIT {
 
     assertThat(logUnplanned(withChosen(option("A · B · C", 0)))).hasStatusOk();
 
-    assertThat(JsonPath.<List<String>>read(body(SUN_LOWER), "$.adjustments.forThis[*].reason"))
-        .anySatisfy(reason ->
-            assertThat(reason)
-                .contains("A · B · C at effort 8 on Sun 08:00 loaded the lower body"));
+    assertThat(JsonPath.<List<String>>read(body(SUN_LOWER), "$.adjustments.forThis[*].key.rule"))
+        .contains("R1_LOWER_BODY_CLASH");
   }
 
   @Test
@@ -286,7 +404,7 @@ class UnplannedApiIT {
   @Test
   void choosingAListedSessionTypeAndFillingInANewOneIsRefusedStoringNothing() {
     Map<String, Object> both = footballMatch();
-    both.put("sessionType", option("Boxing · Sparring", 0));
+    both.put("sessionType", option("Boxeo · Sparring", 0));
 
     assertRefused(json(both), HttpStatus.BAD_REQUEST, BOTH);
     assertNothingStored();
@@ -346,8 +464,9 @@ class UnplannedApiIT {
     return options(body(UNPLANNED), label).get(index);
   }
 
+  /** Today's Unplanned sessions, the ones without a planned Session. */
   private List<Map<String, Object>> today() {
-    return JsonPath.read(body("/api/home"), "$.today.unplanned");
+    return JsonPath.read(body("/api/home"), "$.today[?(@.sessionId == null)]");
   }
 
   private List<String> titlesToday() {
@@ -364,7 +483,11 @@ class UnplannedApiIT {
   }
 
   private void assertRefused(String request, HttpStatus status, String detail) {
-    MvcTestResult result = post(UNPLANNED, request);
+    assertRefused(UNPLANNED, request, status, detail);
+  }
+
+  private void assertRefused(String uri, String request, HttpStatus status, String detail) {
+    MvcTestResult result = post(uri, request);
     assertThat(result)
         .hasStatus(status)
         .hasContentTypeCompatibleWith(MediaType.APPLICATION_PROBLEM_JSON);

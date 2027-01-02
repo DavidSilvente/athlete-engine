@@ -44,6 +44,7 @@ No validated fatigue model exists for strength and boxing combined. Fitness-fati
 | [0007](docs/adr/0007-plain-forms-first-htmx-where-it-earns-its-keep.md) | Plain forms first, htmx only where a partial update earns its keep (superseded by 0009) |
 | [0008](docs/adr/0008-proposals-are-not-stored.md) | Proposals are not stored; only decided Adjustments are |
 | [0009](docs/adr/0009-react-spa-over-a-json-api.md) | The PWA becomes a React SPA over a JSON API, served by the same application |
+| [0010](docs/adr/0010-spanish-screens-that-show-the-body.md) | The screens speak Spanish and show the body, not the engine's numbers |
 
 The domain language (Session, Plan, Adjustment, Lever and the rest) is defined in [`GLOSSARY.md`](GLOSSARY.md). What the tests prove, and what is still a hypothesis, is in [`docs/validation.md`](docs/validation.md). The roadmap is in [`docs/roadmap.md`](docs/roadmap.md).
 
@@ -90,7 +91,7 @@ In `engine/src/test/`, `AdjustmentEngineTest` reads as scenarios of a real week,
 - **Issues, triaged.** Features and fixes are planned as GitHub issues, triaged with labels such as `needs-triage`, `needs-info` and `ready-for-human`. Decisions made in triage stay on the issue, and the docs link to them; for example, the volume cut's rounding was decided in [#11](https://github.com/DavidSilvente/athlete-engine/issues/11).
 - **Decisions recorded.** Architectural choices are [ADRs](docs/adr/). Deliberate non-goals live in [`.out-of-scope/`](.out-of-scope/), with the reasoning, such as why the database does not enforce "logged or skipped, never both".
 - **Small pull requests.** Larger features are split into chained PRs (for example [#95](https://github.com/DavidSilvente/athlete-engine/pull/95) and [#96](https://github.com/DavidSilvente/athlete-engine/pull/96)), and each one passes the same build in CI as locally.
-- **One language.** Terms from [`GLOSSARY.md`](GLOSSARY.md), including the words to avoid, are used in the code, the UI and the docs.
+- **One language.** Terms from [`GLOSSARY.md`](GLOSSARY.md), including the words to avoid, are used in the code, the API and the docs. The screens speak plain Spanish ([0010](docs/adr/0010-spanish-screens-that-show-the-body.md)).
 
 ## Using it
 
@@ -98,13 +99,13 @@ In `engine/src/test/`, `AdjustmentEngineTest` reads as scenarios of a real week,
 
 Open an upcoming prescribed Session to see whether you logged at least two hard Sessions on one of its high-demand areas in the seven days before its start. Each area is counted separately, including systemic demand across Disciplines. If the same pattern occurred in the preceding seven days, the notice also shows that count. Only recorded efforts count: no notice does not mean you are recovered. This information does not change your Plan.
 
-To ease a single workout, open the upcoming Session and choose an exercise under **Remove one set**. This option does not require an accumulation notice. It removes one set from that exercise for this occurrence only, leaves at least one set, and does not change the recurring Plan or accept an engine proposal.
+To ease a single workout, open the upcoming Session and choose an exercise under **Quitar una serie**. This option does not require an accumulation notice. It removes one set from that exercise for this occurrence only, leaves at least one set, and does not change the recurring Plan or accept an engine proposal.
 
 ### Edit the recurring Plan
 
-Open **Edit Plan** from Home, or **Edit recurring Plan** from **This week**. Add, edit, or remove one recurring Session at a time. Choose an existing Discipline for a Fixed session or an existing Session type for a non-fixed Session. Non-fixed Sessions need at least one exercise; enter its body region, sets, and a target in RIR or % 1RM.
+Open **Ver y editar la semana** from **Mi semana**. Add, edit, or remove one recurring Session at a time. Choose an existing Discipline for a Fixed session (**A hora fija**) or an existing Session type for a non-fixed Session (**Con tus ejercicios**). Non-fixed Sessions need at least one exercise; enter its body region, sets, and a target in reps in reserve or as a percentage of your one-rep max.
 
-Saving creates a new Plan version immediately. Sessions that already started keep the Plan they started with. If someone saved a newer version while the form was open, reload the current Plan before reapplying your changes.
+Saving creates a new Plan version immediately. Sessions that already started keep the Plan they started with. If someone saved a newer version while the form was open, load the current Session or week before reapplying your changes.
 
 ## Build
 

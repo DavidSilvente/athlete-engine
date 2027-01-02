@@ -5,7 +5,7 @@ import com.athleteengine.engine.AthleteRepository;
 import com.athleteengine.web.PlanEditForm;
 import com.athleteengine.web.PlanEditForm.ExerciseRow;
 import com.athleteengine.web.PlanEditViews;
-import com.athleteengine.web.PlanEditViews.Option;
+import com.athleteengine.web.PlanEditViews.Choice;
 import com.athleteengine.web.PlanEditViews.SessionLink;
 import java.util.List;
 import java.util.Objects;
@@ -61,9 +61,6 @@ class PlanEditApiController {
         form.base(),
         editor.sessions(current),
         editor.choices(athlete),
-        PlanEditViews.DAYS,
-        PlanEditViews.REGIONS,
-        PlanEditViews.INTENSITIES,
         new FormBody(
             form.session(),
             form.choice(),
@@ -132,12 +129,5 @@ class PlanEditApiController {
       String minutes,
       List<ExerciseBody> exercises) {}
 
-  record EditorBody(
-      String base,
-      List<SessionLink> sessions,
-      List<Option> choices,
-      List<Option> days,
-      List<Option> regions,
-      List<Option> intensityKinds,
-      FormBody form) {}
+  record EditorBody(String base, List<SessionLink> sessions, List<Choice> choices, FormBody form) {}
 }

@@ -35,7 +35,7 @@ A Session the Athlete logs that was not in the Plan. It counts toward recent loa
 _Avoid_: Extra session, ad-hoc workout
 
 **Logged session**:
-A Session the Athlete has recorded as done, with its effort rating, its duration and, when not known beforehand, its Session type.
+A Session the Athlete has recorded as done, with its effort rating, its duration and, when not known beforehand, its Session type. The Athlete may correct the log of a planned Session, or mark it as not done after all; Decided Adjustments stay as they are.
 _Avoid_: Entry, record, workout log
 
 **Missing log**:
@@ -43,7 +43,7 @@ A Session that started within the look-back window before now and whose effort r
 _Avoid_: Incomplete session, pending session
 
 **Skipped session**:
-A Session occurrence the Athlete marks as not done, before or after its time. It adds no load, is never a Missing log, and the engine neither adjusts it nor exchanges with it. A Session occurrence is either logged or skipped, never both. Like a Decided Adjustment, it stays with its Session occurrence through Plan edits and lapses if that occurrence leaves the Plan.
+A Session occurrence the Athlete marks as not done, before or after its time. It adds no load, is never a Missing log, and the engine neither adjusts it nor exchanges with it. A Session occurrence is either logged or skipped, never both. The Athlete may undo the skip, which opens the occurrence again. Like a Decided Adjustment, it stays with its Session occurrence through Plan edits and lapses if that occurrence leaves the Plan.
 _Avoid_: Missed session, cancelled session
 
 ### Load

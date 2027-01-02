@@ -32,9 +32,9 @@ import org.springframework.jdbc.core.simple.JdbcClient;
 @Import({JdbcLoggedSessionRepository.class, JdbcAthleteRepository.class})
 class JdbcLoggedSessionRepositoryIT {
 
-  private static final Discipline BOXING = new Discipline("Boxing");
+  private static final Discipline BOXING = new Discipline("Boxeo");
   private static final SessionType CONDITIONING =
-      new SessionType(BOXING, "Conditioning", new DemandProfile(HIGH, HIGH, MEDIUM));
+      new SessionType(BOXING, "Acondicionamiento", new DemandProfile(HIGH, HIGH, MEDIUM));
   private static final LocalDateTime THURSDAY_9 = LocalDateTime.of(2026, 12, 17, 9, 0);
 
   @Autowired LoggedSessionRepository logs;
@@ -145,6 +145,71 @@ class JdbcLoggedSessionRepositoryIT {
     assertThatExceptionOfType(DuplicateKeyException.class)
         .isThrownBy(
             () -> jdbc.sql(insert).params(founder.value(), THURSDAY_9.plusHours(8)).update());
+  }
+
+  @Test
+  void correctsOnlyTheLogOfThatOccurrence() {
+    LoggedSession sameSessionAWeekBefore = plannedLog("thu-boxing", THURSDAY_9.minusWeeks(1));
+    LoggedSession anotherSession = plannedLog("thu-strength", THURSDAY_9);
+    LoggedSession unplanned = log(THURSDAY_9);
+    logs.save(founder, sameSessionAWeekBefore);
+    logs.save(founder, plannedLog("thu-boxing", THURSDAY_9));
+    logs.save(founder, anotherSession);
+    logs.save(founder, unplanned);
+    LoggedSession corrected =
+        new LoggedSession(
+            THURSDAY_9,
+            45,
+            Optional.of(CONDITIONING),
+            OptionalInt.of(9),
+            Optional.of("thu-boxing"));
+
+    assertThat(logs.correct(founder, corrected)).isTrue();
+
+    assertThat(logs.startedBetween(founder, THURSDAY_9.minusWeeks(1), THURSDAY_9.plusDays(1)))
+        .containsExactly(sameSessionAWeekBefore, corrected, anotherSession, unplanned);
+  }
+
+  @Test
+  void correctingAnOccurrenceWithoutALogStoresNothing() {
+    assertThat(logs.correct(founder, plannedLog("thu-boxing", THURSDAY_9))).isFalse();
+
+    assertThat(logs.startedBetween(founder, THURSDAY_9, THURSDAY_9.plusDays(1))).isEmpty();
+  }
+
+  @Test
+  void correctsAndRemovesOnlyTheUnplannedLogOfThatMinute() {
+    LoggedSession planned = plannedLog("thu-boxing", THURSDAY_9);
+    LoggedSession another = log(THURSDAY_9.plusMinutes(1));
+    logs.save(founder, planned);
+    logs.save(founder, log(THURSDAY_9.plusSeconds(30)));
+    logs.save(founder, another);
+    LoggedSession corrected =
+        new LoggedSession(
+            THURSDAY_9.plusHours(1),
+            45,
+            Optional.of(CONDITIONING),
+            OptionalInt.of(9),
+            Optional.empty());
+
+    assertThat(logs.correctUnplanned(founder, THURSDAY_9, corrected)).isTrue();
+    assertThat(logs.startedBetween(founder, THURSDAY_9, THURSDAY_9.plusDays(1)))
+        .containsExactly(planned, another, corrected);
+    assertThat(logs.correctUnplanned(founder, THURSDAY_9, corrected)).isFalse();
+
+    assertThat(logs.removeUnplanned(founder, THURSDAY_9)).isEmpty();
+    assertThat(logs.removeUnplanned(founder, THURSDAY_9.plusHours(1))).contains(corrected);
+    assertThat(logs.startedBetween(founder, THURSDAY_9, THURSDAY_9.plusDays(1)))
+        .containsExactly(planned, another);
+  }
+
+  @Test
+  void movingAnUnplannedLogOntoAnotherOneIsAConflict() {
+    logs.save(founder, log(THURSDAY_9));
+    logs.save(founder, log(THURSDAY_9.plusHours(1)));
+
+    assertThatExceptionOfType(UnplannedSessionConflictException.class)
+        .isThrownBy(() -> logs.correctUnplanned(founder, THURSDAY_9, log(THURSDAY_9.plusHours(1))));
   }
 
   @Test

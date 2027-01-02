@@ -50,7 +50,11 @@ final class OccurrenceClaim {
     }
   }
 
-  private static void lock(JdbcClient jdbc, AthleteId athlete, OccurrenceKey key) {
+  /**
+   * Makes every other log, skip or correction of the occurrence {@code key} wait until the current
+   * transaction ends; must run inside one.
+   */
+  static void lock(JdbcClient jdbc, AthleteId athlete, OccurrenceKey key) {
     jdbc.sql("select pg_advisory_xact_lock(hashtextextended(?, 0))")
         .param(athlete.value() + "|" + key.plannedSessionId() + "|" + key.date())
         .query((rs, row) -> 0)

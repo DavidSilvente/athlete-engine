@@ -2,7 +2,6 @@ package com.athleteengine.web;
 
 import com.athleteengine.engine.AthleteId;
 import com.athleteengine.engine.AthleteRepository;
-import com.athleteengine.engine.BodyRegion;
 import com.athleteengine.engine.PlanEditor;
 import com.athleteengine.engine.PlanEditor.Draft;
 import com.athleteengine.engine.PlanEditor.FixedDraft;
@@ -13,28 +12,15 @@ import com.athleteengine.engine.Prescription;
 import com.athleteengine.web.PlanEditForm.ExerciseRow;
 import java.time.DayOfWeek;
 import java.time.Duration;
-import java.time.format.TextStyle;
-import java.util.ArrayList;
 import java.util.List;
-import java.util.Locale;
 import java.util.NoSuchElementException;
 import java.util.Optional;
+import java.util.stream.Stream;
 import org.springframework.stereotype.Component;
 
 /** What the recurring Plan editor shows and saves. */
 @Component
 public class PlanEditViews {
-
-  public static final List<Option> DAYS =
-      List.of(DayOfWeek.values()).stream()
-          .map(day -> new Option(day.name(), dayName(day)))
-          .toList();
-  public static final List<Option> REGIONS =
-      List.of(
-          new Option(BodyRegion.LOWER_BODY.name(), "Lower body"),
-          new Option(BodyRegion.UPPER_BODY.name(), "Upper body"));
-  public static final List<Option> INTENSITIES =
-      List.of(new Option("RIR", "RIR (reps in reserve)"), new Option("PERCENT", "% 1RM"));
 
   private final AthleteRepository athletes;
   private final PlanEditor editor;
@@ -54,17 +40,15 @@ public class PlanEditViews {
   }
 
   /** The Session kinds: Fixed in a Discipline, or non-fixed of a Session type. */
-  public List<Option> choices(AthleteId athlete) {
-    List<Option> choices = new ArrayList<>();
-    athletes
-        .disciplines(athlete)
-        .forEach(discipline ->
-            choices.add(new Option(PlanEditForm.key(discipline), "Fixed · " + discipline.name())));
-    athletes
-        .sessionTypes(athlete)
-        .forEach(type ->
-            choices.add(new Option(PlanEditForm.key(type), "Non-fixed · " + type.displayName())));
-    return choices;
+  public List<Choice> choices(AthleteId athlete) {
+    return Stream.concat(
+            athletes.disciplines(athlete).stream()
+                .map(discipline ->
+                    new Choice(PlanEditForm.key(discipline), discipline.name(), null)),
+            athletes.sessionTypes(athlete).stream()
+                .map(type ->
+                    new Choice(PlanEditForm.key(type), type.discipline().name(), type.name())))
+        .toList();
   }
 
   /**
@@ -100,10 +84,6 @@ public class PlanEditViews {
     return current.map(version -> version.plan().sessions()).orElseGet(List::of);
   }
 
-  private static String dayName(DayOfWeek day) {
-    return day.getDisplayName(TextStyle.FULL, Locale.ENGLISH);
-  }
-
   private Draft draft(AthleteId athlete, PlanEditForm form) {
     var day = form.weekday();
     var start = form.start();
@@ -131,14 +111,19 @@ public class PlanEditViews {
     return new PrescribedDraft(type, day, start, duration, prescription);
   }
 
-  public record Option(String value, String label) {}
+  /**
+   * A Session kind to choose.
+   *
+   * @param value opaque; what the form sends back
+   * @param name of the Session type, or null for a Fixed session
+   */
+  public record Choice(String value, String discipline, String name) {}
 
-  /** A planned Session, e.g. "Thursday 09:00 · Boxing". */
-  public record SessionLink(String id, String label) {
+  /** A planned Session, e.g. THURSDAY, 09:00, "Boxing". */
+  public record SessionLink(String id, DayOfWeek day, String time, String title) {
     static SessionLink from(PlannedSession planned) {
       return new SessionLink(
-          planned.id(),
-          dayName(planned.day()) + " " + planned.time() + " · " + Labels.title(planned));
+          planned.id(), planned.day(), planned.time().toString(), Labels.title(planned));
     }
   }
 }

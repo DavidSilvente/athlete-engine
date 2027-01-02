@@ -8,9 +8,11 @@ import java.time.DayOfWeek;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.format.DateTimeFormatter;
+import java.time.temporal.ChronoUnit;
 import java.time.temporal.TemporalAdjusters;
 import java.util.ArrayList;
 import java.util.Comparator;
+import java.util.EnumMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -18,8 +20,6 @@ import java.util.NoSuchElementException;
 import java.util.Optional;
 import java.util.OptionalInt;
 import java.util.Set;
-import java.util.SortedMap;
-import java.util.TreeMap;
 import java.util.function.Function;
 import java.util.stream.Collectors;
 
@@ -76,16 +76,7 @@ public final class Logbook {
   /** Records that the Athlete did the occurrence {@code key}, starting at its planned time. */
   public void log(AthleteId athlete, OccurrenceKey key, SessionLog log, LocalDateTime now) {
     SessionOccurrence occurrence = occurrence(athlete, key);
-    if (occurrence.planned() instanceof FixedSession && log.type().isEmpty()) {
-      throw new IllegalArgumentException(
-          key.describe() + " is a Fixed session: log its Session type");
-    }
-    log.type()
-        .filter(type -> !type.discipline().equals(occurrence.planned().discipline()))
-        .ifPresent(type -> {
-          throw new IllegalArgumentException(
-              type.displayName() + " is not a Session type of " + key.describe());
-        });
+    checkType(occurrence, log);
     if (occurrence.start().isAfter(now)) {
       throw new IllegalStateException(key.describe() + " has not started yet");
     }
@@ -107,6 +98,47 @@ public final class Logbook {
     } catch (OccurrenceConflictException e) {
       throw new IllegalStateException(cannotLog(key, e.existing()), e);
     }
+  }
+
+  /**
+   * Replaces what the Athlete logged for the occurrence {@code key}, under the same rules as {@link
+   * #log}. Adjustments already decided stay as they are (ADR 0005).
+   *
+   * @throws IllegalStateException when it is not logged
+   */
+  public void correct(AthleteId athlete, OccurrenceKey key, SessionLog log) {
+    checkType(occurrence(athlete, key), log);
+    LoggedSession logged =
+        loggedSession(athlete, key).orElseThrow(() -> new IllegalStateException(notLogged(key)));
+    LoggedSession corrected =
+        new LoggedSession(
+            logged.start(),
+            log.minutes(),
+            log.type(),
+            OptionalInt.of(log.effort()),
+            logged.plannedSessionId());
+    if (!logs.correct(athlete, corrected)) {
+      throw new IllegalStateException(notLogged(key));
+    }
+  }
+
+  /** Why the occurrence {@code key} cannot be corrected, whichever check found it. */
+  private static String notLogged(OccurrenceKey key) {
+    return key.describe() + " is not logged, so it cannot be corrected";
+  }
+
+  /** Refuses a log without the Session type a Fixed session needs, or with another Discipline's. */
+  private static void checkType(SessionOccurrence occurrence, SessionLog log) {
+    String described = occurrence.key().describe();
+    if (occurrence.planned() instanceof FixedSession && log.type().isEmpty()) {
+      throw new IllegalArgumentException(described + " is a Fixed session: log its Session type");
+    }
+    log.type()
+        .filter(type -> !type.discipline().equals(occurrence.planned().discipline()))
+        .ifPresent(type -> {
+          throw new IllegalArgumentException(
+              type.displayName() + " is not a Session type of " + described);
+        });
   }
 
   /**
@@ -148,15 +180,73 @@ public final class Logbook {
   }
 
   /**
+   * Replaces the Unplanned session starting in the minute of {@code start} with {@code log}, its
+   * start included, under the same rules as {@link #logUnplanned}. Adjustments already decided stay
+   * as they are (ADR 0005).
+   *
+   * @return it as it is now
+   * @throws NoSuchElementException when none starts in that minute
+   */
+  public LoggedSession correctUnplanned(
+      AthleteId athlete, LocalDateTime start, UnplannedSessionLog log, LocalDateTime now) {
+    if (log.start().isAfter(now)) {
+      throw new IllegalStateException(log.describe() + " has not started yet");
+    }
+    unplanned(log, log.type()); // refuses invalid minutes or effort before defining anything
+    unplannedSession(athlete, start);
+    boolean moved = !log.minute().equals(start.truncatedTo(ChronoUnit.MINUTES));
+    if (moved && startingIn(athlete, log.minute()).isPresent()) {
+      throw new IllegalArgumentException(alreadyLogged(log));
+    }
+    LoggedSession corrected = unplanned(log, athletes.defineSessionType(athlete, log.type()));
+    try {
+      if (!logs.correctUnplanned(athlete, start, corrected)) {
+        throw new NoSuchElementException(noUnplanned(start));
+      }
+      return corrected;
+    } catch (UnplannedSessionConflictException e) {
+      throw new IllegalArgumentException(alreadyLogged(log), e);
+    }
+  }
+
+  /**
+   * Deletes the Unplanned session starting in the minute of {@code start}: the Athlete did not do
+   * it. Adjustments already decided stay as they are (ADR 0005).
+   *
+   * @return what it was when deleted
+   * @throws NoSuchElementException when none starts in that minute
+   */
+  public LoggedSession removeUnplanned(AthleteId athlete, LocalDateTime start) {
+    return logs.removeUnplanned(athlete, start)
+        .orElseThrow(() -> new NoSuchElementException(noUnplanned(start)));
+  }
+
+  /**
+   * The Unplanned session starting in the minute of {@code start}.
+   *
+   * @throws NoSuchElementException when there is none
+   */
+  public LoggedSession unplannedSession(AthleteId athlete, LocalDateTime start) {
+    return startingIn(athlete, start.truncatedTo(ChronoUnit.MINUTES))
+        .orElseThrow(() -> new NoSuchElementException(noUnplanned(start)));
+  }
+
+  private Optional<LoggedSession> startingIn(AthleteId athlete, LocalDateTime minute) {
+    return unplannedSessionsBetween(athlete, minute, minute.plusMinutes(1)).stream().findFirst();
+  }
+
+  private static String noUnplanned(LocalDateTime start) {
+    return "No Unplanned session starts at " + start.format(UNPLANNED_START);
+  }
+
+  /**
    * Whether {@code log} is already logged, as the Unplanned session starting in its minute: the
    * Athlete logs at most one per start, to the minute.
    *
    * @throws IllegalArgumentException when the one logged there is another Session
    */
   private boolean isAlreadyLogged(AthleteId athlete, UnplannedSessionLog log) {
-    LocalDateTime minute = log.minute();
-    Optional<LoggedSession> existing =
-        unplannedSessionsBetween(athlete, minute, minute.plusMinutes(1)).stream().findFirst();
+    Optional<LoggedSession> existing = startingIn(athlete, log.minute());
     if (existing.isPresent() && !log.isLoggedAs(existing.get())) {
       throw new IllegalArgumentException(alreadyLogged(log));
     }
@@ -185,15 +275,34 @@ public final class Logbook {
 
   /** Records that the Athlete did not do the occurrence {@code key}, before or after its time. */
   public void skip(AthleteId athlete, OccurrenceKey key) {
-    SessionOccurrence occurrence = occurrence(athlete, key);
+    SkippedSession skip = skipOf(athlete, key);
     if (loggedSession(athlete, key).isPresent()) {
       throw new IllegalStateException(cannotSkip(key));
     }
     try {
-      skips.save(athlete, new SkippedSession(occurrence.planned().id(), occurrence.date()));
+      skips.save(athlete, skip);
     } catch (OccurrenceConflictException e) {
       throw new IllegalStateException(cannotSkip(key), e);
     }
+  }
+
+  /**
+   * Records that the Athlete did not do the occurrence {@code key} after all: it ends up skipped,
+   * and its log, if any, is gone. Adjustments already decided stay as they are (ADR 0005).
+   */
+  public void markNotDone(AthleteId athlete, OccurrenceKey key) {
+    skips.saveInPlaceOfLog(athlete, skipOf(athlete, key));
+  }
+
+  /** Opens the occurrence {@code key} again when it is skipped; otherwise changes nothing. */
+  public void undoSkip(AthleteId athlete, OccurrenceKey key) {
+    skips.remove(athlete, skipOf(athlete, key));
+  }
+
+  /** The Skipped session of the occurrence {@code key}, which must exist in the Plan. */
+  private SkippedSession skipOf(AthleteId athlete, OccurrenceKey key) {
+    SessionOccurrence occurrence = occurrence(athlete, key);
+    return new SkippedSession(occurrence.planned().id(), occurrence.date());
   }
 
   /**
@@ -221,10 +330,16 @@ public final class Logbook {
    */
   public Evaluation evaluate(AthleteId athlete, LocalDateTime now) {
     EvaluatedSpan span = EvaluatedSpan.around(now);
+    List<LoggedSession> sessions =
+        logs.startedBetween(athlete, span.from().atStartOfDay(), span.to().atStartOfDay());
+    Set<OccurrenceKey> logged = loggedOccurrences(sessions);
     return engine.evaluate(
         plans.history(athlete),
-        logs.startedBetween(athlete, span.from().atStartOfDay(), span.to().atStartOfDay()),
-        skips.datedBetween(athlete, span.from(), span.to()),
+        sessions,
+        // A log may become a skip between both reads; the one read first counts.
+        skips.datedBetween(athlete, span.from(), span.to()).stream()
+            .filter(skip -> !logged.contains(skip.occurrenceKey()))
+            .toList(),
         adjustments.decidedTargeting(athlete, span.from(), span.to()),
         athletes.ruleSettings(athlete),
         athletes.disciplinePriority(athlete),
@@ -305,6 +420,12 @@ public final class Logbook {
         .findFirst();
   }
 
+  private static Set<OccurrenceKey> loggedOccurrences(List<LoggedSession> sessions) {
+    return sessions.stream()
+        .flatMap(log -> log.occurrenceKey().stream())
+        .collect(Collectors.toSet());
+  }
+
   /**
    * How each week went, newest first, from the week the Plan's first version applies in to the week
    * of {@code now}: see {@link WeekStats}. Empty when nothing was ever planned.
@@ -319,8 +440,7 @@ public final class Logbook {
     List<SessionOccurrence> occurrences = history.occurrencesBetween(first, end);
     List<LoggedSession> sessions =
         logs.startedBetween(athlete, first.atStartOfDay(), end.atStartOfDay());
-    Set<OccurrenceKey> logged =
-        sessions.stream().flatMap(log -> log.occurrenceKey().stream()).collect(Collectors.toSet());
+    Set<OccurrenceKey> logged = loggedOccurrences(sessions);
     Set<OccurrenceKey> skipped =
         skips.datedBetween(athlete, first, end).stream()
             .map(SkippedSession::occurrenceKey)
@@ -358,6 +478,25 @@ public final class Logbook {
     return weeks;
   }
 
+  /** What the Athlete trained from the start of {@code from} to {@code now}, both included. */
+  public WeekTraining trainingSince(AthleteId athlete, LocalDate from, LocalDateTime now) {
+    PlanHistory history = plans.history(athlete);
+    LocalDate end = now.toLocalDate().plusDays(1);
+    // An accepted exchange may reach from any day of the week of either end.
+    LocalDate first = mondayOf(from);
+    LocalDate last = mondayOf(now.toLocalDate()).plusWeeks(1);
+    return training(
+        logs.startedBetween(athlete, from.atStartOfDay(), end.atStartOfDay()).stream()
+            .filter(log -> !log.start().isAfter(now))
+            .toList(),
+        history,
+        effective(
+            history,
+            history.occurrencesBetween(first, last),
+            adjustments.decidedTargeting(athlete, first, last)),
+        athletes.ruleSettings(athlete).hardEffortThreshold());
+  }
+
   /** The effective content of {@code occurrences}, to tell what each log without a type was. */
   static EffectiveWeek effective(
       PlanHistory history, List<SessionOccurrence> occurrences, List<DecidedAdjustment> decided) {
@@ -377,7 +516,7 @@ public final class Logbook {
   static WeekTraining training(
       List<LoggedSession> sessions, PlanHistory history, EffectiveWeek week, int hardThreshold) {
     List<WeekTraining.Hit> hits = new ArrayList<>();
-    SortedMap<String, Integer> loadByDiscipline = new TreeMap<>();
+    List<WeekTraining.Done> done = new ArrayList<>();
     for (LoggedSession session : sessions) {
       if (session.effort().isEmpty()) {
         continue;
@@ -389,16 +528,24 @@ public final class Logbook {
           type.map(SessionType::discipline)
               .or(() -> planned.map(PlannedSession::discipline))
               .orElseThrow();
-      loadByDiscipline.merge(discipline.name(), session.sessionLoad().getAsInt(), Integer::sum);
       int effort = session.effort().getAsInt();
+      Map<DemandProfile.Axis, WeekTraining.Level> loads = new EnumMap<>(DemandProfile.Axis.class);
       for (DemandProfile.Axis axis : DemandProfile.Axis.values()) {
         type.flatMap(known -> loadLevel(known, axis, effort >= hardThreshold))
-            .ifPresent(level ->
-                hits.add(
-                    new WeekTraining.Hit(axis, session.start().getDayOfWeek(), effort, level)));
+            .ifPresent(level -> loads.put(axis, level));
       }
+      loads.forEach((axis, level) ->
+          hits.add(new WeekTraining.Hit(axis, session.start().getDayOfWeek(), effort, level)));
+      done.add(
+          new WeekTraining.Done(
+              session.start(),
+              session.minutes(),
+              type.map(SessionType::displayName).orElse(discipline.name()),
+              effort,
+              session.occurrenceKey(),
+              loads));
     }
-    return new WeekTraining(hits, loadByDiscipline);
+    return new WeekTraining(hits, done);
   }
 
   /** How a Session of {@code type} loaded {@code axis}, if it did: see {@link WeekTraining}. */

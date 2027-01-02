@@ -10,15 +10,17 @@ import com.athleteengine.engine.Logbook;
 import com.athleteengine.engine.ManualReduction;
 import com.athleteengine.engine.OccurrenceKey;
 import com.athleteengine.web.AccumulationEvidence;
-import com.athleteengine.web.Labels;
-import com.athleteengine.web.Labels.ExerciseView;
 import com.athleteengine.web.NewSessionTypeForm;
 import com.athleteengine.web.OccurrenceLogger;
 import com.athleteengine.web.OccurrenceViews;
 import com.athleteengine.web.OccurrenceViews.AdjustmentView;
-import com.athleteengine.web.OccurrenceViews.ComparisonView;
+import com.athleteengine.web.OccurrenceViews.DemandView;
+import com.athleteengine.web.OccurrenceViews.ExerciseFact;
+import com.athleteengine.web.OccurrenceViews.LogView;
 import com.athleteengine.web.OccurrenceViews.MissingLogView;
 import com.athleteengine.web.OccurrenceViews.OccurrenceView;
+import com.athleteengine.web.OccurrenceViews.SessionRef;
+import com.athleteengine.web.OccurrenceViews.TypeView;
 import java.time.Clock;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
@@ -79,17 +81,50 @@ class OccurrenceApiController {
       @RequestBody LogRequest request) {
     AthleteId athlete = athletes.soleAthlete();
     OccurrenceKey key = existing(athlete, sessionId, date);
-    NewSessionType type = request.newSessionType();
     logger.log(
         athlete,
         key,
         Optional.ofNullable(request.effort()),
         Optional.ofNullable(request.minutes()),
-        Optional.ofNullable(request.sessionType()).filter(name -> !name.isBlank()),
-        type == null
-            ? new NewSessionTypeForm(null, null, null, null, null)
-            : new NewSessionTypeForm(
-                null, type.name(), type.systemic(), type.lowerBody(), type.upperBodyImpact()));
+        request.listedType(),
+        request.newType());
+    return body(athlete, key);
+  }
+
+  @PostMapping("/correct")
+  OccurrenceBody correct(
+      @PathVariable("sessionId") String sessionId,
+      @PathVariable("date") @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate date,
+      @RequestBody LogRequest request) {
+    AthleteId athlete = athletes.soleAthlete();
+    OccurrenceKey key = existing(athlete, sessionId, date);
+    logger.correct(
+        athlete,
+        key,
+        Optional.ofNullable(request.effort()),
+        Optional.ofNullable(request.minutes()),
+        request.listedType(),
+        request.newType());
+    return body(athlete, key);
+  }
+
+  @PostMapping("/not-done")
+  OccurrenceBody notDone(
+      @PathVariable("sessionId") String sessionId,
+      @PathVariable("date") @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate date) {
+    AthleteId athlete = athletes.soleAthlete();
+    OccurrenceKey key = new OccurrenceKey(sessionId, date);
+    logbook.markNotDone(athlete, key);
+    return body(athlete, key);
+  }
+
+  @PostMapping("/undo-skip")
+  OccurrenceBody undoSkip(
+      @PathVariable("sessionId") String sessionId,
+      @PathVariable("date") @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate date) {
+    AthleteId athlete = athletes.soleAthlete();
+    OccurrenceKey key = new OccurrenceKey(sessionId, date);
+    logbook.undoSkip(athlete, key);
     return body(athlete, key);
   }
 
@@ -173,21 +208,21 @@ class OccurrenceApiController {
     return new OccurrenceBody(
         key.plannedSessionId(),
         key.date(),
-        view.day(),
         view.time(),
         view.minutes(),
         view.title(),
-        view.badge(),
         view.fixed(),
-        view.exercises(),
-        view.logged() != null ? "logged" : view.skipped() ? "skipped" : "open",
-        view.logged(),
+        view.log() != null ? "logged" : view.skipped() ? "skipped" : "open",
         view.canLog(),
         view.canSkip(),
-        view.change(),
         view.reduced(),
         view.adjustmentsNotShown(),
-        view.sessionTypes(),
+        view.demand(),
+        view.types(),
+        view.log(),
+        view.prescription(),
+        view.exchangedFrom(),
+        view.eased(),
         view.choices().stream().map(choice -> choice(view, choice)).toList(),
         // Only while the occurrence is open and has not started.
         view.canSkip() && !view.canLog()
@@ -200,28 +235,19 @@ class OccurrenceApiController {
   }
 
   private static ChoiceBody choice(OccurrenceView view, ManualReduction choice) {
-    ExerciseView exercise = view.exercises().get(choice.index());
-    return new ChoiceBody(choice.choice(), exercise.name(), exercise.dose());
+    ExerciseFact exercise = view.prescription().get(choice.index());
+    return new ChoiceBody(choice.choice(), exercise.name(), exercise.sets());
   }
 
   private static SignalBody signal(Accumulation signal) {
     return new SignalBody(
-        signal.axis().name(),
-        Labels.axis(signal.axis()),
-        signal.recent(),
-        signal.previous(),
-        signal.sustained());
+        signal.axis().name(), signal.recent(), signal.previous(), signal.sustained());
   }
 
   private static MissingLogBody missing(MissingLogView missing) {
     OccurrenceKey key = missing.key();
     return new MissingLogBody(
-        missing.day(),
-        missing.time(),
-        missing.discipline(),
-        missing.what(),
-        key == null ? null : key.plannedSessionId(),
-        key == null ? null : key.date());
+        key == null ? null : key.plannedSessionId(), key == null ? null : key.date());
   }
 
   private static AdjustmentBody adjustment(AdjustmentView view) {
@@ -232,18 +258,29 @@ class OccurrenceApiController {
             view.key().occurrences().stream()
                 .map(key -> new OccurrenceRef(key.plannedSessionId(), key.date()))
                 .toList()),
-        view.lever(),
-        view.occurrences(),
-        view.reason(),
-        view.proposed(),
-        view.comparison());
+        view.sessions(),
+        view.from(),
+        view.to());
   }
 
   record LogRequest(
       @Nullable Integer effort,
       @Nullable Integer minutes,
       @Nullable String sessionType,
-      @Nullable NewSessionType newSessionType) {}
+      @Nullable NewSessionType newSessionType) {
+
+    Optional<String> listedType() {
+      return Optional.ofNullable(sessionType).filter(name -> !name.isBlank());
+    }
+
+    NewSessionTypeForm newType() {
+      NewSessionType type = newSessionType;
+      return type == null
+          ? new NewSessionTypeForm(null, null, null, null, null)
+          : new NewSessionTypeForm(
+              null, type.name(), type.systemic(), type.lowerBody(), type.upperBodyImpact());
+    }
+  }
 
   record NewSessionType(
       @Nullable String name,
@@ -265,45 +302,34 @@ class OccurrenceApiController {
   record OccurrenceBody(
       String sessionId,
       LocalDate date,
-      String day,
       String time,
       long minutes,
       String title,
-      String badge,
       boolean fixed,
-      List<ExerciseView> exercises,
       String status,
-      @Nullable String logged,
       boolean canLog,
       boolean canSkip,
-      @Nullable String change,
       boolean reduced,
       boolean adjustmentsNotShown,
-      List<String> sessionTypes,
+      @Nullable DemandView demand,
+      List<TypeView> types,
+      @Nullable LogView log,
+      List<ExerciseFact> prescription,
+      @Nullable String exchangedFrom,
+      boolean eased,
       List<ChoiceBody> removeSetChoices,
       List<SignalBody> accumulation,
       List<MissingLogBody> missingLogs,
       AdjustmentsBody adjustments) {}
 
-  record ChoiceBody(String exercise, String name, String dose) {}
+  record ChoiceBody(String exercise, String name, int sets) {}
 
-  record SignalBody(String axis, String label, int recent, int previous, boolean sustained) {}
+  record SignalBody(String axis, int recent, int previous, boolean sustained) {}
 
-  record MissingLogBody(
-      String day,
-      String time,
-      String discipline,
-      String what,
-      @Nullable String sessionId,
-      @Nullable LocalDate date) {}
+  record MissingLogBody(@Nullable String sessionId, @Nullable LocalDate date) {}
 
   record AdjustmentsBody(List<AdjustmentBody> forThis, List<AdjustmentBody> other) {}
 
   record AdjustmentBody(
-      KeyBody key,
-      String label,
-      List<String> occurrences,
-      String reason,
-      List<ExerciseView> proposed,
-      List<ComparisonView> comparison) {}
+      KeyBody key, List<SessionRef> sessions, List<ExerciseFact> from, List<ExerciseFact> to) {}
 }

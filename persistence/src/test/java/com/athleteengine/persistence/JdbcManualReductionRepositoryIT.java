@@ -166,7 +166,7 @@ class JdbcManualReductionRepositoryIT {
             8,
             60,
             logbook.sessionTypesOf(founder, boxing).stream()
-                .filter(type -> type.name().equals("Conditioning"))
+                .filter(type -> type.name().equals("Acondicionamiento"))
                 .findFirst()),
         NOW);
     String choice = firstChoice();

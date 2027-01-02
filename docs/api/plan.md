@@ -8,7 +8,15 @@ The examples use the seeded week, on Thursday 17 December 2026, 10:30 Madrid. Li
 
 ## GET /api/plan
 
-Monday to Sunday of this week. `today` is the Athlete's date. Each day has the shape of a Home day (`date`, `label`, `sessions`, `unplanned`); `label` is always the date, and a day with neither is a rest day. Proposals show as a `chip` and are not stored.
+Monday to Sunday of this week, as facts the SPA words (ADR 0010). `today` is the Athlete's date. Each day has its `sessions` by time, Unplanned ones included; a day without any is a rest day.
+
+A Session has the fields of a Home one (`sessionId`, `date`, `time`, `minutes`, `title`, `status`, `effort`; see [the Session loop API](session-loop.md)) and:
+
+| Field | Value |
+| --- | --- |
+| `fixed` | Whether it is a Fixed session of the Plan. |
+| `change` | `"proposed"` while an Adjustment of it waits for the Athlete; `"changed"` when it is not as the Plan has it, because of an accepted Adjustment or a set removed by hand; otherwise `""`. A proposal is not stored. |
+| `prescription` | The doses it will be done with, `percent` of the one-rep max or reps in `reserve`; empty for a Fixed or an Unplanned session. |
 
 ### 200
 
@@ -18,48 +26,38 @@ Monday to Sunday of this week. `today` is the Athlete's date. Each day has the s
   "days": [
     {
       "date": "2026-12-17",
-      "label": "Thu 17 Dec",
       "sessions": [
         {
           "sessionId": "thu-boxing",
           "date": "2026-12-17",
           "time": "09:00",
           "minutes": 60,
-          "title": "Boxing",
-          "badge": "BO",
+          "title": "Boxeo",
+          "status": "open",
+          "effort": null,
           "fixed": true,
-          "status": "",
-          "chip": "Planned",
-          "logged": null,
-          "exercises": []
+          "change": "",
+          "prescription": []
         },
         {
           "sessionId": "thu-full-body",
           "date": "2026-12-17",
           "time": "17:00",
           "minutes": 75,
-          "title": "Gym · Full Body",
-          "badge": "GY",
+          "title": "Gimnasio · Torso y pierna",
+          "status": "open",
+          "effort": null,
           "fixed": false,
-          "status": "",
-          "chip": "Planned",
-          "logged": null,
-          "exercises": [
-            { "name": "Back squat", "dose": "4 × 80% 1RM" },
-            { "name": "Romanian deadlift", "dose": "3 × RIR 2" }
+          "change": "",
+          "prescription": [
+            { "name": "Back squat", "sets": 4, "percent": 80.0, "reserve": null },
+            { "name": "Romanian deadlift", "sets": 3, "percent": null, "reserve": 2 }
           ]
         }
-      ],
-      "unplanned": []
+      ]
     }
   ]
 }
-```
-
-An item of `unplanned`:
-
-```json
-{ "time": "11:00", "title": "Boxing · Sparring", "minutes": 90, "logged": "effort 8 · load 720" }
 ```
 
 ## GET /api/plan/edit
@@ -72,25 +70,16 @@ The recurring Plan as it is now. Without `session`, `form` is empty (to add a Se
 {
   "base": "2026-12-14T00:00",
   "sessions": [
-    { "id": "thu-boxing", "label": "Thursday 09:00 · Boxing" },
-    { "id": "thu-full-body", "label": "Thursday 17:00 · Gym · Full Body" }
+    { "id": "thu-boxing", "day": "THURSDAY", "time": "09:00", "title": "Boxeo" },
+    { "id": "thu-full-body", "day": "THURSDAY", "time": "17:00", "title": "Gimnasio · Torso y pierna" }
   ],
   "choices": [
-    { "value": "fixed:Boxing", "label": "Fixed · Boxing" },
-    { "value": "type:3:Gym:Full Body", "label": "Non-fixed · Gym · Full Body" }
-  ],
-  "days": [{ "value": "MONDAY", "label": "Monday" }],
-  "regions": [
-    { "value": "LOWER_BODY", "label": "Lower body" },
-    { "value": "UPPER_BODY", "label": "Upper body" }
-  ],
-  "intensityKinds": [
-    { "value": "RIR", "label": "RIR (reps in reserve)" },
-    { "value": "PERCENT", "label": "% 1RM" }
+    { "value": "fixed:Boxeo", "discipline": "Boxeo", "name": null },
+    { "value": "type:8:Gimnasio:Torso y pierna", "discipline": "Gimnasio", "name": "Torso y pierna" }
   ],
   "form": {
     "session": "thu-full-body",
-    "choice": "type:3:Gym:Full Body",
+    "choice": "type:8:Gimnasio:Torso y pierna",
     "day": "THURSDAY",
     "time": "17:00",
     "minutes": "75",
@@ -107,7 +96,7 @@ The recurring Plan as it is now. Without `session`, `form` is empty (to add a Se
 }
 ```
 
-`base` is the version the form edits; send it back with a write. It is `""` before the first Plan. Option `value`s are opaque.
+`base` is the version the form edits; send it back with a write. It is `""` before the first Plan. `choices` are the Session kinds: a Fixed session of a `discipline` when `name` is `null`, otherwise a non-fixed one of that Session type. Their `value` is opaque. An exercise's `region` is `LOWER_BODY` or `UPPER_BODY`, and its `intensityKind` is `PERCENT` or `RIR`.
 
 ### 404
 
@@ -123,7 +112,7 @@ Every field is the **text** the Athlete entered, so that the server can say what
 {
   "base": "2026-12-14T00:00",
   "session": "",
-  "choice": "fixed:Boxing",
+  "choice": "fixed:Boxeo",
   "day": "FRIDAY",
   "time": "13:15",
   "minutes": "42",
@@ -179,4 +168,4 @@ Engine rules on a value (for example a number of sets below 1) answer `400` with
 }
 ```
 
-On `400` or `409` the SPA keeps what was entered. On `409` it also offers to reload the current Session, or the current Plan when the Session has left it; reloading discards the draft.
+The SPA says itself what is missing before it sends a save, and words a refusal from its status. On `400` or `409` it keeps what was entered. On `409` it also offers to load the current Session, or the current week when the Session has left it; that discards the draft.

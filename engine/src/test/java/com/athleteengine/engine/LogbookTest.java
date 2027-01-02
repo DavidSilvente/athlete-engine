@@ -8,7 +8,6 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatExceptionOfType;
 import static org.assertj.core.api.Assertions.assertThatIllegalArgumentException;
 import static org.assertj.core.api.Assertions.assertThatIllegalStateException;
-import static org.assertj.core.api.Assertions.entry;
 import static org.assertj.core.api.Assertions.tuple;
 
 import com.athleteengine.engine.DemandProfile.Axis;
@@ -25,11 +24,11 @@ import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.NoSuchElementException;
 import java.util.Optional;
 import java.util.OptionalInt;
 import java.util.Set;
-import java.util.TreeMap;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
 
@@ -238,6 +237,105 @@ class LogbookTest {
   }
 
   @Test
+  void correctingAnUnplannedSessionReplacesAllOfIt() {
+    logbook.logUnplanned(ATHLETE, SUNDAY_MORNING_MATCH_AT_8, AFTER_SUNDAY_MATCH);
+    LocalDateTime eight = SUNDAY_DATE.atTime(8, 0);
+
+    LoggedSession corrected =
+        logbook.correctUnplanned(
+            ATHLETE,
+            SUNDAY_DATE.atTime(9, 0),
+            new UnplannedSessionLog(eight, 45, CONDITIONING, 5),
+            AFTER_SUNDAY_MATCH);
+
+    assertThat(corrected)
+        .isEqualTo(
+            new LoggedSession(
+                eight, 45, Optional.of(CONDITIONING), OptionalInt.of(5), Optional.empty()));
+    assertThat(occurrences.logs).containsExactly(corrected);
+  }
+
+  @Test
+  void removingAnUnplannedSessionAnswersWhatItWasWhenDeleted() {
+    logbook.logUnplanned(ATHLETE, SUNDAY_MORNING_MATCH_AT_8, AFTER_SUNDAY_MATCH);
+    LocalDateTime nine = SUNDAY_DATE.atTime(9, 0);
+    LoggedSession corrected =
+        new LoggedSession(nine, 45, Optional.of(CONDITIONING), OptionalInt.of(5), Optional.empty());
+    occurrences.beforeNextWrite(() ->
+        logbook.correctUnplanned(
+            ATHLETE, nine, new UnplannedSessionLog(nine, 45, CONDITIONING, 5), AFTER_SUNDAY_MATCH));
+
+    assertThat(logbook.removeUnplanned(ATHLETE, nine)).isEqualTo(corrected);
+    assertThat(occurrences.logs).isEmpty();
+  }
+
+  @Test
+  void correctingAnUnplannedSessionThatIsNotLoggedIsRefusedAndDefinesNothing() {
+    assertThatExceptionOfType(NoSuchElementException.class)
+        .isThrownBy(() ->
+            logbook.correctUnplanned(
+                ATHLETE, SUNDAY_DATE.atTime(9, 0), SUNDAY_MORNING_MATCH_AT_8, AFTER_SUNDAY_MATCH))
+        .withMessage("No Unplanned session starts at Sun 20 Dec 09:00");
+    assertThat(occurrences.logs).isEmpty();
+    assertThat(logbook.sessionTypes(ATHLETE)).doesNotContain(FOOTBALL_MATCH);
+  }
+
+  @Test
+  void anUnplannedSessionCannotBeMovedOntoAnotherOneNorIntoTheFuture() {
+    logbook.logUnplanned(ATHLETE, SUNDAY_MORNING_MATCH_AT_8, AFTER_SUNDAY_MATCH);
+    LocalDateTime seven = SUNDAY_DATE.atTime(7, 0);
+    logUnplanned(seven, CONDITIONING, 30, 4);
+
+    assertThatIllegalArgumentException()
+        .isThrownBy(() ->
+            logbook.correctUnplanned(ATHLETE, seven, SUNDAY_MORNING_MATCH_AT_8, AFTER_SUNDAY_MATCH))
+        .withMessage("An Unplanned session starting at Sun 20 Dec 09:00 is already logged");
+    assertThatIllegalStateException()
+        .isThrownBy(() ->
+            logbook.correctUnplanned(
+                ATHLETE,
+                seven,
+                new UnplannedSessionLog(SUNDAY_DATE.atTime(20, 0), 30, CONDITIONING, 4),
+                AFTER_SUNDAY_MATCH))
+        .withMessage("Boxing · Conditioning on 2026-12-20 at 20:00 has not started yet");
+    assertThat(occurrences.logs).hasSize(2).contains(loggedMatchAt8());
+  }
+
+  @Test
+  void anUnplannedSessionLandingWhereOneIsBeingMovedRefusesTheMove() {
+    LocalDateTime seven = SUNDAY_DATE.atTime(7, 0);
+    logUnplanned(seven, CONDITIONING, 30, 4);
+    occurrences.beforeNextWrite(
+        () -> logbook.logUnplanned(ATHLETE, SUNDAY_MORNING_MATCH_AT_8, AFTER_SUNDAY_MATCH));
+
+    assertThatIllegalArgumentException()
+        .isThrownBy(() ->
+            logbook.correctUnplanned(
+                ATHLETE,
+                seven,
+                new UnplannedSessionLog(SUNDAY_DATE.atTime(9, 0), 30, CONDITIONING, 4),
+                AFTER_SUNDAY_MATCH))
+        .withMessage("An Unplanned session starting at Sun 20 Dec 09:00 is already logged");
+    assertThat(occurrences.logs).hasSize(2).contains(loggedMatchAt8());
+  }
+
+  @Test
+  void removingAnUnplannedSessionLeavesThePlannedOneOfThatStart() {
+    logbook.log(ATHLETE, THURSDAY_BOXING, CONDITIONING_AT_8, AFTER_THURSDAY_BOXING);
+    LocalDateTime nine = THURSDAY_DATE.atTime(9, 0);
+    logUnplanned(nine, FOOTBALL_MATCH, 45, 5);
+
+    logbook.removeUnplanned(ATHLETE, nine);
+
+    assertThat(occurrences.logs)
+        .extracting(LoggedSession::occurrenceKey)
+        .containsExactly(Optional.of(THURSDAY_BOXING));
+    assertThatExceptionOfType(NoSuchElementException.class)
+        .isThrownBy(() -> logbook.removeUnplanned(ATHLETE, nine))
+        .withMessage("No Unplanned session starts at Thu 17 Dec 09:00");
+  }
+
+  @Test
   void anUnplannedSessionMayStartWhenALoggedPlannedOccurrenceStarted() {
     logbook.log(ATHLETE, THURSDAY_BOXING, CONDITIONING_AT_8, AFTER_THURSDAY_BOXING);
 
@@ -435,26 +533,68 @@ class LogbookTest {
   }
 
   @Test
-  void adherenceAndAcceptanceRateAreEmptyWithNothingToCount() {
-    WeekTraining nothing = new WeekTraining(List.of(), new TreeMap<>());
-    WeekStats week = new WeekStats(LocalDate.of(2026, 12, 14), 0, 0, 0, 0, nothing);
-
-    assertThat(week.adherence()).isEmpty();
-    assertThat(week.acceptanceRate()).isEmpty();
-    assertThat(new WeekStats(LocalDate.of(2026, 12, 14), 4, 3, 1, 2, nothing).adherence())
-        .hasValue(0.75);
-  }
-
-  @Test
   void aSessionIsHardFromTheAthletesHardEffortThresholdOn() {
     logUnplanned(SUNDAY_DATE.atTime(8, 0), FOOTBALL_MATCH, 60, 7);
     logUnplanned(THURSDAY_DATE.atTime(12, 0), FOOTBALL_MATCH, 60, 6);
 
     WeekTraining week = trainingThisWeek();
 
-    assertThat(week.hardEffort(Axis.LOWER_BODY, SUNDAY)).hasValue(7);
-    assertThat(week.hardEffort(Axis.LOWER_BODY, THURSDAY)).isEmpty();
+    assertThat(week.strongest(Axis.LOWER_BODY, SUNDAY))
+        .hasValue(new WeekTraining.Hit(Axis.LOWER_BODY, SUNDAY, 7, WeekTraining.Level.HARD));
+    assertThat(week.strongest(Axis.LOWER_BODY, THURSDAY))
+        .hasValue(new WeekTraining.Hit(Axis.LOWER_BODY, THURSDAY, 6, WeekTraining.Level.MODERATE));
     assertThat(week.hardSessions(Axis.LOWER_BODY)).isEqualTo(1);
+  }
+
+  @Test
+  void theWeekListsItsLoggedSessionsFromTheFirstToTheLast() {
+    logUnplanned(SUNDAY_DATE.atTime(8, 0), FOOTBALL_MATCH, 90, 6);
+    logbook.log(ATHLETE, THURSDAY_BOXING, CONDITIONING_AT_8, AFTER_THURSDAY_BOXING);
+    logbook.skip(ATHLETE, THURSDAY_FULL_BODY);
+
+    WeekTraining week = trainingThisWeek();
+
+    assertThat(week.minutes()).isEqualTo(150);
+    assertThat(week.sessions())
+        .containsExactly(
+            new WeekTraining.Done(
+                THURSDAY_DATE.atTime(9, 0),
+                60,
+                CONDITIONING.displayName(),
+                8,
+                Optional.of(THURSDAY_BOXING),
+                Map.of(
+                    Axis.SYSTEMIC,
+                    WeekTraining.Level.HARD,
+                    Axis.LOWER_BODY,
+                    WeekTraining.Level.HARD,
+                    Axis.UPPER_BODY_IMPACT,
+                    WeekTraining.Level.MODERATE)),
+            new WeekTraining.Done(
+                SUNDAY_DATE.atTime(8, 0),
+                90,
+                FOOTBALL_MATCH.displayName(),
+                6,
+                Optional.empty(),
+                Map.of(Axis.LOWER_BODY, WeekTraining.Level.MODERATE)));
+  }
+
+  @Test
+  void theTrainingSinceADayLeavesOutWhatStartedBeforeItOrHasNotStarted() {
+    logbook.log(ATHLETE, THURSDAY_BOXING, CONDITIONING_AT_8, AFTER_THURSDAY_BOXING);
+    logUnplanned(SUNDAY_DATE.atTime(8, 0), FOOTBALL_MATCH, 90, 6);
+
+    assertThat(logbook.trainingSince(ATHLETE, THURSDAY_DATE, AFTER_SUNDAY_MATCH).sessions())
+        .hasSize(2);
+    assertThat(
+            logbook
+                .trainingSince(ATHLETE, THURSDAY_DATE.plusDays(1), AFTER_SUNDAY_MATCH)
+                .sessions())
+        .extracting(WeekTraining.Done::title)
+        .containsExactly(FOOTBALL_MATCH.displayName());
+    assertThat(logbook.trainingSince(ATHLETE, THURSDAY_DATE, AFTER_THURSDAY_BOXING).sessions())
+        .extracting(WeekTraining.Done::title)
+        .containsExactly(CONDITIONING.displayName());
   }
 
   @Test
@@ -472,9 +612,10 @@ class LogbookTest {
 
     WeekTraining week = trainingThisWeek();
 
-    assertThat(week.hardEffort(Axis.SYSTEMIC, THURSDAY)).hasValue(8);
-    assertThat(week.hardEffort(Axis.LOWER_BODY, THURSDAY)).hasValue(8);
-    assertThat(week.hardEffort(Axis.UPPER_BODY_IMPACT, THURSDAY)).isEmpty();
+    assertThat(week.strongest(Axis.SYSTEMIC, THURSDAY))
+        .hasValue(new WeekTraining.Hit(Axis.SYSTEMIC, THURSDAY, 8, WeekTraining.Level.HARD));
+    assertThat(week.strongest(Axis.LOWER_BODY, THURSDAY))
+        .hasValue(new WeekTraining.Hit(Axis.LOWER_BODY, THURSDAY, 8, WeekTraining.Level.HARD));
     assertThat(week.hardSessions(Axis.UPPER_BODY_IMPACT)).isZero();
   }
 
@@ -485,7 +626,8 @@ class LogbookTest {
 
     WeekTraining week = trainingThisWeek();
 
-    assertThat(week.hardEffort(Axis.LOWER_BODY, SUNDAY)).hasValue(9);
+    assertThat(week.strongest(Axis.LOWER_BODY, SUNDAY))
+        .hasValue(new WeekTraining.Hit(Axis.LOWER_BODY, SUNDAY, 9, WeekTraining.Level.HARD));
     assertThat(week.hardSessions(Axis.LOWER_BODY)).isEqualTo(2);
   }
 
@@ -497,7 +639,6 @@ class LogbookTest {
 
     assertThat(week.strongest(Axis.LOWER_BODY, SUNDAY))
         .hasValue(new WeekTraining.Hit(Axis.LOWER_BODY, SUNDAY, 6, WeekTraining.Level.MODERATE));
-    assertThat(week.moderateSessions(Axis.LOWER_BODY)).isEqualTo(1);
     assertThat(week.hardSessions(Axis.LOWER_BODY)).isZero();
   }
 
@@ -511,7 +652,6 @@ class LogbookTest {
     assertThat(week.strongest(Axis.SYSTEMIC, SUNDAY))
         .hasValue(new WeekTraining.Hit(Axis.SYSTEMIC, SUNDAY, 7, WeekTraining.Level.MODERATE));
     assertThat(week.strongest(Axis.SYSTEMIC, THURSDAY)).isEmpty();
-    assertThat(week.moderateSessions(Axis.SYSTEMIC)).isEqualTo(1);
     assertThat(week.hardSessions(Axis.SYSTEMIC)).isZero();
   }
 
@@ -522,12 +662,11 @@ class LogbookTest {
     WeekTraining week = trainingThisWeek();
 
     assertThat(week.strongest(Axis.UPPER_BODY_IMPACT, SUNDAY)).isEmpty();
-    assertThat(week.moderateSessions(Axis.UPPER_BODY_IMPACT)).isZero();
     assertThat(week.hardSessions(Axis.UPPER_BODY_IMPACT)).isZero();
   }
 
   @Test
-  void hardBeatsModerateOnADayAndBothCount() {
+  void hardBeatsModerateOnADay() {
     // Systemic: the match is Medium (moderate, effort 10), conditioning High (hard, effort 8).
     logUnplanned(SUNDAY_DATE.atTime(8, 0), FOOTBALL_MATCH, 60, 10);
     logUnplanned(SUNDAY_DATE.atTime(10, 0), CONDITIONING, 10, 8);
@@ -537,11 +676,10 @@ class LogbookTest {
     assertThat(week.strongest(Axis.SYSTEMIC, SUNDAY))
         .hasValue(new WeekTraining.Hit(Axis.SYSTEMIC, SUNDAY, 8, WeekTraining.Level.HARD));
     assertThat(week.hardSessions(Axis.SYSTEMIC)).isEqualTo(1);
-    assertThat(week.moderateSessions(Axis.SYSTEMIC)).isEqualTo(1);
   }
 
   @Test
-  void severalModerateSessionsOnOneDayKeepTheHighestEffortAndAllCount() {
+  void severalModerateSessionsOnOneDayKeepTheHighestEffort() {
     logUnplanned(SUNDAY_DATE.atTime(8, 0), FOOTBALL_MATCH, 60, 4);
     logUnplanned(SUNDAY_DATE.atTime(10, 0), FOOTBALL_MATCH, 30, 6);
 
@@ -549,26 +687,7 @@ class LogbookTest {
 
     assertThat(week.strongest(Axis.LOWER_BODY, SUNDAY))
         .hasValue(new WeekTraining.Hit(Axis.LOWER_BODY, SUNDAY, 6, WeekTraining.Level.MODERATE));
-    assertThat(week.moderateSessions(Axis.LOWER_BODY)).isEqualTo(2);
-    assertThat(week.hardEffort(Axis.LOWER_BODY, SUNDAY)).isEmpty();
-  }
-
-  @Test
-  void theWeeksLoadSumsEffortTimesMinutesOfPlannedAndUnplannedSessionsPerDiscipline() {
-    logbook.log(ATHLETE, THURSDAY_BOXING, CONDITIONING_AT_8, AFTER_THURSDAY_BOXING);
-    logbook.log(
-        ATHLETE,
-        THURSDAY_FULL_BODY,
-        new SessionLog(5, 75, Optional.empty()),
-        THURSDAY_DATE.atTime(18, 30));
-    logUnplanned(SUNDAY_DATE.atTime(8, 0), FOOTBALL_MATCH, 90, 6);
-    logUnplanned(SUNDAY_DATE.atTime(10, 0), CONDITIONING, 10, 3);
-
-    WeekTraining week = trainingThisWeek();
-
-    assertThat(week.load()).isEqualTo(480 + 375 + 540 + 30);
-    assertThat(week.loadByDiscipline())
-        .containsExactly(entry("Boxing", 510), entry("Football", 540), entry("Gym", 375));
+    assertThat(week.hardSessions(Axis.LOWER_BODY)).isZero();
   }
 
   @Test
@@ -577,8 +696,8 @@ class LogbookTest {
 
     List<WeekStats> weeks = logbook.weeklyStats(ATHLETE, AFTER_SUNDAY_MATCH);
 
-    assertThat(weeks.get(0).training().load()).isZero();
-    assertThat(weeks.get(1).training().load()).isEqualTo(480);
+    assertThat(weeks.get(0).training().sessions()).isEmpty();
+    assertThat(weeks.get(1).training().minutes()).isEqualTo(60);
     assertThat(weeks.get(1).training().hardSessions(Axis.LOWER_BODY)).isEqualTo(1);
   }
 
@@ -595,13 +714,16 @@ class LogbookTest {
     WeekTraining week = trainingThisWeek();
 
     // Thursday's Full Body took Saturday's Upper: it hit the upper body, not the lower.
-    assertThat(week.hardEffort(Axis.UPPER_BODY_IMPACT, THURSDAY)).hasValue(9);
-    assertThat(week.hardEffort(Axis.LOWER_BODY, THURSDAY)).hasValue(8);
+    assertThat(week.strongest(Axis.UPPER_BODY_IMPACT, THURSDAY))
+        .hasValue(
+            new WeekTraining.Hit(Axis.UPPER_BODY_IMPACT, THURSDAY, 9, WeekTraining.Level.HARD));
+    assertThat(week.strongest(Axis.LOWER_BODY, THURSDAY))
+        .hasValue(new WeekTraining.Hit(Axis.LOWER_BODY, THURSDAY, 8, WeekTraining.Level.HARD));
     assertThat(week.hardSessions(Axis.LOWER_BODY)).isEqualTo(1);
   }
 
   @Test
-  void aWeekWithOnlyASkippedSessionHasNoHardSessionsAndNoLoad() {
+  void aWeekWithOnlyASkippedSessionLoadsNothing() {
     logbook.skip(ATHLETE, THURSDAY_BOXING);
 
     WeekTraining week = trainingThisWeek();
@@ -609,11 +731,10 @@ class LogbookTest {
     for (Axis axis : Axis.values()) {
       assertThat(week.hardSessions(axis)).isZero();
       for (DayOfWeek day : DayOfWeek.values()) {
-        assertThat(week.hardEffort(axis, day)).isEmpty();
+        assertThat(week.strongest(axis, day)).isEmpty();
       }
     }
-    assertThat(week.load()).isZero();
-    assertThat(week.loadByDiscipline()).isEmpty();
+    assertThat(week.sessions()).isEmpty();
   }
 
   @Test
@@ -698,6 +819,122 @@ class LogbookTest {
   }
 
   @Test
+  void correctingALogReplacesWhatWasLoggedAndKeepsItsStart() {
+    logbook.log(ATHLETE, THURSDAY_BOXING, CONDITIONING_AT_8, AFTER_THURSDAY_BOXING);
+
+    logbook.correct(ATHLETE, THURSDAY_BOXING, new SessionLog(3, 45, Optional.of(CONDITIONING)));
+
+    assertThat(logbook.loggedSession(ATHLETE, THURSDAY_BOXING))
+        .contains(
+            new LoggedSession(
+                THURSDAY_DATE.atTime(9, 0),
+                45,
+                Optional.of(CONDITIONING),
+                OptionalInt.of(3),
+                Optional.of(THU_BOXING.id())));
+    assertThat(logbook.evaluate(ATHLETE, AFTER_THURSDAY_BOXING).adjustments()).isEmpty();
+  }
+
+  @Test
+  void onlyALoggedOccurrenceCanBeCorrected() {
+    assertThatIllegalStateException()
+        .isThrownBy(() -> logbook.correct(ATHLETE, THURSDAY_BOXING, CONDITIONING_AT_8))
+        .withMessage("thu-boxing on 2026-12-17 is not logged, so it cannot be corrected");
+
+    logbook.skip(ATHLETE, THURSDAY_BOXING);
+    assertThatIllegalStateException()
+        .isThrownBy(() -> logbook.correct(ATHLETE, THURSDAY_BOXING, CONDITIONING_AT_8));
+    assertThat(logbook.isSkipped(ATHLETE, THURSDAY_BOXING)).isTrue();
+  }
+
+  @Test
+  void aCorrectionFollowsTheRulesOfALog() {
+    logbook.log(ATHLETE, THURSDAY_BOXING, CONDITIONING_AT_8, AFTER_THURSDAY_BOXING);
+
+    for (SessionLog invalid :
+        List.of(
+            new SessionLog(5, 60, Optional.empty()),
+            new SessionLog(5, 60, Optional.of(UPPER)),
+            new SessionLog(11, 60, Optional.of(CONDITIONING)),
+            new SessionLog(5, 0, Optional.of(CONDITIONING)))) {
+      assertThatIllegalArgumentException()
+          .isThrownBy(() -> logbook.correct(ATHLETE, THURSDAY_BOXING, invalid));
+    }
+    assertThat(logbook.loggedSession(ATHLETE, THURSDAY_BOXING))
+        .map(LoggedSession::effort)
+        .contains(OptionalInt.of(8));
+  }
+
+  @Test
+  void aLogThatBecomesNotDoneWhileItIsBeingCorrectedRefusesTheCorrection() {
+    logbook.log(ATHLETE, THURSDAY_BOXING, CONDITIONING_AT_8, AFTER_THURSDAY_BOXING);
+    occurrences.beforeNextWrite(() -> logbook.markNotDone(ATHLETE, THURSDAY_BOXING));
+
+    assertThatIllegalStateException()
+        .isThrownBy(() -> logbook.correct(ATHLETE, THURSDAY_BOXING, CONDITIONING_AT_8))
+        .withMessage("thu-boxing on 2026-12-17 is not logged, so it cannot be corrected");
+    assertThat(logbook.loggedSession(ATHLETE, THURSDAY_BOXING)).isEmpty();
+  }
+
+  @Test
+  void correctingALogKeepsTheAdjustmentsAlreadyDecided() {
+    logbook.log(ATHLETE, THURSDAY_BOXING, CONDITIONING_AT_8, AFTER_THURSDAY_BOXING);
+    Adjustment accepted = logbook.evaluate(ATHLETE, AFTER_THURSDAY_BOXING).adjustments().getFirst();
+    logbook.accept(ATHLETE, accepted.key(), AFTER_THURSDAY_BOXING);
+
+    logbook.correct(ATHLETE, THURSDAY_BOXING, new SessionLog(3, 60, Optional.of(CONDITIONING)));
+
+    assertThat(logbook.evaluate(ATHLETE, AFTER_THURSDAY_BOXING).applied())
+        .containsKey(THURSDAY_FULL_BODY);
+  }
+
+  @Test
+  void aLoggedOccurrenceThatWasNotDoneBecomesSkipped() {
+    logbook.log(ATHLETE, THURSDAY_BOXING, CONDITIONING_AT_8, AFTER_THURSDAY_BOXING);
+
+    logbook.markNotDone(ATHLETE, THURSDAY_BOXING);
+    logbook.markNotDone(ATHLETE, THURSDAY_BOXING);
+
+    assertThat(logbook.loggedSession(ATHLETE, THURSDAY_BOXING)).isEmpty();
+    assertThat(logbook.isSkipped(ATHLETE, THURSDAY_BOXING)).isTrue();
+    assertThat(logbook.evaluate(ATHLETE, AFTER_THURSDAY_BOXING).adjustments()).isEmpty();
+  }
+
+  @Test
+  void undoingASkipOpensTheOccurrenceAgain() {
+    logbook.skip(ATHLETE, THURSDAY_BOXING);
+
+    logbook.undoSkip(ATHLETE, THURSDAY_BOXING);
+    logbook.undoSkip(ATHLETE, THURSDAY_BOXING);
+
+    assertThat(logbook.isSkipped(ATHLETE, THURSDAY_BOXING)).isFalse();
+    assertThat(logbook.evaluate(ATHLETE, AFTER_THURSDAY_BOXING).missingLogs()).hasSize(1);
+    logbook.log(ATHLETE, THURSDAY_BOXING, CONDITIONING_AT_8, AFTER_THURSDAY_BOXING);
+    assertThat(logbook.loggedSession(ATHLETE, THURSDAY_BOXING)).isPresent();
+  }
+
+  @Test
+  void undoingASkipLeavesALoggedOccurrenceLogged() {
+    logbook.log(ATHLETE, THURSDAY_BOXING, CONDITIONING_AT_8, AFTER_THURSDAY_BOXING);
+
+    logbook.undoSkip(ATHLETE, THURSDAY_BOXING);
+
+    assertThat(logbook.loggedSession(ATHLETE, THURSDAY_BOXING)).isPresent();
+  }
+
+  @Test
+  void nothingIsCorrectedOnADateWithoutTheSession() {
+    OccurrenceKey nowhere = new OccurrenceKey(THU_BOXING.id(), SATURDAY_DATE);
+
+    assertThatExceptionOfType(NoSuchElementException.class)
+        .isThrownBy(() -> logbook.correct(ATHLETE, nowhere, CONDITIONING_AT_8));
+    assertThatExceptionOfType(NoSuchElementException.class)
+        .isThrownBy(() -> logbook.markNotDone(ATHLETE, nowhere));
+    assertThatExceptionOfType(NoSuchElementException.class)
+        .isThrownBy(() -> logbook.undoSkip(ATHLETE, nowhere));
+  }
+
+  @Test
   void anOccurrenceCannotBeLoggedBeforeItStarts() {
     assertThatIllegalStateException()
         .isThrownBy(() ->
@@ -736,6 +973,17 @@ class LogbookTest {
                 THURSDAY_BOXING,
                 new SessionLog(8, 60, Optional.of(UPPER)),
                 AFTER_THURSDAY_BOXING));
+  }
+
+  @Test
+  void aLogTurnedIntoASkipHalfwayThroughAReadStillCountsAsLogged() {
+    logbook.log(ATHLETE, THURSDAY_BOXING, CONDITIONING_AT_8, AFTER_THURSDAY_BOXING);
+    occurrences.afterNextReadOfLogs(() -> logbook.markNotDone(ATHLETE, THURSDAY_BOXING));
+
+    Evaluation week = logbook.evaluate(ATHLETE, AFTER_THURSDAY_BOXING);
+
+    assertThat(week.missingLogs()).isEmpty();
+    assertThat(week.adjustments()).isNotEmpty();
   }
 
   @Test
@@ -876,6 +1124,11 @@ class LogbookTest {
     private final List<LoggedSession> logs = new ArrayList<>();
     private final Set<SkippedSession> skips = new LinkedHashSet<>();
     private Runnable beforeNextWrite = () -> {};
+    private Runnable afterNextReadOfLogs = () -> {};
+
+    void afterNextReadOfLogs(Runnable concurrentRequest) {
+      afterNextReadOfLogs = concurrentRequest;
+    }
 
     void beforeNextWrite(Runnable concurrentRequest) {
       beforeNextWrite = concurrentRequest;
@@ -894,12 +1147,51 @@ class LogbookTest {
         }
 
         @Override
+        public boolean correct(AthleteId athlete, LoggedSession corrected) {
+          landConcurrentRequest();
+          boolean logged =
+              logs.removeIf(log -> log.occurrenceKey().equals(corrected.occurrenceKey()));
+          return logged && logs.add(corrected);
+        }
+
+        @Override
+        public boolean correctUnplanned(
+            AthleteId athlete, LocalDateTime start, LoggedSession corrected) {
+          landConcurrentRequest();
+          Optional<LoggedSession> logged =
+              logs.stream().filter(log -> isUnplannedIn(log, start)).findFirst();
+          if (logged.isEmpty()) {
+            return false;
+          }
+          logs.remove(logged.get());
+          if (unplannedStartingIn(corrected.start())) {
+            logs.add(logged.get());
+            throw new UnplannedSessionConflictException(corrected.start());
+          }
+          return logs.add(corrected);
+        }
+
+        @Override
+        public Optional<LoggedSession> removeUnplanned(AthleteId athlete, LocalDateTime start) {
+          landConcurrentRequest();
+          Optional<LoggedSession> logged =
+              logs.stream().filter(log -> isUnplannedIn(log, start)).findFirst();
+          logged.ifPresent(logs::remove);
+          return logged;
+        }
+
+        @Override
         public List<LoggedSession> startedBetween(
             AthleteId athlete, LocalDateTime from, LocalDateTime to) {
-          return logs.stream()
-              .filter(s -> !s.start().isBefore(from) && s.start().isBefore(to))
-              .sorted(Comparator.comparing(LoggedSession::start))
-              .toList();
+          List<LoggedSession> read =
+              logs.stream()
+                  .filter(s -> !s.start().isBefore(from) && s.start().isBefore(to))
+                  .sorted(Comparator.comparing(LoggedSession::start))
+                  .toList();
+          Runnable concurrentRequest = afterNextReadOfLogs;
+          afterNextReadOfLogs = () -> {};
+          concurrentRequest.run();
+          return read;
         }
       };
     }
@@ -911,6 +1203,19 @@ class LogbookTest {
           landConcurrentRequest();
           claim(skipped.occurrenceKey(), Write.SKIP);
           skips.add(skipped);
+        }
+
+        @Override
+        public void saveInPlaceOfLog(AthleteId athlete, SkippedSession skipped) {
+          landConcurrentRequest();
+          logs.removeIf(log -> log.occurrenceKey().equals(Optional.of(skipped.occurrenceKey())));
+          skips.add(skipped);
+        }
+
+        @Override
+        public void remove(AthleteId athlete, SkippedSession skipped) {
+          landConcurrentRequest();
+          skips.remove(skipped);
         }
 
         @Override
@@ -939,11 +1244,14 @@ class LogbookTest {
 
     /** Whether an Unplanned session is logged starting in the minute of {@code start}. */
     private boolean unplannedStartingIn(LocalDateTime start) {
-      LocalDateTime minute = start.truncatedTo(ChronoUnit.MINUTES);
-      return logs.stream()
-          .anyMatch(log ->
-              log.plannedSessionId().isEmpty()
-                  && log.start().truncatedTo(ChronoUnit.MINUTES).equals(minute));
+      return logs.stream().anyMatch(log -> isUnplannedIn(log, start));
+    }
+
+    private static boolean isUnplannedIn(LoggedSession log, LocalDateTime start) {
+      return log.plannedSessionId().isEmpty()
+          && log.start()
+              .truncatedTo(ChronoUnit.MINUTES)
+              .equals(start.truncatedTo(ChronoUnit.MINUTES));
     }
 
     private Optional<Existing> stateOf(OccurrenceKey key) {

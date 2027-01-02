@@ -17,10 +17,10 @@ import java.io.UnsupportedEncodingException;
 import java.nio.charset.StandardCharsets;
 import java.time.Instant;
 import java.time.LocalDateTime;
-import java.util.Collections;
-import java.util.LinkedHashMap;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -83,88 +83,49 @@ class StatsApiIT {
   }
 
   @Test
-  void withNothingDecidedTheWeekShowsItsAdherenceAndNoAcceptanceRate() {
+  void withNothingLoggedTheWeekIsEmptyAndCountsWhatWasPlannedSoFar() {
     String stats = stats();
 
     assertThat(JsonPath.<Map<String, Object>>read(stats, "$"))
-        .containsOnlyKeys("logFirst", "alerts", "week", "earlier");
+        .containsOnlyKeys("missing", "week", "weeks");
     assertThat(JsonPath.<Map<String, Object>>read(stats, "$.week"))
-        .containsOnlyKeys("range", "days", "areas", "hardThreshold", "hardNote", "training")
-        .containsEntry("range", "Week of Mon 14 Dec · up to Thu 17 Dec");
+        .containsOnlyKeys("monday", "today", "areas", "sessions")
+        .containsEntry("monday", "2026-12-14")
+        .containsEntry("today", "2026-12-17")
+        .containsEntry("sessions", List.of());
+    for (int area = 0; area < 3; area++) {
+      assertThat(levels(stats, area)).containsExactly("", "", "", "", "", "", "");
+    }
     // Started so far: Monday, Tuesday (×2) and Thursday boxing; none logged.
-    assertThat(training(stats))
-        .containsOnlyKeys(
-            "load",
-            "lastWeek",
-            "trendLabel",
-            "heights",
-            "disciplines",
-            "adherence",
-            "adherencePercent",
-            "acceptance",
-            "acceptancePercent")
-        .containsEntry("adherence", "0 of 4")
-        .containsEntry("adherencePercent", "0%")
-        .containsEntry("acceptance", null)
-        .containsEntry("acceptancePercent", null);
+    assertThat(weeks(stats)).containsExactly(week("2026-12-14", 0, 0, 4, 0, 0));
   }
 
   @Test
-  void showsTheAcceptanceRateAndAdherenceOfTheWeek() {
-    log("thu-boxing/2026-12-17", 8, "Conditioning");
+  void countsTheSessionsDoneAndTheAdjustmentsAccepted() {
+    log("thu-boxing/2026-12-17", 8, "Acondicionamiento");
     post("/api/sessions/mon-boxing/2026-12-14/skip", "");
-    decide("Exchange", "reject");
-    decide("Cut intensity", "accept");
+    decide("EXCHANGE", "reject");
+    decide("CUT_INTENSITY", "accept");
 
-    assertThat(training(stats()))
-        .containsEntry("adherence", "1 of 4")
-        .containsEntry("adherencePercent", "25%")
-        .containsEntry("acceptance", "1 of 2")
-        .containsEntry("acceptancePercent", "50%");
+    assertThat(weeks(stats())).containsExactly(week("2026-12-14", 60, 1, 4, 1, 2));
   }
 
   @Test
-  void opensAskingForTheMissingLogFirst() {
-    Map<String, Object> logFirst = JsonPath.read(stats(), "$.logFirst");
-
-    assertThat(logFirst)
-        .containsOnlyKeys("title", "line", "action", "sessionId", "date")
-        .containsEntry("title", "Log first")
-        .containsEntry("action", "Log it")
-        .containsEntry("sessionId", "thu-boxing")
-        .containsEntry("date", "2026-12-17");
-    assertThat((String) logFirst.get("line"))
-        .endsWith("to log before the engine proposes anything");
+  void listsTheSessionsStillToLog() {
+    assertThat(JsonPath.<List<Map<String, Object>>>read(stats(), "$.missing"))
+        .singleElement()
+        .satisfies(missing ->
+            assertThat(missing)
+                .containsEntry("sessionId", "thu-boxing")
+                .containsEntry("date", "2026-12-17")
+                .containsEntry("status", "open"));
   }
 
   @Test
-  void opensWithThePendingAdjustmentsAndTheirReasons() {
-    log("thu-boxing/2026-12-17", 8, "Conditioning");
-
-    String stats = stats();
-
-    assertThat(JsonPath.<Object>read(stats, "$.logFirst")).isNull();
-    assertThat(JsonPath.<Map<String, Object>>read(stats, "$.alerts[0]"))
-        .containsOnlyKeys("line", "reason", "sessionId", "date")
-        .containsEntry("sessionId", "thu-full-body")
-        .containsEntry("date", "2026-12-17");
-    assertThat(JsonPath.<List<String>>read(stats, "$.alerts[*].line"))
-        .contains(
-            "Exchange: Thu 17 Dec Gym · Full Body", "Cut intensity: Thu 17 Dec Gym · Full Body");
-    assertThat(String.join(" ", JsonPath.<List<String>>read(stats, "$.alerts[*].reason")))
-        .contains(
-            "Boxing · Conditioning at effort 8 on Thu 09:00 loaded the lower body",
-            "was systemically hard: cut the intensity of Gym · Full Body.");
-  }
-
-  @Test
-  void hasNothingToWatchOutForBeforeAnythingStarted() {
+  void nothingIsMissingBeforeAnythingStarted() {
     clock.moveTo(Instant.parse("2026-12-14T07:00:00Z"));
 
-    String stats = stats();
-
-    assertThat(JsonPath.<Object>read(stats, "$.logFirst")).isNull();
-    assertThat(JsonPath.<List<Object>>read(stats, "$.alerts")).isEmpty();
+    assertThat(JsonPath.<List<Object>>read(stats(), "$.missing")).isEmpty();
   }
 
   @Test
@@ -173,63 +134,41 @@ class StatsApiIT {
 
     String stats = stats();
 
-    assertThat(JsonPath.<List<String>>read(stats, "$.week.days[*].letter"))
-        .containsExactly("M", "T", "W", "T", "F", "S", "S");
-    assertThat(JsonPath.<List<String>>read(stats, "$.week.days[*].name"))
-        .startsWith("Monday")
-        .endsWith("Sunday");
-    assertThat(JsonPath.<List<String>>read(stats, "$.week.areas[*].name"))
-        .containsExactly("Upper body / impact", "Systemic", "Lower body");
-    assertThat(cells(stats, 0)).containsExactly("9 hard", "7 hard", "", "8 moderate", "", "", "");
-    assertThat(cells(stats, 1)).containsExactly("9 hard", "6 moderate", "", "8 hard", "", "", "");
-    assertThat(cells(stats, 2)).containsExactly("9 moderate", "", "", "8 hard", "", "", "");
-    assertThat(JsonPath.<List<Integer>>read(stats, "$.week.areas[*].hard"))
-        .containsExactly(2, 2, 1);
-    assertThat(JsonPath.<List<Integer>>read(stats, "$.week.areas[*].moderate"))
-        .containsExactly(2, 1, 1);
-    assertThat(JsonPath.<Integer>read(stats, "$.week.hardThreshold")).isEqualTo(7);
-    assertThat(JsonPath.<String>read(stats, "$.week.hardNote"))
-        .isEqualTo("Hard = effort 7 or more on a Session type rated High on that area.");
-
-    clock.moveTo(NEXT_THURSDAY);
-    assertThat(JsonPath.<String>read(stats(), "$.week.hardNote"))
-        .isEqualTo(
-            "Hard = effort 7 or more on a Session type rated High on that area."
-                + " Last week: upper 2, systemic 2, lower 1.");
+    assertThat(JsonPath.<List<String>>read(stats, "$.week.areas[*].axis"))
+        .containsExactly("UPPER_BODY_IMPACT", "SYSTEMIC", "LOWER_BODY");
+    assertThat(levels(stats, 0)).containsExactly("hard", "hard", "", "moderate", "", "", "");
+    assertThat(levels(stats, 1)).containsExactly("hard", "moderate", "", "hard", "", "", "");
+    assertThat(levels(stats, 2)).containsExactly("moderate", "", "", "hard", "", "", "");
   }
 
   @Test
-  void showsHowMuchYouTrained() {
+  void listsTheSessionsDoneThisWeekOnly() {
     logTheWeek();
 
-    String stats = stats();
-
-    assertThat(training(stats))
-        .containsEntry("load", "1,905")
-        .containsEntry("lastWeek", null)
-        .containsEntry("trendLabel", "This week: 1905")
-        .containsEntry("heights", List.of(100))
-        .containsEntry("adherence", "4 of 4")
-        .containsEntry("adherencePercent", "100%");
-    assertThat(JsonPath.<List<Object>>read(stats, "$.week.training.disciplines"))
+    assertThat(JsonPath.<List<Object>>read(stats(), "$.week.sessions"))
         .containsExactly(
-            Map.of("name", "Boxing", "load", "1,380", "share", 72),
-            Map.of("name", "Gym", "load", "525", "share", 28));
+            done("mon-boxing", "2026-12-14", "09:00", "Boxeo · Sparring", 60, 9),
+            done("tue-boxing", "2026-12-15", "09:00", "Boxeo · Sparring", 60, 6),
+            done(
+                "tue-upper-aesthetic", "2026-12-15", "17:00", "Gimnasio · Torso (estético)", 75, 7),
+            done("thu-boxing", "2026-12-17", "09:00", "Boxeo · Acondicionamiento", 60, 8));
 
     clock.moveTo(NEXT_THURSDAY);
-    log("thu-boxing/2026-12-24", 4, "Conditioning");
-    String next = stats();
-    assertThat(training(next))
-        .containsEntry("load", "240")
-        .containsEntry("lastWeek", "vs 1,905 last week")
-        .containsEntry("trendLabel", "Last 2 weeks: 1905, 240")
-        .containsEntry("heights", List.of(100, 13));
-    assertThat(JsonPath.<List<String>>read(next, "$.week.training.disciplines[*].name"))
-        .containsExactly("Boxing");
+    assertThat(JsonPath.<List<Object>>read(stats(), "$.week.sessions")).isEmpty();
   }
 
   @Test
-  void showsTheLoadOfEveryDisciplineWhateverItIs() {
+  void addsUpTheMinutesOfEachWeekNewestFirst() {
+    logTheWeek();
+    clock.moveTo(NEXT_THURSDAY);
+    log("thu-boxing/2026-12-24", 4, "Acondicionamiento");
+
+    assertThat(weeks(stats()))
+        .containsExactly(week("2026-12-21", 60, 1, 4, 0, 0), week("2026-12-14", 255, 4, 8, 0, 0));
+  }
+
+  @Test
+  void anUnplannedSessionOfAnyDisciplineAddsItsMinutesButWasNotPlanned() {
     logbook.logUnplanned(
         athletes.soleAthlete(),
         new UnplannedSessionLog(
@@ -242,46 +181,21 @@ class StatsApiIT {
             5),
         LocalDateTime.now(clock));
 
-    assertThat(JsonPath.<List<Object>>read(stats(), "$.week.training.disciplines"))
-        .containsExactly(Map.of("name", "Football", "load", "450", "share", 100));
-  }
-
-  @Test
-  void theTrendShowsAtMostSixWeeks() {
-    clock.moveTo(Instant.parse("2027-02-04T09:30:00Z"));
-
-    assertThat(training(stats()))
-        .containsEntry("trendLabel", "Last 6 weeks: 0, 0, 0, 0, 0, 0")
-        .containsEntry("heights", Collections.nCopies(6, 0));
-  }
-
-  @Test
-  void keepsEarlierWeeksReachableWithoutTheCurrentOne() {
-    logTheWeek();
-    assertThat(JsonPath.<List<Object>>read(stats(), "$.earlier")).isEmpty();
-
-    clock.moveTo(NEXT_THURSDAY);
-
-    Map<String, Object> week = new LinkedHashMap<>();
-    week.put("monday", "Mon 14 Dec");
-    week.put("adherence", "4 of 8 completed (50%)");
-    week.put("acceptance", "No Adjustments decided");
-    week.put("load", "1,905");
-    assertThat(JsonPath.<List<Object>>read(stats(), "$.earlier")).containsExactly(week);
-  }
-
-  @Test
-  void aWeekWithNothingLoggedShowsAnEmptyGridAndNoLoad() {
     String stats = stats();
 
-    for (int area = 0; area < 3; area++) {
-      assertThat(cells(stats, area)).containsExactly("", "", "", "", "", "", "");
-    }
-    assertThat(JsonPath.<List<Integer>>read(stats, "$.week.areas[*].hard"))
-        .containsExactly(0, 0, 0);
-    assertThat(JsonPath.<List<Integer>>read(stats, "$.week.areas[*].moderate"))
-        .containsExactly(0, 0, 0);
-    assertThat(training(stats)).containsEntry("load", "0");
+    assertThat(JsonPath.<List<Object>>read(stats, "$.week.sessions"))
+        .containsExactly(done(null, "2026-12-16", "19:00", "Football · Match", 90, 5));
+    assertThat(weeks(stats)).containsExactly(week("2026-12-14", 90, 0, 4, 0, 0));
+  }
+
+  @Test
+  void theWeeksGoBackToTheFirstPlan() {
+    clock.moveTo(Instant.parse("2027-02-04T09:30:00Z"));
+
+    assertThat(JsonPath.<List<String>>read(stats(), "$.weeks[*].monday"))
+        .hasSize(8)
+        .startsWith("2027-02-01")
+        .endsWith("2026-12-14");
   }
 
   @Test
@@ -291,7 +205,30 @@ class StatsApiIT {
     String stats = stats();
 
     assertThat(JsonPath.<Object>read(stats, "$.week")).isNull();
-    assertThat(JsonPath.<List<Object>>read(stats, "$.earlier")).isEmpty();
+    assertThat(weeks(stats)).isEmpty();
+  }
+
+  private static Map<String, Object> week(
+      String monday, int minutes, int completed, int planned, int accepted, int decided) {
+    return Map.of(
+        "monday", monday,
+        "minutes", minutes,
+        "completed", completed,
+        "planned", planned,
+        "accepted", accepted,
+        "decided", decided);
+  }
+
+  private static Map<String, Object> done(
+      @Nullable String sessionId, String date, String time, String title, int minutes, int effort) {
+    Map<String, Object> done = new HashMap<>();
+    done.put("sessionId", sessionId);
+    done.put("date", date);
+    done.put("time", time);
+    done.put("title", title);
+    done.put("minutes", minutes);
+    done.put("effort", effort);
+    return done;
   }
 
   /** Monday to Thursday: two hard boxing Sessions, an easy one and a hard gym one. */
@@ -299,7 +236,7 @@ class StatsApiIT {
     log("mon-boxing/2026-12-14", 9, "Sparring");
     log("tue-boxing/2026-12-15", 6, "Sparring");
     post("/api/sessions/tue-upper-aesthetic/2026-12-15/log", "{\"effort\": 7, \"minutes\": 75}");
-    log("thu-boxing/2026-12-17", 8, "Conditioning");
+    log("thu-boxing/2026-12-17", 8, "Acondicionamiento");
   }
 
   private void log(String occurrence, int effort, String sessionType) {
@@ -309,11 +246,11 @@ class StatsApiIT {
             .formatted(effort, sessionType));
   }
 
-  /** Accepts or rejects the proposal labelled {@code label} on Thursday full body. */
-  private void decide(String label, String decision) {
+  /** Accepts or rejects the proposal with {@code lever} on Thursday full body. */
+  private void decide(String lever, String decision) {
     List<Object> keys =
         JsonPath.read(
-            get(THU_FULL_BODY), "$.adjustments.forThis[?(@.label == '" + label + "')].key");
+            get(THU_FULL_BODY), "$.adjustments.forThis[?(@.key.lever == '" + lever + "')].key");
     assertThat(keys).hasSize(1);
     post(
         THU_FULL_BODY + "/adjustments/" + decision,
@@ -324,16 +261,13 @@ class StatsApiIT {
     return get("/api/stats");
   }
 
-  private static Map<String, Object> training(String stats) {
-    return JsonPath.read(stats, "$.week.training");
+  private static List<Map<String, Object>> weeks(String stats) {
+    return JsonPath.read(stats, "$.weeks");
   }
 
-  /** The cells of a grid row, Monday to Sunday, as "effort level". */
-  private static List<String> cells(String stats, int area) {
-    List<Map<String, String>> cells = JsonPath.read(stats, "$.week.areas[" + area + "].cells");
-    return cells.stream()
-        .map(cell -> (cell.get("effort") + " " + cell.get("level")).strip())
-        .toList();
+  /** How much each day loaded an area, Monday to Sunday. */
+  private static List<String> levels(String stats, int area) {
+    return JsonPath.read(stats, "$.week.areas[" + area + "].levels");
   }
 
   private String get(String uri) {

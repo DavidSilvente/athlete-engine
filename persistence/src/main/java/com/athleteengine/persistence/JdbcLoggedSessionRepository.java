@@ -9,10 +9,12 @@ import com.athleteengine.engine.OccurrenceKey;
 import com.athleteengine.engine.SessionType;
 import com.athleteengine.engine.UnplannedSessionConflictException;
 import java.time.LocalDateTime;
+import java.time.temporal.ChronoUnit;
 import java.util.List;
 import java.util.Optional;
 import java.util.OptionalInt;
 import org.springframework.dao.DuplicateKeyException;
+import org.springframework.jdbc.core.RowMapper;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Repository;
 import org.springframework.transaction.annotation.Transactional;
@@ -51,6 +53,74 @@ class JdbcLoggedSessionRepository implements LoggedSessionRepository {
     }
   }
 
+  @Override
+  @Transactional
+  public boolean correct(AthleteId athlete, LoggedSession corrected) {
+    OccurrenceKey key = corrected.occurrenceKey().orElseThrow();
+    Long typeId = corrected.type().map(Catalog.of(jdbc, athlete)::idOf).orElse(null);
+    OccurrenceClaim.lock(jdbc, athlete, key);
+    int updated =
+        jdbc.sql(
+                """
+                update logged_session set minutes = ?, session_type_id = ?, effort = ?
+                where athlete_id = ? and planned_session_id = ? and started_at::date = ?
+                """)
+            .params(
+                corrected.minutes(),
+                typeId,
+                corrected.effort().isPresent() ? corrected.effort().getAsInt() : null,
+                athlete.value(),
+                key.plannedSessionId(),
+                key.date())
+            .update();
+    return updated > 0;
+  }
+
+  @Override
+  @Transactional
+  public boolean correctUnplanned(AthleteId athlete, LocalDateTime start, LoggedSession corrected) {
+    Long typeId = corrected.type().map(Catalog.of(jdbc, athlete)::idOf).orElse(null);
+    try {
+      int updated =
+          jdbc.sql(
+                  """
+                  update logged_session
+                  set started_at = ?, minutes = ?, session_type_id = ?, effort = ?
+                  where athlete_id = ? and planned_session_id is null
+                    and date_trunc('minute', started_at) = ?
+                  """)
+              .params(
+                  corrected.start(),
+                  corrected.minutes(),
+                  typeId,
+                  corrected.effort().isPresent() ? corrected.effort().getAsInt() : null,
+                  athlete.value(),
+                  start.truncatedTo(ChronoUnit.MINUTES))
+              .update();
+      return updated > 0;
+    } catch (DuplicateKeyException e) {
+      if (violates(e, ONE_UNPLANNED_PER_MINUTE)) {
+        throw new UnplannedSessionConflictException(corrected.start());
+      }
+      throw e;
+    }
+  }
+
+  @Override
+  @Transactional
+  public Optional<LoggedSession> removeUnplanned(AthleteId athlete, LocalDateTime start) {
+    return jdbc.sql(
+            """
+            delete from logged_session
+            where athlete_id = ? and planned_session_id is null
+              and date_trunc('minute', started_at) = ?
+            returning *
+            """)
+        .params(athlete.value(), start.truncatedTo(ChronoUnit.MINUTES))
+        .query(loggedSession(athlete))
+        .optional();
+  }
+
   private void insert(AthleteId athlete, LoggedSession session, Long typeId) {
     jdbc.sql(
             """
@@ -81,7 +151,6 @@ class JdbcLoggedSessionRepository implements LoggedSessionRepository {
   @Transactional(readOnly = true)
   public List<LoggedSession> startedBetween(
       AthleteId athlete, LocalDateTime from, LocalDateTime to) {
-    var catalog = Catalog.of(jdbc, athlete);
     return jdbc.sql(
             """
             select * from logged_session
@@ -89,19 +158,24 @@ class JdbcLoggedSessionRepository implements LoggedSessionRepository {
             order by started_at, id
             """)
         .params(athlete.value(), from, to)
-        .query((rs, row) -> {
-          long typeId = rs.getLong("session_type_id");
-          Optional<SessionType> type =
-              rs.wasNull() ? Optional.empty() : Optional.of(catalog.sessionType(typeId));
-          int effortValue = rs.getInt("effort");
-          OptionalInt effort = rs.wasNull() ? OptionalInt.empty() : OptionalInt.of(effortValue);
-          return new LoggedSession(
-              rs.getObject("started_at", LocalDateTime.class),
-              rs.getInt("minutes"),
-              type,
-              effort,
-              Optional.ofNullable(rs.getString("planned_session_id")));
-        })
+        .query(loggedSession(athlete))
         .list();
+  }
+
+  private RowMapper<LoggedSession> loggedSession(AthleteId athlete) {
+    var catalog = Catalog.of(jdbc, athlete);
+    return (rs, row) -> {
+      long typeId = rs.getLong("session_type_id");
+      Optional<SessionType> type =
+          rs.wasNull() ? Optional.empty() : Optional.of(catalog.sessionType(typeId));
+      int effortValue = rs.getInt("effort");
+      OptionalInt effort = rs.wasNull() ? OptionalInt.empty() : OptionalInt.of(effortValue);
+      return new LoggedSession(
+          rs.getObject("started_at", LocalDateTime.class),
+          rs.getInt("minutes"),
+          type,
+          effort,
+          Optional.ofNullable(rs.getString("planned_session_id")));
+    };
   }
 }

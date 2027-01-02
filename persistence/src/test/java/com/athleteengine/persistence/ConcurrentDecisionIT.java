@@ -89,7 +89,7 @@ class ConcurrentDecisionIT {
             8,
             60,
             logbook.sessionTypesOf(founder, THURSDAY_BOXING).stream()
-                .filter(type -> type.name().equals("Conditioning"))
+                .filter(type -> type.name().equals("Acondicionamiento"))
                 .findFirst()),
         NOW);
   }

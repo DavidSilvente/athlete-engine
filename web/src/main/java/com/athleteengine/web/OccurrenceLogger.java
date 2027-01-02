@@ -10,10 +10,11 @@ import com.athleteengine.engine.SessionType;
 import java.time.Clock;
 import java.time.LocalDateTime;
 import java.util.Optional;
+import java.util.function.Consumer;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.support.TransactionOperations;
 
-/** Logs a Session occurrence as entered. */
+/** Logs a Session occurrence, or corrects its log, as entered. */
 @Component
 public class OccurrenceLogger {
 
@@ -47,6 +48,43 @@ public class OccurrenceLogger {
       Optional<Integer> minutes,
       Optional<String> typeName,
       NewSessionTypeForm newType) {
+    LocalDateTime now = LocalDateTime.now(clock);
+    write(
+        athlete,
+        key,
+        effort,
+        minutes,
+        typeName,
+        newType,
+        log -> logbook.log(athlete, key, log, now));
+  }
+
+  /** Corrects the log of the occurrence {@code key}, entered and refused as in {@link #log}. */
+  public void correct(
+      AthleteId athlete,
+      OccurrenceKey key,
+      Optional<Integer> effort,
+      Optional<Integer> minutes,
+      Optional<String> typeName,
+      NewSessionTypeForm newType) {
+    write(
+        athlete,
+        key,
+        effort,
+        minutes,
+        typeName,
+        newType,
+        log -> logbook.correct(athlete, key, log));
+  }
+
+  private void write(
+      AthleteId athlete,
+      OccurrenceKey key,
+      Optional<Integer> effort,
+      Optional<Integer> minutes,
+      Optional<String> typeName,
+      NewSessionTypeForm newType,
+      Consumer<SessionLog> save) {
     Optional<String> refusal = new Forms.EffortAndMinutes(effort, minutes).refusal();
     if (refusal.isPresent()) {
       throw new IllegalArgumentException(refusal.get());
@@ -65,9 +103,8 @@ public class OccurrenceLogger {
     }
     int rating = effort.orElseThrow();
     int duration = minutes.orElseThrow();
-    LocalDateTime now = LocalDateTime.now(clock);
     if (newType.isBlank()) {
-      logbook.log(athlete, key, new SessionLog(rating, duration, type), now);
+      save.accept(new SessionLog(rating, duration, type));
       return;
     }
     if (!(logbook.occurrence(athlete, key).planned() instanceof FixedSession fixed)) {
@@ -84,7 +121,7 @@ public class OccurrenceLogger {
             .sessionType();
     transactions.executeWithoutResult(status -> {
       SessionType defined = athletes.defineSessionType(athlete, proposed);
-      logbook.log(athlete, key, new SessionLog(rating, duration, Optional.of(defined)), now);
+      save.accept(new SessionLog(rating, duration, Optional.of(defined)));
     });
   }
 }

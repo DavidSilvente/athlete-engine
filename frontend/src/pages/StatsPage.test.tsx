@@ -1,225 +1,186 @@
 import { screen, within } from '@testing-library/react'
 import { expect, test } from 'vitest'
-import type { Stats } from '@/api/stats'
+import type { Level, Stats, Week } from '@/api/stats'
+import { boxingFact } from '@/test/fixtures'
 import { mockApi } from '@/test/mockApi'
 import { renderApp } from '@/test/renderApp'
+import { area, idleAreas, stats, total, week } from '@/test/stats'
 
-const empty = { effort: '', level: '' } as const
-
-const week: NonNullable<Stats['week']> = {
-  range: 'Week of Mon 21 Dec · up to Thu 24 Dec',
-  days: ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'].map(
-    (name) => ({ letter: name[0], name }),
-  ),
-  areas: [
-    {
-      name: 'Systemic',
-      cells: [
-        { effort: '9', level: 'hard' },
-        { effort: '6', level: 'moderate' },
-        empty,
-        empty,
-        empty,
-        empty,
-        empty,
-      ],
-      hard: 1,
-      moderate: 2,
-    },
-  ],
-  hardThreshold: 7,
-  hardNote: 'Hard = effort 7 or more on a Session type rated High on that area.',
-  training: {
-    load: '240',
-    lastWeek: 'vs 1,905 last week',
-    trendLabel: 'Last 2 weeks: 1905, 240',
-    heights: [100, 13],
-    disciplines: [{ name: 'Boxing', load: '240', share: 100 }],
-    adherence: '1 of 4',
-    adherencePercent: '25%',
-    acceptance: '1 of 2',
-    acceptancePercent: '50%',
-  },
-}
-
-const stats: Stats = {
-  logFirst: null,
-  alerts: [
-    {
-      line: 'Cut volume: Thu 24 Dec Gym · Full Body',
-      reason: 'The engine’s reason.',
-      sessionId: 'thu-full-body',
-      date: '2026-12-24',
-    },
-  ],
-  week,
-  earlier: [
-    {
-      monday: 'Mon 14 Dec',
-      adherence: '4 of 8 completed (50%)',
-      acceptance: 'No Adjustments decided',
-      load: '1,905',
-    },
-  ],
-}
-
-const show = (body: Stats) => {
-  mockApi({ 'GET /api/stats': { body } })
+const show = (changes: Partial<Stats> = {}) => {
+  mockApi({ 'GET /api/stats': { body: { ...stats, ...changes } } })
   renderApp('/app/stats')
 }
+const loaded = () => screen.findByText('Semana del 21 al 27 de diciembre')
 const section = (heading: string) =>
   within(screen.getByRole('heading', { name: heading }).closest('section')!)
+const texts = (items: HTMLElement[]) => items.map((item) => item.textContent)
 
-test('shows the week it covers and leads back to this week', async () => {
-  show(stats)
+test('opens with one figure per day, which says in words what it shows', async () => {
+  show()
+  await loaded()
 
-  expect(await screen.findByText(week.range)).toBeDefined()
-  expect(screen.getByRole('heading', { level: 1, name: 'Weekly stats' })).toBeDefined()
-  expect(screen.getByRole('link', { name: '← This week' }).getAttribute('href')).toBe('/app/plan')
+  const figures = within(screen.getByRole('list', { name: 'Tu semana, día a día' }))
+  expect(figures.getAllByRole('img').map((figure) => figure.getAttribute('aria-label'))).toEqual([
+    'Lunes: sin carga',
+    'Martes: tren superior, mucha carga; piernas, algo de carga; cuerpo entero, mucha carga',
+    'Miércoles: sin carga',
+    'Jueves: tren superior, algo de carga; piernas, mucha carga; cuerpo entero, mucha carga',
+    'Viernes: todavía no ha llegado',
+    'Sábado: todavía no ha llegado',
+    'Domingo: todavía no ha llegado',
+  ])
 })
 
-test('watches out for each pending Adjustment, linking to its occurrence', async () => {
-  show(stats)
-  await screen.findByText(week.range)
+test('sums the week up in three numbers', async () => {
+  show()
+  await loaded()
 
-  const care = section('Watch out today')
-  expect(care.getByText('Cut volume: Thu 24 Dec Gym · Full Body')).toBeDefined()
-  expect(care.getByText('The engine’s reason.')).toBeDefined()
-  expect(care.getByRole('link', { name: 'Decide on the Session' }).getAttribute('href')).toBe(
-    '/app/sessions/thu-full-body/2026-12-24',
-  )
-  expect(care.queryByText(/Nothing to watch out for/)).toBeNull()
-})
-
-test('asks for the missing log first, linking to it only when it can be logged', async () => {
-  const logFirst = {
-    title: 'Log first',
-    line: '1 Session to log before the engine proposes anything',
-    action: 'Log it',
-    sessionId: 'thu-boxing',
-    date: '2026-12-17',
-  }
-  show({ ...stats, alerts: [], logFirst })
-
-  expect(await screen.findByText(logFirst.line)).toBeDefined()
-  expect(screen.getByText('Log first')).toBeDefined()
-  expect(screen.getByRole('link', { name: 'Log it' }).getAttribute('href')).toBe(
-    '/app/sessions/thu-boxing/2026-12-17',
+  expect(texts(within(screen.getByRole('list', { name: 'Resumen' })).getAllByRole('listitem'))).toEqual(
+    ['4 h 05entrenadas', '4 de 5del plan', '2días fuertes'],
   )
 })
 
-test('offers no link for a Missing log with no occurrence to open', async () => {
-  const logFirst = { title: 'Log first', line: 'x', action: 'Log it', sessionId: null, date: null }
-  show({ ...stats, alerts: [], logFirst })
+const areas = (upper: Level[], lower: Level[], whole: Level[] = []): Week['areas'] => [
+  area('UPPER_BODY_IMPACT', ...upper),
+  area('SYSTEMIC', ...whole),
+  area('LOWER_BODY', ...lower),
+]
 
-  expect(await screen.findByText('Log first')).toBeDefined()
-  expect(screen.queryByRole('link', { name: 'Log it' })).toBeNull()
+test.each([
+  ['Semana de piernas', areas(['hard'], ['hard', 'hard'])],
+  ['Semana de tren superior', areas(['hard'], ['moderate', 'moderate'])],
+  ['Semana de tren superior y piernas', areas(['hard'], ['', 'hard'])],
+  ['Semana de cuerpo entero', areas([], [], ['hard'])],
+  ['Ningún día fuerte por ahora', areas(['moderate'], [])],
+])('names the week after what it hit most: %s', async (heading, hit) => {
+  show({ week: { ...week, areas: hit } })
+  await loaded()
+
+  expect(screen.getByRole('heading', { level: 1 }).textContent).toBe(heading)
 })
 
-test('says there is nothing to watch out for', async () => {
-  show({ ...stats, alerts: [] })
+test('draws the hours of each day, and says them with how much was hard', async () => {
+  show()
+  await loaded()
 
   expect(
-    await screen.findByText(
-      'Nothing to watch out for: no Adjustments proposed for the next 24 h.',
-    ),
+    section('Horas por día').getByRole('img', {
+      name: 'Lunes, 1 h; martes, 2 h 15, de ellas 1 h en rojo; jueves, 50 min, todo en rojo',
+    }),
   ).toBeDefined()
+  expect(
+    section('Horas por día').getByText('En rojo, los entrenos duros o a tope'),
+  ).toBeDefined()
+  for (const hours of ['1 h', '2 h 15', '50 min']) {
+    expect(section('Horas por día').getByText(hours)).toBeDefined()
+  }
 })
 
-test('shows where the week hit as a table that says in text what colour says', async () => {
-  show(stats)
-  await screen.findByText(week.range)
+test('compares the last five weeks, oldest first', async () => {
+  const weeks = [
+    total('2026-12-21', 245),
+    total('2026-12-14', 540),
+    total('2026-12-07', 465),
+    total('2026-11-30', 390),
+    total('2026-11-23', 405),
+    total('2026-11-16', 60),
+  ]
+  show({ weeks })
+  await loaded()
 
-  const grid = section('Where the week hit')
-  const table = grid.getByRole('table', {
-    name: 'Hard and moderate Sessions per area and day this week',
+  const bars = within(screen.getByRole('list', { name: 'Horas de tus últimas semanas' }))
+  expect(texts(bars.getAllByRole('listitem'))).toEqual([
+    '6 h 45hace 4',
+    '6 h 30hace 3',
+    '7 h 45hace 2',
+    '9 hpasada',
+    '4 h 05esta',
+  ])
+})
+
+test('keeps every earlier week with its Plan and the changes accepted', async () => {
+  show({
+    weeks: [
+      total('2026-12-21', 245),
+      total('2026-12-14', 540, { completed: 8, planned: 8, accepted: 1, decided: 2 }),
+      total('2026-12-07', 0, { completed: 0, planned: 0 }),
+    ],
   })
-  expect(
-    within(table)
-      .getAllByRole('columnheader')
-      .map((header) => header.getAttribute('abbr') ?? header.textContent),
-  ).toEqual(['Area', ...week.days.map((day) => day.name), 'Hard Sessions', 'Moderate Sessions'])
-  const row = within(table).getByRole('row', { name: /Systemic/ })
-  expect(within(row).getByRole('rowheader').textContent).toBe('Systemic')
-  expect(
-    within(row)
-      .getAllByRole('cell')
-      .map((cell) => cell.textContent),
-  ).toEqual(['9 hard', '6 moderate', '', '', '', '', '', '1', '2'])
-  expect(
-    grid.getByText(
-      'Each row is a body area, each column a day. A coloured cell means a Session that day loaded that area; the number is its effort (0–10).',
-    ),
-  ).toBeDefined()
-  expect(grid.getByText('Hard: effort 7+ on an area rated High')).toBeDefined()
-  expect(grid.getByText('Moderate: lighter load on that area')).toBeDefined()
-  expect(grid.getByText(week.hardNote)).toBeDefined()
+  await loaded()
+
+  const earlier = screen.getByText('Semanas anteriores, una a una').closest('details')!
+  expect(texts(within(earlier).getAllByRole('listitem', { hidden: true }))).toEqual([
+    'Del 14 al 20 de diciembre9 h · 8 de 8 del plan · aceptaste 1 de 2 cambios propuestos',
+    'Del 7 al 13 de diciembre0 h · nada en el plan',
+  ])
 })
 
-test('shows how much was trained, the trend also in words', async () => {
-  show(stats)
-  await screen.findByText(week.range)
+test('the first week has nothing to compare with', async () => {
+  show()
+  await loaded()
 
-  const trained = section('How much you trained')
-  expect(trained.getByRole('img', { name: 'Last 2 weeks: 1905, 240' })).toBeDefined()
-  for (const text of [
-    'Load so far',
-    'vs 1,905 last week',
-    'Boxing',
-    'Adherence',
-    '1 of 4',
-    '25%',
-    'Adjustments accepted',
-    '1 of 2',
-    '50%',
-    'Load = effort (0–10) × minutes.',
-    'Adherence counts the Sessions planned so far: started, or skipped beforehand. The acceptance rate counts the Adjustments you accepted or rejected.',
-  ]) {
-    expect(trained.getByText(text)).toBeDefined()
-  }
-  expect(trained.getAllByText('240')).toHaveLength(2)
+  expect(screen.queryByRole('heading', { name: 'Tus últimas semanas' })).toBeNull()
+  expect(screen.queryByText('Semanas anteriores, una a una')).toBeNull()
 })
 
-test('says when nothing was planned or decided, and compares with no earlier week', async () => {
-  const training = {
-    ...week.training,
-    lastWeek: null,
-    adherence: null,
-    adherencePercent: null,
-    acceptance: null,
-    acceptancePercent: null,
-  }
-  show({ ...stats, week: { ...week, training }, earlier: [] })
-  await screen.findByText(week.range)
+test('says how many proposed changes were accepted, once one was decided', async () => {
+  show({ weeks: [total('2026-12-21', 245, { accepted: 1, decided: 2 })] })
+  await loaded()
 
-  expect(screen.getByText('Nothing planned so far')).toBeDefined()
-  expect(screen.getByText('No Adjustments decided')).toBeDefined()
-  expect(screen.queryByText(/last week/)).toBeNull()
-  expect(screen.queryByText(/%$/)).toBeNull()
-  expect(screen.queryByRole('heading', { name: 'Earlier weeks' })).toBeNull()
+  expect(screen.getByText('Aceptaste 1 de 2 cambios propuestos.')).toBeDefined()
 })
 
-test('lists the earlier weeks', async () => {
-  show(stats)
-  await screen.findByText(week.range)
+test('a week with nothing logged has no chart of hours, and no changes to count', async () => {
+  show({
+    week: { ...week, areas: idleAreas, sessions: [] },
+    weeks: [total('2026-12-21', 0, { completed: 0, planned: 0 })],
+  })
+  await loaded()
 
-  const earlier = section('Earlier weeks')
-  expect(earlier.getByRole('heading', { name: 'Week of Mon 14 Dec' })).toBeDefined()
-  expect(earlier.getByRole('article').textContent).toBe(
-    'Week of Mon 14 DecAdherence: 4 of 8 completed (50%)Acceptance rate: No Adjustments decidedLoad: 1,905',
+  expect(screen.getByRole('heading', { level: 1 }).textContent).toBe(
+    'Aún no has registrado nada esta semana',
+  )
+  expect(screen.queryByRole('heading', { name: 'Horas por día' })).toBeNull()
+  expect(screen.queryByText(/cambios? propuestos?/)).toBeNull()
+  expect(screen.getByText('nada en el plan')).toBeDefined()
+})
+
+test('leads to the week that comes', async () => {
+  show()
+  await loaded()
+
+  const href = (name: string) => screen.getByRole('link', { name }).getAttribute('href')
+  expect(href('Ver y editar la semana')).toBe('/app/plan/edit')
+  expect(href('Qué deporte va primero')).toBe('/app/priority')
+})
+
+test('shows no effort or load number', async () => {
+  show()
+  await loaded()
+
+  expect(document.querySelector('main')!.textContent).not.toMatch(/esfuerzo|carga \d|effort|load/i)
+})
+
+test('says the week is incomplete while a Session is not logged', async () => {
+  show({
+    missing: [{ ...boxingFact, date: '2026-12-24' }],
+  })
+  await loaded()
+
+  expect(screen.getByText(/Te falta registrar algún entreno/)).toBeDefined()
+  expect(screen.getByRole('link', { name: 'Registrarlo' }).getAttribute('href')).toBe(
+    '/app/sessions/thu-boxing/2026-12-24',
   )
 })
 
-test('says nothing is planned yet when there is no week', async () => {
-  show({ logFirst: null, alerts: [], week: null, earlier: [] })
+test('with no Plan yet it leads to writing one', async () => {
+  show({ week: null, weeks: [] })
 
-  expect(await screen.findByText('Nothing planned yet.')).toBeDefined()
-  for (const heading of ['Where the week hit', 'How much you trained', 'Earlier weeks']) {
-    expect(screen.queryByRole('heading', { name: heading })).toBeNull()
-  }
+  expect(await screen.findByText('Todavía no has escrito tu semana.')).toBeDefined()
+  expect(screen.getByRole('heading', { level: 1, name: 'Mi semana' })).toBeDefined()
 })
 
-test('shows why the stats could not be read', async () => {
+test('shows why it could not be read', async () => {
   mockApi({ 'GET /api/stats': { status: 500, body: { detail: 'Broken.' } } })
   renderApp('/app/stats')
 

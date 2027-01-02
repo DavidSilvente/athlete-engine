@@ -2,36 +2,39 @@ package com.athleteengine.web;
 
 import static java.time.temporal.TemporalAdjusters.previousOrSame;
 
+import com.athleteengine.engine.Adjustment;
 import com.athleteengine.engine.AthleteId;
+import com.athleteengine.engine.DemandProfile.Axis;
+import com.athleteengine.engine.Discipline;
 import com.athleteengine.engine.Evaluation;
 import com.athleteengine.engine.FixedSession;
 import com.athleteengine.engine.Logbook;
 import com.athleteengine.engine.LoggedSession;
-import com.athleteengine.engine.OccurrenceKey;
+import com.athleteengine.engine.MissingLog;
 import com.athleteengine.engine.PlanRepository;
 import com.athleteengine.engine.SessionContent;
 import com.athleteengine.engine.SessionOccurrence;
 import com.athleteengine.engine.SessionType;
-import com.athleteengine.web.Labels.ExerciseView;
+import com.athleteengine.engine.WeekTraining;
+import com.athleteengine.web.OccurrenceViews.ExerciseFact;
 import java.time.Clock;
 import java.time.DayOfWeek;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
-import java.time.format.DateTimeFormatter;
+import java.time.temporal.ChronoUnit;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Locale;
 import java.util.Optional;
+import java.util.stream.Stream;
 import org.springframework.stereotype.Component;
 
-/** What Home and this week's Plan show of the week's days. */
+/** What Home and this week's Plan show: facts, which the SPA words (ADR 0010). */
 @Component
 public class HomeViews {
 
-  private static final DateTimeFormatter GREETING =
-      DateTimeFormatter.ofPattern("EEEE d MMMM", Locale.ENGLISH);
-  private static final DateTimeFormatter WEEKDAY =
-      DateTimeFormatter.ofPattern("EEE", Locale.ENGLISH);
+  /** How many days, today included, the figure on Home looks back. */
+  private static final int RECENT_DAYS = 3;
 
   private final PlanRepository plans;
   private final Logbook logbook;
@@ -43,225 +46,241 @@ public class HomeViews {
     this.clock = clock;
   }
 
-  /** Today first: the next occurrence, what is pending, today and the rest of the week. */
+  /** What is next, what waits for the Athlete and what the last days did to the body. */
   public HomeView home(AthleteId athlete) {
     LocalDateTime now = LocalDateTime.now(clock);
     LocalDate today = now.toLocalDate();
-    LocalDate monday = today.with(previousOrSame(DayOfWeek.MONDAY));
     Evaluation week = logbook.evaluate(athlete, now);
     List<SessionOccurrence> occurrences =
-        plans.history(athlete).occurrencesBetween(monday, monday.plusWeeks(2));
-    List<DayView> days = days(athlete, week, occurrences, monday);
-    int todayIndex = today.getDayOfWeek().getValue() - 1;
+        plans.history(athlete).occurrencesBetween(today, today.plusWeeks(2));
     return new HomeView(
-        GREETING.format(today),
+        now.truncatedTo(ChronoUnit.MINUTES).toString(),
+        recent(logbook.trainingSince(athlete, today.minusDays(RECENT_DAYS - 1), now)),
+        missing(week),
+        week.adjustments().stream()
+            .map(Adjustment::target)
+            .distinct()
+            .map(target -> open(target, week))
+            .toList(),
+        Stream.concat(
+                occurrences.stream()
+                    .filter(occurrence -> occurrence.date().equals(today))
+                    .map(occurrence -> fact(athlete, occurrence, week)),
+                logbook
+                    .unplannedSessionsBetween(
+                        athlete, today.atStartOfDay(), today.plusDays(1).atStartOfDay())
+                    .stream()
+                    .map(HomeViews::done))
+            .sorted(Comparator.comparing(SessionFact::time))
+            .toList(),
         occurrences.stream()
             .filter(occurrence -> occurrence.start().isAfter(now))
             .filter(occurrence -> !logbook.isSkipped(athlete, occurrence.key()))
             .min(Comparator.comparing(SessionOccurrence::start))
-            .map(occurrence -> next(occurrence, week, today))
-            .orElse(null),
-        decision(week).orElse(null),
-        adherence(athlete, now, monday),
-        days,
-        days.get(todayIndex),
-        days.subList(todayIndex + 1, days.size()).stream()
-            .filter(day -> !day.sessions().isEmpty())
-            .toList());
+            .map(occurrence -> open(occurrence, week))
+            .orElse(null));
   }
 
-  private String adherence(AthleteId athlete, LocalDateTime now, LocalDate monday) {
-    return logbook.weeklyStats(athlete, now).stream()
-        .filter(stats -> stats.monday().equals(monday) && stats.planned() > 0)
-        .findFirst()
-        .map(stats -> "adherence " + stats.completed() + " of " + stats.planned())
-        .orElse("nothing planned so far");
-  }
-
-  private static NextView next(SessionOccurrence occurrence, Evaluation week, LocalDate today) {
-    LocalDate date = occurrence.date();
-    String day =
-        date.equals(today)
-            ? "Today"
-            : date.equals(today.plusDays(1)) ? "Tomorrow" : Labels.day(date);
-    String title = Labels.title(occurrence.planned(), week.effectiveContent(occurrence.key()));
-    return new NextView(
-        occurrence.key(), day + ": " + title + " at " + occurrence.planned().time());
-  }
-
-  /** What the Athlete has pending: Sessions to log first, otherwise Adjustments to decide. */
-  private static Optional<DecisionView> decision(Evaluation week) {
-    Optional<DecisionView> logFirst = logFirst(week);
-    if (logFirst.isPresent()) {
-      return logFirst;
-    }
-    return week.adjustments().stream()
-        .findFirst()
-        .map(adjustment -> {
-          SessionOccurrence first = adjustment.occurrences().getFirst();
-          return new DecisionView(
-              count(week.adjustments().size(), "Adjustment") + " to decide",
-              Labels.lever(adjustment)
-                  + ": "
-                  + Labels.day(first.date())
-                  + " "
-                  + Labels.title(first.planned(), week.effectiveContent(first.key())),
-              first.key(),
-              "Review");
-        });
-  }
-
-  /** The Sessions to log before the engine proposes anything, if any is missing. */
-  static Optional<DecisionView> logFirst(Evaluation week) {
-    int missing = week.missingLogs().size();
-    if (missing == 0) {
-      return Optional.empty();
-    }
-    return Optional.of(
-        new DecisionView(
-            "Log first",
-            count(missing, "Session") + " to log before the engine proposes anything",
-            week.missingLogs().stream()
-                .flatMap(log -> log.unlogged().stream())
-                .findFirst()
-                .map(SessionOccurrence::key)
-                .orElse(null),
-            "Log it"));
-  }
-
-  private static String count(int number, String noun) {
-    return number + " " + noun + (number == 1 ? "" : "s");
-  }
-
-  /** Monday to Sunday of this week. */
-  public List<DayView> week(AthleteId athlete) {
-    LocalDateTime now = LocalDateTime.now(clock);
-    LocalDate monday = now.toLocalDate().with(previousOrSame(DayOfWeek.MONDAY));
-    return days(
-        athlete,
-        logbook.evaluate(athlete, now),
-        plans.history(athlete).occurrencesBetween(monday, monday.plusWeeks(1)),
-        monday);
-  }
-
-  /** The seven days from {@code monday}, each with its occurrences and Unplanned sessions. */
-  private List<DayView> days(
-      AthleteId athlete, Evaluation week, List<SessionOccurrence> occurrences, LocalDate monday) {
-    List<LoggedSession> unplanned =
-        logbook.unplannedSessionsBetween(
-            athlete, monday.atStartOfDay(), monday.plusWeeks(1).atStartOfDay());
-    LocalDate today = LocalDate.now(clock);
-    return monday
-        .datesUntil(monday.plusWeeks(1))
-        .map(date ->
-            new DayView(
-                date.toString(),
-                Labels.day(date),
-                WEEKDAY.format(date),
-                date.getDayOfMonth(),
-                date.equals(today),
-                occurrences.stream()
-                    .filter(occurrence -> occurrence.date().equals(date))
-                    .map(occurrence -> session(athlete, occurrence, week))
-                    .toList(),
-                unplanned.stream()
-                    .filter(logged -> logged.start().toLocalDate().equals(date))
-                    .map(HomeViews::unplanned)
-                    .toList()))
+  /** The strongest load of each axis, and the last Session that put it there. */
+  private static List<RecentView> recent(WeekTraining training) {
+    return Stream.of(Axis.UPPER_BODY_IMPACT, Axis.SYSTEMIC, Axis.LOWER_BODY)
+        .map(axis ->
+            training.sessions().stream()
+                .filter(done -> done.loads().containsKey(axis))
+                .max(
+                    Comparator.comparing((WeekTraining.Done done) -> done.loads().get(axis))
+                        .thenComparing(WeekTraining.Done::start))
+                .map(done ->
+                    new RecentView(
+                        axis.name(),
+                        done.loads().get(axis).name().toLowerCase(Locale.ENGLISH),
+                        new CauseView(done.start().toLocalDate(), done.title())))
+                .orElse(new RecentView(axis.name(), "", null)))
         .toList();
   }
 
-  private SessionView session(AthleteId athlete, SessionOccurrence occurrence, Evaluation week) {
-    var planned = occurrence.planned();
-    Optional<SessionContent> effective = week.effectiveContent(occurrence.key());
-    Optional<LoggedSession> log = logbook.loggedSession(athlete, occurrence.key());
-    String status =
-        log.isPresent() ? "Logged" : logbook.isSkipped(athlete, occurrence.key()) ? "Skipped" : "";
-    boolean proposal = week.adjustments().stream().anyMatch(a -> a.changes(occurrence.key()));
-    String chip =
-        !status.isEmpty()
-            ? status
-            : proposal
-                ? "Proposal"
-                : OccurrenceViews.change(planned, effective).isPresent() ? "Adjusted" : "Planned";
-    return new SessionView(
-        occurrence.key(),
-        planned.time().toString(),
-        planned.duration().toMinutes(),
-        Labels.title(planned, effective),
-        Labels.badge(planned, effective),
-        planned instanceof FixedSession,
-        status,
-        chip,
-        log.map(OccurrenceViews::logged).orElse(null),
-        Labels.exercises(planned, effective));
+  /** The Sessions to log before the engine proposes anything, from the first to the last. */
+  static List<SessionFact> missing(Evaluation week) {
+    return week.missingLogs().stream()
+        .sorted(Comparator.comparing(MissingLog::sessionStart))
+        .map(missing ->
+            missing
+                .unlogged()
+                .map(occurrence -> open(occurrence, week))
+                .orElseGet(() ->
+                    new SessionFact(
+                        null,
+                        missing.sessionStart().toLocalDate(),
+                        missing.sessionStart().toLocalTime().toString(),
+                        null,
+                        missing.discipline().map(Discipline::name).orElse(null),
+                        "incomplete",
+                        null)))
+        .toList();
   }
 
-  /** E.g. 08:00 Football · Match, 90 min, effort 8 · load 720. */
-  private static UnplannedView unplanned(LoggedSession logged) {
-    return new UnplannedView(
-        logged.start().toLocalTime().toString(),
-        logged.type().map(SessionType::displayName).orElse("Session type not logged"),
-        logged.minutes(),
-        logged.effort().isPresent()
-            ? "effort " + logged.effort().getAsInt() + " · load " + logged.sessionLoad().getAsInt()
-            : "effort not logged");
+  private SessionFact fact(AthleteId athlete, SessionOccurrence occurrence, Evaluation week) {
+    return logbook
+        .loggedSession(athlete, occurrence.key())
+        .map(log -> done(log, Labels.title(occurrence.planned(), effective(occurrence, week))))
+        .orElseGet(() ->
+            fact(
+                occurrence,
+                week,
+                logbook.isSkipped(athlete, occurrence.key()) ? "skipped" : "open"));
+  }
+
+  private static SessionFact open(SessionOccurrence occurrence, Evaluation week) {
+    return fact(occurrence, week, "open");
+  }
+
+  private static SessionFact fact(SessionOccurrence occurrence, Evaluation week, String status) {
+    return new SessionFact(
+        occurrence.key().plannedSessionId(),
+        occurrence.date(),
+        occurrence.planned().time().toString(),
+        occurrence.planned().duration().toMinutes(),
+        Labels.title(occurrence.planned(), effective(occurrence, week)),
+        status,
+        null);
+  }
+
+  private static Optional<SessionContent> effective(SessionOccurrence occurrence, Evaluation week) {
+    return week.effectiveContent(occurrence.key());
+  }
+
+  private static SessionFact done(LoggedSession log) {
+    return done(log, null);
+  }
+
+  /** A Logged session, named {@code title} when it was logged without its own Session type. */
+  private static SessionFact done(LoggedSession log, String title) {
+    return new SessionFact(
+        log.plannedSessionId().orElse(null),
+        log.start().toLocalDate(),
+        log.start().toLocalTime().toString(),
+        (long) log.minutes(),
+        log.type().map(SessionType::displayName).orElse(title),
+        "logged",
+        log.effort().isPresent() ? log.effort().getAsInt() : null);
+  }
+
+  /** Monday to Sunday of this week, each day with its Sessions by time. */
+  public List<DayView> week(AthleteId athlete) {
+    LocalDateTime now = LocalDateTime.now(clock);
+    LocalDate monday = now.toLocalDate().with(previousOrSame(DayOfWeek.MONDAY));
+    LocalDate end = monday.plusWeeks(1);
+    Evaluation week = logbook.evaluate(athlete, now);
+    List<PlanSession> sessions =
+        Stream.concat(
+                plans.history(athlete).occurrencesBetween(monday, end).stream()
+                    .map(occurrence -> planned(athlete, occurrence, week)),
+                logbook
+                    .unplannedSessionsBetween(athlete, monday.atStartOfDay(), end.atStartOfDay())
+                    .stream()
+                    .map(logged -> PlanSession.of(done(logged), false, "", List.of())))
+            .sorted(Comparator.comparing(PlanSession::time))
+            .toList();
+    return monday
+        .datesUntil(end)
+        .map(date ->
+            new DayView(
+                date, sessions.stream().filter(session -> session.date().equals(date)).toList()))
+        .toList();
+  }
+
+  private PlanSession planned(AthleteId athlete, SessionOccurrence occurrence, Evaluation week) {
+    var planned = occurrence.planned();
+    Optional<SessionContent> effective = effective(occurrence, week);
+    boolean proposed = week.adjustments().stream().anyMatch(a -> a.changes(occurrence.key()));
+    return PlanSession.of(
+        fact(athlete, occurrence, week),
+        planned instanceof FixedSession,
+        proposed ? "proposed" : OccurrenceViews.changed(planned, effective) ? "changed" : "",
+        OccurrenceViews.prescription(planned, effective));
   }
 
   /**
    * What Home shows.
    *
+   * @param now the Athlete's local date and time, to the minute
+   * @param recent one per demand axis: its strongest load of the last three days
+   * @param missing the Sessions to log before the engine proposes anything
+   * @param pending the occurrences a proposed Adjustment would change, each once
+   * @param today the day's Sessions, Unplanned ones included, by time
    * @param next the next occurrence to do, or null
-   * @param decision what is pending, or null
-   * @param adherence the completed Sessions of this week out of the planned ones
-   * @param days Monday to Sunday of this week
-   * @param coming the days after today that have Sessions
    */
   public record HomeView(
-      String greeting,
-      NextView next,
-      DecisionView decision,
-      String adherence,
-      List<DayView> days,
-      DayView today,
-      List<DayView> coming) {}
-
-  public record NextView(OccurrenceKey key, String headline) {}
+      String now,
+      List<RecentView> recent,
+      List<SessionFact> missing,
+      List<SessionFact> pending,
+      List<SessionFact> today,
+      SessionFact next) {}
 
   /**
-   * What is pending.
+   * How loaded a demand axis is.
    *
-   * @param key the occurrence to act on; null when there is none to open
+   * @param level "hard", "moderate" or, with no load, empty
+   * @param session the last Session with that load, or null
    */
-  public record DecisionView(String title, String line, OccurrenceKey key, String action) {}
+  public record RecentView(String axis, String level, CauseView session) {}
 
-  public record DayView(
-      String date,
-      String label,
-      String weekday,
-      int dayOfMonth,
-      boolean isToday,
-      List<SessionView> sessions,
-      List<UnplannedView> unplanned) {}
-
-  public record UnplannedView(String time, String title, int minutes, String logged) {}
+  public record CauseView(LocalDate date, String title) {}
 
   /**
-   * One Session occurrence of a day.
+   * One Session, done or to do.
    *
-   * @param status "Logged", "Skipped" or empty
-   * @param chip the status, or else "Proposal", "Adjusted" or "Planned"
-   * @param logged what was logged, or null
+   * @param sessionId its planned Session, or null for an Unplanned one
+   * @param minutes the ones logged, or else the planned ones; null when incomplete
+   * @param title null when it was logged without a Session type
+   * @param status "open", "logged", "skipped" or "incomplete"
+   * @param effort the one logged, or null
    */
-  public record SessionView(
-      OccurrenceKey key,
+  public record SessionFact(
+      String sessionId,
+      LocalDate date,
       String time,
-      long minutes,
+      Long minutes,
       String title,
-      String badge,
-      boolean fixed,
       String status,
-      String chip,
-      String logged,
-      List<ExerciseView> exercises) {}
+      Integer effort) {}
+
+  public record DayView(LocalDate date, List<PlanSession> sessions) {}
+
+  /**
+   * One Session of this week's Plan: a {@link SessionFact} and what the Plan says of it.
+   *
+   * @param fixed whether it is a Fixed session of the Plan
+   * @param change "proposed" while an Adjustment of it waits for the Athlete, "changed" when it is
+   *     not as the Plan has it, or empty
+   * @param prescription the doses it will be done with; empty for a Fixed or Unplanned session
+   */
+  public record PlanSession(
+      String sessionId,
+      LocalDate date,
+      String time,
+      Long minutes,
+      String title,
+      String status,
+      Integer effort,
+      boolean fixed,
+      String change,
+      List<ExerciseFact> prescription) {
+
+    static PlanSession of(
+        SessionFact fact, boolean fixed, String change, List<ExerciseFact> prescription) {
+      return new PlanSession(
+          fact.sessionId(),
+          fact.date(),
+          fact.time(),
+          fact.minutes(),
+          fact.title(),
+          fact.status(),
+          fact.effort(),
+          fixed,
+          change,
+          prescription);
+    }
+  }
 }

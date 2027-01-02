@@ -1,8 +1,8 @@
 package com.athleteengine.api;
 
-import com.athleteengine.api.DayBodies.DayBody;
 import com.athleteengine.engine.AthleteRepository;
 import com.athleteengine.web.HomeViews;
+import com.athleteengine.web.HomeViews.DayView;
 import java.time.Clock;
 import java.time.LocalDate;
 import java.util.List;
@@ -25,12 +25,8 @@ class PlanApiController {
 
   @GetMapping("/api/plan")
   PlanBody plan() {
-    return new PlanBody(
-        LocalDate.now(clock),
-        views.week(athletes.soleAthlete()).stream()
-            .map(day -> DayBodies.day(day, day.label()))
-            .toList());
+    return new PlanBody(LocalDate.now(clock), views.week(athletes.soleAthlete()));
   }
 
-  record PlanBody(LocalDate today, List<DayBody> days) {}
+  record PlanBody(LocalDate today, List<DayView> days) {}
 }

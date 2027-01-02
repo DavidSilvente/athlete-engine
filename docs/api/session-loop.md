@@ -1,6 +1,6 @@
 # Session loop API
 
-The JSON API the SPA (`/app/`, ADR 0009) uses for the Session loop: Home, a Session occurrence, and the writes on it (log, skip, remove one set, accept, reject). Its conventions apply to the other contracts in this folder too. Issue #101.
+The JSON API the SPA (`/app/`, ADR 0009) uses for the Session loop: Home, a Session occurrence, and the writes on it (log, correct, not done, skip, undo a skip, remove one set, accept, reject). Its conventions apply to the other contracts in this folder too. Issue #101.
 
 ## Conventions
 
@@ -11,9 +11,9 @@ The JSON API the SPA (`/app/`, ADR 0009) uses for the Session loop: Home, a Sess
 | CSRF | Every `POST` sends the value of the `XSRF-TOKEN` cookie in the `X-XSRF-TOKEN` header. A `POST` without it answers `403`. The SPA treats `401` and `403` without a session the same way: go to `/login`. |
 | Request cache | `/api/**` is never saved as the page to return to after sign-in, so signing in never lands on a JSON URL. |
 | Bodies | `application/json`, UTF-8. Dates are ISO `YYYY-MM-DD`, times `HH:mm` in the Athlete's zone. |
-| Display text | Fields named `day`, `title`, `label`, `headline`, `reason`, `logged`, `change`, `dose` are English text the server formats (`Labels`). The SPA shows them as they are and never rebuilds them. |
-| Writes | A successful write answers `200` with the Session occurrence in its new state, re-evaluated now, so the SPA needs no second request. Writes that may change other occurrences (log, skip, accept, reject, remove one set) also make the SPA's Home stale. |
-| Errors | `application/problem+json` (RFC 9457). `detail` is the message for the Athlete. |
+| Display text | The API sends facts: codes, levels, dates, doses. The SPA words them in Spanish (ADR 0010). Only `title` and `name` are text to show as it is: the names the Athlete gave, e.g. `Gimnasio · Torso y pierna`. |
+| Writes | A successful write answers `200` with the Session occurrence in its new state, re-evaluated now, so the SPA needs no second request. Every write may change other occurrences, so they also make every other screen of the SPA stale. |
+| Errors | `application/problem+json` (RFC 9457). `detail` says why, in English; the screens of ADR 0010 word it themselves from the status. |
 
 ### Error statuses
 
@@ -35,7 +35,7 @@ A Problem body:
 }
 ```
 
-`title` is the HTTP reason phrase. The SPA shows `detail`. On `400` it keeps what the Athlete entered. On `409` it refetches the occurrence and shows `detail` as a notice above it.
+`title` is the HTTP reason phrase. `detail` is for whoever calls the API: the SPA says what happened in its own words, from the status. On `400` it keeps what the Athlete entered. On `409` it refetches the occurrence and shows a notice above it.
 
 ## Examples
 
@@ -45,109 +45,48 @@ The examples use the seeded week of the integration tests, with the clock at Thu
 
 ## GET /api/home
 
-The next Session, the one decision waiting for the Athlete, the week at a glance, today's Sessions and the days coming up (`HomeViews#home`).
+What is next, what waits for the Athlete and how the last three days loaded the body (`HomeViews#home`). It gives facts, and the SPA words them (ADR 0010).
 
 ### 200
 
 ```json
 {
-  "greeting": "Thursday 17 December",
-  "next": { "headline": "Today: Gym · Full Body at 17:00", "sessionId": "thu-full-body", "date": "2026-12-17" },
-  "decision": {
-    "title": "Log first",
-    "line": "1 Session to log before the engine proposes anything",
-    "action": "Log it",
-    "sessionId": "thu-boxing",
-    "date": "2026-12-17"
-  },
-  "week": {
-    "adherence": "adherence 0 of 4",
-    "days": [
-      {
-        "date": "2026-12-17",
-        "weekday": "Thu",
-        "dayOfMonth": 17,
-        "today": true,
-        "marks": [
-          { "title": "Boxing", "kind": "Fixed", "logged": false },
-          { "title": "Gym · Full Body", "kind": "prescribed", "logged": false }
-        ]
-      }
-    ]
-  },
-  "today": {
-    "date": "2026-12-17",
-    "label": "Today",
-    "sessions": [
-      {
-        "sessionId": "thu-boxing",
-        "date": "2026-12-17",
-        "time": "09:00",
-        "minutes": 60,
-        "title": "Boxing",
-        "badge": "BO",
-        "fixed": true,
-        "status": "",
-        "chip": "Planned",
-        "logged": null,
-        "exercises": []
-      },
-      {
-        "sessionId": "thu-full-body",
-        "date": "2026-12-17",
-        "time": "17:00",
-        "minutes": 75,
-        "title": "Gym · Full Body",
-        "badge": "GY",
-        "fixed": false,
-        "status": "",
-        "chip": "Planned",
-        "logged": null,
-        "exercises": [
-          { "name": "Back squat", "dose": "4 × 80% 1RM" },
-          { "name": "Romanian deadlift", "dose": "3 × RIR 2" }
-        ]
-      }
-    ],
-    "unplanned": [
-      { "time": "08:00", "title": "Boxing · Sparring", "minutes": 90, "logged": "effort 8 · load 720" }
-    ]
-  },
-  "coming": [
-    {
-      "date": "2026-12-18",
-      "label": "Fri 18 Dec",
-      "sessions": [
-        {
-          "sessionId": "fri-boxing",
-          "date": "2026-12-18",
-          "time": "09:00",
-          "minutes": 60,
-          "title": "Boxing",
-          "badge": "BO",
-          "fixed": true,
-          "status": "",
-          "chip": "Planned",
-          "logged": null,
-          "exercises": []
-        }
-      ],
-      "unplanned": []
-    }
-  ]
+  "now": "2026-12-17T10:30",
+  "recent": [
+    { "axis": "UPPER_BODY_IMPACT", "level": "hard", "session": { "date": "2026-12-15", "title": "Boxeo · Sparring" } },
+    { "axis": "SYSTEMIC", "level": "hard", "session": { "date": "2026-12-15", "title": "Boxeo · Sparring" } },
+    { "axis": "LOWER_BODY", "level": "", "session": null }
+  ],
+  "missing": [
+    { "sessionId": "thu-boxing", "date": "2026-12-17", "time": "09:00", "minutes": 60, "title": "Boxeo", "status": "open", "effort": null }
+  ],
+  "pending": [],
+  "today": [
+    { "sessionId": "thu-boxing", "date": "2026-12-17", "time": "09:00", "minutes": 60, "title": "Boxeo", "status": "open", "effort": null },
+    { "sessionId": "thu-full-body", "date": "2026-12-17", "time": "17:00", "minutes": 75, "title": "Gimnasio · Torso y pierna", "status": "open", "effort": null }
+  ],
+  "next": { "sessionId": "thu-full-body", "date": "2026-12-17", "time": "17:00", "minutes": 75, "title": "Gimnasio · Torso y pierna", "status": "open", "effort": null }
 }
 ```
 
 | Field | Meaning |
 | --- | --- |
-| `next` | The next occurrence that has not started nor been skipped, this week or the next; `null` when nothing is planned ahead. |
-| `week` | `adherence` is `"nothing planned so far"` when no Session was due yet. `days` goes from Monday to Sunday; each mark is a Session of `kind` `"Fixed"`, `"prescribed"` or `"Unplanned"`. |
-| `decision` | `null` when nothing waits. Either "Log first" (Sessions to log before the engine proposes anything) or "N Adjustment(s) to decide" with `action` "Review". `sessionId` and `date` name the occurrence to open; both are `null` when there is none to open. |
-| `today` | Always present; `sessions` is empty on a rest day. |
-| `coming` | The following days of the week that have Sessions, in order. |
-| `status` | `"Logged"`, `"Skipped"` or `""`. |
-| `chip` | The status, or `"Proposal"` when an Adjustment changes the occurrence, `"Adjusted"` or `"Planned"`. |
-| `logged` | The logged line, or `null`. For an Unplanned session: `"effort N · load L"` or `"effort not logged"`. |
+| `now` | The Athlete's local date and time, to the minute. |
+| `recent` | One per demand axis: its strongest load (`"hard"`, `"moderate"` or `""`) from two days ago to now, and the last Session that put it there. |
+| `missing` | "Log first": the Sessions to log before the engine proposes anything, from the first to the last. |
+| `pending` | The occurrences a proposed Adjustment would change, each once. |
+| `today` | Every Session of the day, Unplanned ones included, by time. |
+| `next` | The next occurrence that has not started nor been skipped, in the next two weeks, or `null`. |
+
+Every Session has the same fields:
+
+| Field | Meaning |
+| --- | --- |
+| `sessionId` | `null` for an Unplanned session. |
+| `minutes` | The ones logged, or else the planned ones; `null` when `incomplete`. |
+| `title` | The Session type it was logged or will be done as; `null` when it was logged without one. |
+| `status` | `"open"`, `"logged"`, `"skipped"` or, for a log without effort or Session type, `"incomplete"`. |
+| `effort` | The one logged, or `null`. |
 
 ---
 
@@ -161,32 +100,27 @@ One Session occurrence in its current state, re-evaluated now. Stores nothing.
 {
   "sessionId": "thu-boxing",
   "date": "2026-12-17",
-  "day": "Thu 17 Dec",
   "time": "09:00",
   "minutes": 60,
-  "title": "Boxing",
-  "badge": "BO",
+  "title": "Boxeo",
   "fixed": true,
-  "exercises": [],
   "status": "open",
-  "logged": null,
   "canLog": true,
   "canSkip": true,
-  "change": null,
   "reduced": false,
   "adjustmentsNotShown": false,
-  "sessionTypes": ["Conditioning", "Sparring", "Technique"],
+  "demand": null,
+  "types": [
+    { "name": "Sparring", "demand": { "upperBodyImpact": "HIGH", "lowerBody": "MEDIUM", "systemic": "HIGH" } }
+  ],
+  "log": null,
+  "prescription": [],
+  "exchangedFrom": null,
+  "eased": false,
   "removeSetChoices": [],
   "accumulation": [],
   "missingLogs": [
-    {
-      "day": "Thu 17 Dec",
-      "time": "09:00",
-      "discipline": "Boxing",
-      "what": "effort and Session type",
-      "sessionId": "thu-boxing",
-      "date": "2026-12-17"
-    }
+    { "sessionId": "thu-boxing", "date": "2026-12-17" }
   ],
   "adjustments": {
     "forThis": [],
@@ -198,10 +132,10 @@ One Session occurrence in its current state, re-evaluated now. Stores nothing.
 `accumulation` is only filled for an open, not started, non-fixed occurrence, e.g. on `sat-upper` after two logged Sparring Sessions:
 
 ```json
-{ "axis": "UPPER_BODY_IMPACT", "label": "Upper body / impact", "recent": 2, "previous": 0, "sustained": false }
+{ "axis": "UPPER_BODY_IMPACT", "recent": 2, "previous": 0, "sustained": false }
 ```
 
-An occurrence with a proposal that changes it (`thu-full-body` after logging `thu-boxing` as Conditioning at effort 8; the Exchange proposed alongside is left out):
+An occurrence with a proposal that changes it (`thu-full-body` after logging `thu-boxing` as Acondicionamiento at effort 8; the Exchange proposed alongside is left out):
 
 ```json
 {
@@ -217,17 +151,11 @@ An occurrence with a proposal that changes it (`thu-full-body` after logging `th
             { "sessionId": "thu-full-body", "date": "2026-12-17" }
           ]
         },
-        "label": "Cut intensity",
-        "occurrences": ["Thu 17 Dec Gym · Full Body"],
-        "reason": "Boxing · Conditioning at effort 8 on Thu 09:00 was systemically hard: cut the intensity of Gym · Full Body.",
-        "proposed": [
-          { "name": "Back squat", "dose": "4 × 72% 1RM" },
-          { "name": "Romanian deadlift", "dose": "3 × RIR 4" }
+        "sessions": [
+          { "sessionId": "thu-full-body", "date": "2026-12-17", "time": "17:00", "title": "Gimnasio · Torso y pierna" }
         ],
-        "comparison": [
-          { "name": "Back squat", "planned": "4 × 80% 1RM", "proposed": "4 × 72% 1RM" },
-          { "name": "Romanian deadlift", "planned": "3 × RIR 2", "proposed": "3 × RIR 4" }
-        ]
+        "from": [{ "name": "Back squat", "sets": 4, "percent": 80.0, "reserve": null }],
+        "to": [{ "name": "Back squat", "sets": 4, "percent": 72.0, "reserve": null }]
       }
     ],
     "other": []
@@ -240,16 +168,19 @@ An occurrence with a proposal that changes it (`thu-full-body` after logging `th
 | Field | Meaning |
 | --- | --- |
 | `status` | `"open"`, `"logged"` or `"skipped"`. |
-| `logged` | E.g. `"effort 8, 60 min, Boxing · Conditioning · load 480"`; the SPA shows it as "Logged: …". `null` unless logged. |
 | `canLog` | Open and started. `canSkip`: open. |
-| `change` | `"Exchanged: planned as …"` or `"Adjusted: an accepted Adjustment changed the planned Prescription"`, or `null`. |
-| `reduced` | The Athlete removed one set for this Session only; the SPA says "Adjusted: You removed one set for this Session only." |
-| `adjustmentsNotShown` | A non-fixed occurrence before last week; the SPA says "Adjustments are not shown for occurrences before last week". |
-| `sessionTypes` | Names of the Session types the log may choose; empty unless `fixed`. |
-| `removeSetChoices` | `[{ "exercise": "…", "name": "…", "dose": "…" }]`: the exercises one set can be removed from, only while open and not started; send `exercise` to remove-set. |
-| `accumulation` | The "Before this Session" evidence. Non-empty only while open and not started (`canSkip` and not `canLog`). `label` is the name of the axis; `sustained` is `previous >= 2`. |
+| `reduced` | The Athlete removed one set for this Session only. |
+| `adjustmentsNotShown` | A non-fixed occurrence before last week: its Adjustments are not shown. |
+| `demand` | What its Session type demands on each axis (`LOW`, `MEDIUM`, `HIGH`); `null` when `fixed`. |
+| `types` | The Session types the log may choose, each with its `demand`; empty unless `fixed`. |
+| `log` | `{ "effort", "minutes", "sessionType" }` as logged, or `null`. `effort` and `sessionType` are `null` when it was logged without them. |
+| `prescription` | The exercises as they will be done: `sets`, and either `percent` of the one-rep max or the reps in `reserve`; the other is `null`. |
+| `exchangedFrom` | The Session type the Plan has, when an accepted exchange replaced it, or `null`. |
+| `eased` | Whether an accepted cut changed its Prescription. A set removed by hand does not count: that is `reduced`. |
+| `removeSetChoices` | `[{ "exercise": "…", "name": "…", "sets": 4 }]`: the exercises one set can be removed from, only while open and not started; send `exercise` to remove-set. |
+| `accumulation` | The "Before this Session" evidence. Non-empty only while open and not started (`canSkip` and not `canLog`). `sustained` is `previous >= 2`. |
 | `missingLogs` | "Log first": Sessions to log before the engine proposes anything. `sessionId`/`date` are `null` for an incomplete log of an Unplanned session. |
-| `adjustments.forThis` / `.other` | The proposals that change this occurrence, and the other proposals for the next 24 h. None is hidden. `key` is what accept and reject send back (ADR 0008); its first occurrence is the target. `label` is "Exchange", "Cut volume" or "Cut intensity". `occurrences` are display lines (the SPA joins them with " ⇄ "). `comparison` is empty unless the proposal changes this occurrence; then `proposed` pairs with it by position. |
+| `adjustments.forThis` / `.other` | The proposals that change this occurrence, and the other proposals for the next 24 h. None is hidden. `key` is what accept and reject send back (ADR 0008); its first occurrence is the target. `sessions` are the occurrences it changes, the target first; for a cut, `from` and `to` are the target's Prescription now and after it, paired by position. |
 
 ### 404
 
@@ -266,7 +197,7 @@ Logs the occurrence. For a Fixed session, either names a listed Session type or 
 ### Request
 
 ```json
-{ "effort": 8, "minutes": 60, "sessionType": "Conditioning" }
+{ "effort": 8, "minutes": 60, "sessionType": "Acondicionamiento" }
 ```
 
 Defining a new Session type (Fixed sessions only):
@@ -283,12 +214,12 @@ Defining a new Session type (Fixed sessions only):
 | --- | --- |
 | `effort` | Integer on the CR-10 scale, 0 to 10. |
 | `minutes` | Integer, at least 1. |
-| `sessionType` | Optional; a name from `sessionTypes`. Blank counts as absent. |
+| `sessionType` | Optional; a name from `types`. Blank counts as absent. |
 | `newSessionType` | Optional; levels are `LOW`, `MEDIUM` or `HIGH`. All fields blank or absent counts as absent. |
 
 ### 200
 
-The occurrence with `status: "logged"`, e.g. `"logged": "effort 8, 60 min, Boxing · Conditioning · load 480"`.
+The occurrence with `status: "logged"`, e.g. `"log": { "effort": 8, "minutes": 60, "sessionType": "Acondicionamiento" }`.
 
 ### 400, checked in this order
 
@@ -315,6 +246,44 @@ Each row is the answer when it is the only problem. With several, the first row 
 | Not started | `thu-boxing on 2026-12-17 has not started yet` |
 | Skipped | `thu-boxing on 2026-12-17 is skipped, so it cannot be logged` |
 | Already logged | `thu-boxing on 2026-12-17 is already logged` |
+
+### 404 as for GET.
+
+---
+
+## POST /api/sessions/{sessionId}/{date}/correct
+
+Replaces what was logged. The request, its `200` and its `400` answers are those of `log`; every field is sent again, not only the changed ones. Adjustments already decided stay as they are ([ADR 0005](../adr/0005-decided-adjustments-survive-plan-edits.md)); the proposals still open are evaluated again.
+
+### 409
+
+| State | `detail` |
+| --- | --- |
+| Not logged | `thu-boxing on 2026-12-17 is not logged, so it cannot be corrected` |
+
+### 404 as for GET.
+
+---
+
+## POST /api/sessions/{sessionId}/{date}/not-done
+
+"I didn't do it after all": the occurrence ends up skipped and its log, if any, is gone, in one transaction. No body. Sending it again changes nothing.
+
+### 200
+
+The occurrence with `status: "skipped"`.
+
+### 404 as for GET.
+
+---
+
+## POST /api/sessions/{sessionId}/{date}/undo-skip
+
+Opens a skipped occurrence again. No body. It changes nothing on an occurrence that is not skipped. A set removed before the skip stays removed.
+
+### 200
+
+The occurrence, with `status: "open"` when it was skipped.
 
 ### 404 as for GET.
 
@@ -394,7 +363,7 @@ Accepts the proposal named by `key`. The path names the occurrence the Athlete d
 
 ### 200
 
-The occurrence re-evaluated: the proposal is gone, and `change` says how it changed the occurrence when it was its target.
+The occurrence re-evaluated: the proposal is gone, and `exchangedFrom` or `eased` says how it changed the occurrence when it did.
 
 ### 400
 

@@ -4,7 +4,6 @@ import static java.util.Objects.requireNonNull;
 
 import java.time.DayOfWeek;
 import java.time.LocalDate;
-import java.util.OptionalDouble;
 
 /**
  * How one week went, to tell whether the engine is right: its Adjustments the Athlete decided, its
@@ -16,7 +15,7 @@ import java.util.OptionalDouble;
  * @param completed the planned occurrences the Athlete logged
  * @param accepted the accepted Adjustments targeting an occurrence of the week
  * @param rejected the rejected Adjustments targeting an occurrence of the week
- * @param training the hard Sessions and load of the week's Logged sessions
+ * @param training what the week's Logged sessions add up to
  */
 public record WeekStats(
     LocalDate monday,
@@ -36,20 +35,8 @@ public record WeekStats(
     }
   }
 
-  /** Completed over planned; empty when nothing was planned so far. */
-  public OptionalDouble adherence() {
-    return planned == 0 ? OptionalDouble.empty() : OptionalDouble.of((double) completed / planned);
-  }
-
   /** The Adjustments the Athlete accepted or rejected. */
   public int decided() {
     return accepted + rejected;
-  }
-
-  /** Accepted over decided; empty when the Athlete decided none. */
-  public OptionalDouble acceptanceRate() {
-    return decided() == 0
-        ? OptionalDouble.empty()
-        : OptionalDouble.of((double) accepted / decided());
   }
 }

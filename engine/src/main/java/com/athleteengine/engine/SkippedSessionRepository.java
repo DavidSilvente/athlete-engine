@@ -14,6 +14,15 @@ public interface SkippedSessionRepository {
    */
   void save(AthleteId athlete, SkippedSession skipped);
 
+  /**
+   * Records {@code skipped}, removing the log of its occurrence, if any, in the same unit.
+   * Recording it again changes nothing.
+   */
+  void saveInPlaceOfLog(AthleteId athlete, SkippedSession skipped);
+
+  /** Forgets {@code skipped}; changes nothing when it is not recorded. */
+  void remove(AthleteId athlete, SkippedSession skipped);
+
   /** The Skipped sessions dated from {@code from} (inclusive) to {@code to} (exclusive). */
   List<SkippedSession> datedBetween(AthleteId athlete, LocalDate from, LocalDate to);
 }

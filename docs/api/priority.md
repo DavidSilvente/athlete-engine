@@ -9,7 +9,7 @@ The ranked Disciplines highest first, then the unranked ones by name.
 ### 200
 
 ```json
-{ "disciplines": [{ "discipline": "Gym", "rank": 1 }, { "discipline": "Boxing", "rank": null }] }
+{ "disciplines": [{ "discipline": "Gimnasio", "rank": 1 }, { "discipline": "Boxeo", "rank": null }] }
 ```
 
 ## POST /api/priority
@@ -19,7 +19,7 @@ Replaces the ranking. A `rank` of `null` leaves the Discipline unranked, and so 
 ### Request
 
 ```json
-{ "disciplines": [{ "discipline": "Boxing", "rank": 2 }, { "discipline": "Gym", "rank": 1 }] }
+{ "disciplines": [{ "discipline": "Boxeo", "rank": 2 }, { "discipline": "Gimnasio", "rank": 1 }] }
 ```
 
 ### 200
