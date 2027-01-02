@@ -1,14 +1,10 @@
-import { Link } from 'react-router'
 import type { Occurrence } from '@/api/types'
-import { BodyFigure } from '@/components/BodyFigure'
-import { Cta, textLink, Title } from '@/components/screen'
-import { feelOf } from '@/lib/effort'
-import { describe, hardZones, loadOf } from '@/lib/load'
+import { loadOf } from '@/lib/load'
 import { sessionPath, shortTitle } from '@/lib/session'
 import { daysBetween } from '@/lib/time'
-import { cn } from '@/lib/utils'
 import type { OccurrenceWrite } from '../SessionPage'
 import ChooseChange from './ChooseChange'
+import Result, { CorrectLink } from './Result'
 
 type Props = { occurrence: Occurrence; write: OccurrenceWrite }
 
@@ -16,50 +12,26 @@ type Props = { occurrence: Occurrence; write: OccurrenceWrite }
 export default function SessionResult({ occurrence, write }: Props) {
   const { adjustments, date, demand, log, title, types } = occurrence
   const effort = log?.effort ?? null
-  const load = loadOf(
-    types.find(({ name }) => name === log?.sessionType)?.demand ?? demand,
-    effort,
-  )
-  const hit = hardZones(load, 'the')
-  const shown = describe(load)
+  const done = types.find(({ name }) => name === log?.sessionType)
   // The engine looks 24 hours ahead, so an older log has nothing to do with what it proposes.
   const proposals = [...adjustments.forThis, ...adjustments.other].filter(
     ({ sessions: [target] }) => Math.abs(daysBetween(date, target.date)) <= 1,
   )
   return (
-    <>
-      <p className="text-muted-foreground">
-        {`${log?.sessionType ?? shortTitle(title)} · ${log?.minutes} min${effort === null ? '' : `, ${feelOf(effort).toLowerCase()}`}`}
-      </p>
-      <Title>
-        {effort === null
-          ? 'Está apuntado a medias'
-          : hit
-            ? `Te has cargado ${hit}`
-            : 'Un entreno sin mucha carga'}
-      </Title>
-      <div className="my-3 flex justify-center gap-1">
-        <BodyFigure load={load} label={`Por delante: ${shown}`} className="h-82 w-40" />
-        <BodyFigure load={load} side="back" label={`Por detrás: ${shown}`} className="h-82 w-40" />
-      </div>
+    <Result
+      name={log?.sessionType ?? shortTitle(title)}
+      minutes={log?.minutes ?? occurrence.minutes}
+      effort={effort}
+      load={loadOf(done?.demand ?? demand, effort)}
+      deciding={proposals.length > 0}
+      correct={<CorrectLink to={sessionPath(occurrence, '/correct')} />}
+    >
       {occurrence.adjustmentsNotShown && (
         <p className="text-muted-foreground">
           Es de hace más de una semana: si entonces lo cambiaste por otro, aquí no se ve.
         </p>
       )}
-
       <ChooseChange occurrence={occurrence} proposals={proposals} write={write} />
-
-      <div className="mt-auto flex flex-col gap-2 pt-6">
-        {proposals.length === 0 && (
-          <Cta asChild>
-            <Link to="/">Volver a Hoy</Link>
-          </Cta>
-        )}
-        <Link to={sessionPath(occurrence, '/correct')} className={cn(textLink, 'self-center')}>
-          Corregir
-        </Link>
-      </div>
-    </>
+    </Result>
   )
 }

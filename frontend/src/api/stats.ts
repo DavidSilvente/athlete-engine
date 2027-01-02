@@ -14,6 +14,7 @@ export type Area = { axis: Axis; levels: Level[] }
 export type Done = {
   sessionId: string | null
   date: string
+  time: string
   title: string
   minutes: number
   effort: number

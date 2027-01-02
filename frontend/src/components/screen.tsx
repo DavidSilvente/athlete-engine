@@ -15,17 +15,23 @@ export function Screen({ children }: { children: ReactNode }) {
   )
 }
 
+export const titleText =
+  'text-3xl leading-[1.12] font-extrabold tracking-tight text-balance'
+
 /** `live` announces a title that changes with what the Athlete picks. */
 export function Title({ live, children }: { live?: boolean; children: string }) {
   return (
     <h1
       aria-live={live ? 'polite' : undefined}
-      className="text-3xl leading-[1.12] font-extrabold tracking-tight text-balance"
+      className={titleText}
     >
       {children}
     </h1>
   )
 }
+
+export const backLink =
+  '-mt-2 inline-flex min-h-11 items-center gap-1.5 self-start font-semibold text-muted-foreground'
 
 export function Back({ fallback = '/' }: { fallback?: string }) {
   const goBack = useGoBack(fallback)
@@ -36,23 +42,36 @@ export function Back({ fallback = '/' }: { fallback?: string }) {
         event.preventDefault()
         goBack()
       }}
-      className="-mt-2 inline-flex min-h-11 items-center gap-1.5 self-start font-semibold text-muted-foreground"
+      className={backLink}
     >
       <span aria-hidden="true">‹</span> Volver
     </Link>
   )
 }
 
+/** What a refusal means, by its status, where it says more than the usual. */
+export type ProblemTexts = Partial<Record<number, string>>
+
 /** What a refusal means to the Athlete; the server's detail is for whoever calls the API. */
-function problemText(error: Error) {
+function problemText(error: Error, texts?: ProblemTexts) {
   const status = error instanceof ApiError ? error.status : 0
+  const text = texts?.[status]
+  if (text) return text
   if (status === 409) return 'Esto ha cambiado mientras lo mirabas. Ya lo tienes al día.'
   if (status === 400) return 'No se ha podido guardar. Revisa lo que has puesto.'
   return 'Algo ha fallado. Prueba otra vez.'
 }
 
-export function Problem({ error, className }: { error: Error | null; className?: string }) {
-  return error && <Notice className={className}>{problemText(error)}</Notice>
+export function Problem({
+  error,
+  texts,
+  className,
+}: {
+  error: Error | null
+  texts?: ProblemTexts
+  className?: string
+}) {
+  return error && <Notice className={className}>{problemText(error, texts)}</Notice>
 }
 
 export function Notice({ className, children }: { className?: string; children: string }) {

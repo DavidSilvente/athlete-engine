@@ -125,6 +125,60 @@ class SessionLoopE2EIT {
   }
 
   @Test
+  void theAthleteDefinesAnUnplannedSessionCorrectsItAndTakesItBack() {
+    try (Playwright playwright = playwright();
+        Browser browser = playwright.chromium().launch();
+        BrowserContext phone = phone(browser)) {
+      Page page = phone.newPage();
+      signIn(page);
+      link(page, "He entrenado otra cosa").click();
+      pick(page, "Duro: solo palabras sueltas");
+      button(page, "Es otra cosa").click();
+      assertThat(heading(page, "¿Qué entreno es?")).isVisible();
+      page.getByLabel("Nombre").fill("Partido");
+      page.getByLabel("Deporte").fill("Pádel");
+      pick(page, "Tren superior y golpes: medio");
+      pick(page, "Piernas: mucho");
+      pick(page, "Cuerpo entero: poco");
+      screenshot(page, "new-type.png");
+      button(page, "Guardar entreno").click();
+      assertThat(radio(page, "Pádel · Partido")).isChecked();
+      page.getByLabel("Hora de inicio").fill("08:00");
+      button(page, "Guardar").click();
+
+      assertThat(heading(page, "Te has cargado las piernas")).isVisible();
+      assertThat(page.getByText("Partido · 60 min, duro")).isVisible();
+      screenshot(page, "unplanned-result.png");
+
+      link(page, "Corregir").click();
+      assertThat(heading(page, "Corregir Partido")).isVisible();
+      page.getByLabel("Hora de inicio").fill("07:30");
+      pick(page, "Normal: me costaba hablar");
+      screenshot(page, "unplanned-correct.png");
+      button(page, "Guardar cambios").click();
+      assertThat(page.getByText("Partido · 60 min, normal")).isVisible();
+      assertThat(unplannedStart()).isEqualTo("07:30 5");
+
+      link(page, "Corregir").click();
+      button(page, "En realidad no lo hice").click();
+      assertThat(heading(page, "Vale, sin Partido")).isVisible();
+      assertThat(count("logged_session")).isZero();
+      assertThat(page.getByRole(AriaRole.IMG, new Page.GetByRoleOptions().setName("sin carga")))
+          .isVisible();
+      screenshot(page, "unplanned-removed.png");
+
+      page.reload();
+      button(page, "Deshacer").click();
+      assertThat(page.getByText("Partido · 60 min, normal")).isVisible();
+      assertThat(unplannedStart()).isEqualTo("07:30 5");
+
+      link(page, "Volver a Hoy").click();
+      link(page, "Partido 60 min · Normal").click();
+      assertThat(page.getByText("Partido · 60 min, normal")).isVisible();
+    }
+  }
+
+  @Test
   void theRootOpensTheSpaAndHomeLeadsToEveryScreen() {
     try (Playwright playwright = playwright();
         Browser browser = playwright.chromium().launch();
@@ -133,14 +187,19 @@ class SessionLoopE2EIT {
       signIn(page, "/");
 
       link(page, "He entrenado otra cosa").click();
-      page.getByLabel("Minutes").fill("90");
-      effort(page, "8").check();
-      sessionType(page).selectOption("Boxing · Sparring");
+      pick(page, "Boxing · Sparring");
+      pick(page, "A tope");
+      for (int step = 0; step < 6; step++) {
+        button(page, "5 minutos más").click();
+      }
       screenshot(page, "unplanned.png");
-      button(page, "Save").click();
+      button(page, "Guardar").click();
 
+      assertThat(page.getByText("Sparring · 90 min, a tope")).isVisible();
+      link(page, "Volver a Hoy").click();
+      link(page, "Ver toda la semana").click();
       assertThat(heading(page, "This week")).isVisible();
-      assertThat(page.getByText("10:30 · 90 min · effort 8 · load 720")).isVisible();
+      assertThat(page.getByText("10:30 · 90 min · effort 9 · load 810")).isVisible();
       screenshot(page, "plan.png");
 
       link(page, "Weekly stats").click();
@@ -325,6 +384,13 @@ class SessionLoopE2EIT {
     return page.getByRole(AriaRole.LISTITEM).filter(withText(name));
   }
 
+  /** When the only log started, and its effort. */
+  private String unplannedStart() {
+    return jdbc.sql("select to_char(started_at, 'HH24:MI') || ' ' || effort from logged_session")
+        .query(String.class)
+        .single();
+  }
+
   private int count(String table) {
     return jdbc.sql("select count(*) from " + table).query(Integer.class).single();
   }
@@ -340,15 +406,6 @@ class SessionLoopE2EIT {
 
   private static Locator button(Page page, String name) {
     return page.getByRole(AriaRole.BUTTON, new Page.GetByRoleOptions().setName(name));
-  }
-
-  private static Locator sessionType(Page page) {
-    return page.getByLabel("Session type", new Page.GetByLabelOptions().setExact(true));
-  }
-
-  private static Locator effort(Page page, String value) {
-    return page.getByRole(
-        AriaRole.RADIO, new Page.GetByRoleOptions().setName(value).setExact(true));
   }
 
   private static Locator radio(Page page, String name) {

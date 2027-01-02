@@ -10,6 +10,22 @@ export const sessionPath = (
   step: '' | '/correct' | '/remove-set' = '',
 ) => `/sessions/${encodeURIComponent(sessionId)}/${date}${step}`
 
+/** An Unplanned session is known by when it started. */
+export const unplannedPath = (
+  { date, time }: { date: string; time: string },
+  step: '' | '/correct' = '',
+) => `/sessions/unplanned/${date}/${time}${step}`
+
+/** Why logging an Unplanned session, or moving it, may be refused. */
+export const unplannedProblems = {
+  400: 'No se ha podido guardar. Quizá ya apuntaste otro entreno a esa hora.',
+  409: 'Ese entreno todavía no ha empezado.',
+}
+
+/** Whether two names would read as the same one in a list. */
+export const sameName = (one: string, other: string) =>
+  one.localeCompare(other, 'es', { sensitivity: 'accent' }) === 0
+
 const number = new Intl.NumberFormat('es')
 
 /** E.g. "67,5 %". */

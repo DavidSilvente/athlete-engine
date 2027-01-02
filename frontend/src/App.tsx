@@ -8,6 +8,7 @@ import StatsPage from '@/pages/StatsPage'
 import PriorityPage from '@/pages/PriorityPage'
 import TodayPage from '@/pages/TodayPage'
 import UnplannedPage from '@/pages/UnplannedPage'
+import UnplannedSessionPage from '@/pages/UnplannedSessionPage'
 import PlanEditPage from '@/pages/PlanEditPage'
 import PlanPage from '@/pages/PlanPage'
 
@@ -25,6 +26,10 @@ export default function App() {
           <Route path="/stats" element={<StatsPage />} />
           <Route path="/priority" element={<PriorityPage />} />
           <Route path="/sessions/unplanned" element={<UnplannedPage />} />
+          <Route
+            path="/sessions/unplanned/:date/:time/:step?"
+            element={<UnplannedSessionPage />}
+          />
           <Route path="/plan" element={<PlanPage />} />
           <Route path="/plan/edit" element={<PlanEditPage />} />
         </Routes>

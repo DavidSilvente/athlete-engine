@@ -18,7 +18,7 @@ import {
   weekdays,
   zones,
 } from '@/lib/load'
-import { sessionPath } from '@/lib/session'
+import { sessionPath, unplannedPath } from '@/lib/session'
 import { daysBetween } from '@/lib/time'
 import { cn } from '@/lib/utils'
 
@@ -149,11 +149,13 @@ function oneDay({ areas, monday, sessions }: Week, day: number): { heading: stri
   const hit = hardZones(loadOn(areas, [day]))
   return {
     heading: `${weekdays[day].name}, ${hit || (done.length > 0 ? 'sin mucha carga' : 'nada registrado')}`,
-    rows: done.map(({ sessionId, date, title: name, effort, minutes }) => ({
+    rows: done.map(({ sessionId, date, time, title: name, effort, minutes }) => ({
       name,
       side: feelOf(effort),
       note: `${minutes} min`,
-      correct: sessionId ? sessionPath({ sessionId, date }, '/correct') : undefined,
+      correct: sessionId
+        ? sessionPath({ sessionId, date }, '/correct')
+        : unplannedPath({ date, time }, '/correct'),
     })),
   }
 }

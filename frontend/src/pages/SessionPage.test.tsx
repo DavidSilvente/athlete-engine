@@ -250,18 +250,19 @@ test('the exercises stay at hand while training', async () => {
 test('logging can define a Session type that is not listed', async () => {
   const calls = await show(boxing, '', { [`POST ${api(boxing)}/log`]: { body: loggedBoxing } })
 
-  pick('Otra cosa')
-  pick(/^Duro/)
-  click('Guardar')
-  expect((await screen.findByRole('alert')).textContent).toBe(
-    'Rellena el nombre y cuánto te exige.',
-  )
-  const fill = (label: string, value: string) =>
+  click('Es otra cosa')
+  const change = (label: string, value: string) =>
     fireEvent.change(screen.getByLabelText(label), { target: { value } })
-  fill('Name', 'Pads')
-  fill('Systemic', 'LOW')
-  fill('Lower body', 'MEDIUM')
-  fill('Upper body / impact', 'HIGH')
+  click('Guardar entreno')
+  expect(screen.getByRole('alert').textContent).toBe('Ponle nombre y dime cuánto te exige.')
+  expect(screen.queryByLabelText('Deporte')).toBeNull()
+  change('Nombre', 'Manoplas')
+  pick('Tren superior y golpes: mucho')
+  pick('Piernas: medio')
+  pick('Cuerpo entero: poco')
+  click('Guardar entreno')
+  expect(checked('Manoplas')).toBe(true)
+  pick(/^Duro/)
   expect(
     screen.getByRole('img', { name: 'tren superior, mucha carga; piernas, algo de carga' }),
   ).toBeDefined()
@@ -271,7 +272,12 @@ test('logging can define a Session type that is not listed', async () => {
     expect(calls[1]?.body).toEqual({
       effort: 7,
       minutes: 60,
-      newSessionType: { name: 'Pads', systemic: 'LOW', lowerBody: 'MEDIUM', upperBodyImpact: 'HIGH' },
+      newSessionType: {
+        name: 'Manoplas',
+        systemic: 'LOW',
+        lowerBody: 'MEDIUM',
+        upperBodyImpact: 'HIGH',
+      },
     }),
   )
 })

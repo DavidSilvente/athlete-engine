@@ -46,7 +46,7 @@ test('picking a day shows that day on the figure and what was done', async () =>
   ).toBeDefined()
   expect(rows()).toEqual([
     ['Boxing · Sparring', 'Duro', '60 min', 'Corregir'],
-    ['Gym · Upper', 'Suave', '75 min'],
+    ['Gym · Upper', 'Suave', '75 min', 'Corregir'],
   ])
 
   pick(/^Toda la semana junta$/)
@@ -117,7 +117,7 @@ test('a week with no hard day keeps the zones it loaded a little', async () => {
   ])
 })
 
-test('a Session of the Plan leads to correcting it', async () => {
+test('each Session leads to correcting it, in the Plan or not', async () => {
   show()
   await screen.findByText('Esta semana, hasta el jueves')
 
@@ -125,7 +125,9 @@ test('a Session of the Plan leads to correcting it', async () => {
 
   const link = screen.getByRole('link', { name: 'Corregir Boxing · Sparring' })
   expect(link.getAttribute('href')).toBe('/app/sessions/tue-boxing/2026-12-22/correct')
-  expect(screen.queryByRole('link', { name: 'Corregir Gym · Upper' })).toBeNull()
+  expect(
+    screen.getByRole('link', { name: 'Corregir Gym · Upper' }).getAttribute('href'),
+  ).toBe('/app/sessions/unplanned/2026-12-22/18:00/correct')
 })
 
 test('a week with nothing logged says so', async () => {

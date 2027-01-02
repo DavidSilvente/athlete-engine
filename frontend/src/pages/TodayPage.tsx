@@ -6,7 +6,7 @@ import { BodyFigure } from '@/components/BodyFigure'
 import { Cta, Problem, Screen, textLink, Title } from '@/components/screen'
 import { feelOf } from '@/lib/effort'
 import { describe, levelText, recentLoad, zones } from '@/lib/load'
-import { sessionPath, shortTitle } from '@/lib/session'
+import { sessionPath, shortTitle, unplannedPath } from '@/lib/session'
 import { capitalised, clock, daysBetween, fullDay, relativeDay } from '@/lib/time'
 import { cn } from '@/lib/utils'
 
@@ -263,27 +263,18 @@ function Answers(ref: { sessionId: string; date: string }) {
   )
 }
 
-function Done({ sessionId, date, title, minutes, effort, status }: SessionFact) {
-  const row = (
-    <>
-      <b>{shortTitle(title)}</b>
-      <span className="text-muted-foreground tabular-nums">
-        {status === 'skipped'
-          ? 'No hecho'
-          : `${minutes} min${effort === null ? '' : ` · ${feelOf(effort)}`}`}
-      </span>
-    </>
-  )
-  const layout = 'flex min-h-12 items-center justify-between gap-3'
+function Done({ sessionId, date, time, title, minutes, effort, status }: SessionFact) {
+  const to = sessionId ? sessionPath({ sessionId, date }) : unplannedPath({ date, time })
   return (
     <li className="border-b">
-      {sessionId ? (
-        <Link to={sessionPath({ sessionId, date })} className={layout}>
-          {row}
-        </Link>
-      ) : (
-        <p className={layout}>{row}</p>
-      )}
+      <Link to={to} className="flex min-h-12 items-center justify-between gap-3">
+        <b>{shortTitle(title)}</b>
+        <span className="text-muted-foreground tabular-nums">
+          {status === 'skipped'
+            ? 'No hecho'
+            : `${minutes} min${effort === null ? '' : ` · ${feelOf(effort)}`}`}
+        </span>
+      </Link>
     </li>
   )
 }

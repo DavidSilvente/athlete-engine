@@ -182,7 +182,9 @@ test('lists what was done today in words, and leads to the rest of the week', as
   expect(within(rows[0]).getByRole('link').getAttribute('href')).toBe(
     '/app/sessions/thu-boxing/2026-12-17',
   )
-  expect(within(rows[2]).queryByRole('link')).toBeNull()
+  expect(within(rows[2]).getByRole('link').getAttribute('href')).toBe(
+    '/app/sessions/unplanned/2026-12-17/20:00',
+  )
   expect(href('He entrenado otra cosa')).toBe('/app/sessions/unplanned')
   expect(href('Ver toda la semana')).toBe('/app/plan')
 })

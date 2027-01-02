@@ -9,10 +9,10 @@ export const area = (axis: Axis, ...levels: Level[]) => ({
 export const idleAreas = [area('UPPER_BODY_IMPACT'), area('SYSTEMIC'), area('LOWER_BODY')]
 
 const sessions: Done[] = [
-  { sessionId: 'mon-boxing', date: '2026-12-21', title: 'Boxing · Technique', minutes: 60, effort: 5 },
-  { sessionId: 'tue-boxing', date: '2026-12-22', title: 'Boxing · Sparring', minutes: 60, effort: 7 },
-  { sessionId: null, date: '2026-12-22', title: 'Gym · Upper', minutes: 75, effort: 3 },
-  { sessionId: 'thu-boxing', date: '2026-12-24', title: 'Boxing · Conditioning', minutes: 50, effort: 8 },
+  { sessionId: 'mon-boxing', date: '2026-12-21', time: '09:00', title: 'Boxing · Technique', minutes: 60, effort: 5 },
+  { sessionId: 'tue-boxing', date: '2026-12-22', time: '09:00', title: 'Boxing · Sparring', minutes: 60, effort: 7 },
+  { sessionId: null, date: '2026-12-22', time: '18:00', title: 'Gym · Upper', minutes: 75, effort: 3 },
+  { sessionId: 'thu-boxing', date: '2026-12-24', time: '09:00', title: 'Boxing · Conditioning', minutes: 50, effort: 8 },
 ]
 
 // Monday technique, Tuesday sparring and upper body, Thursday conditioning.

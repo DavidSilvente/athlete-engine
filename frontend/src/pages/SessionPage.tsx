@@ -8,9 +8,9 @@ import { clock, fullDay } from '@/lib/time'
 import { useGoBack } from '@/lib/useGoBack'
 import BeforeSession from './session/BeforeSession'
 import LogForm from './session/LogForm'
+import NotDone from './session/NotDone'
 import RemoveSet from './session/RemoveSet'
 import SessionResult from './session/SessionResult'
-import SkippedSession from './session/SkippedSession'
 
 export type OccurrenceWrite = ReturnType<typeof useOccurrenceWrite>
 
@@ -53,7 +53,18 @@ function Moment({ occurrence, step, write }: Props) {
   const navigate = useNavigate()
   const { status, canLog, removeSetChoices } = occurrence
 
-  if (status === 'skipped') return <SkippedSession occurrence={occurrence} write={write} />
+  if (status === 'skipped') {
+    return (
+      <NotDone
+        date={occurrence.date}
+        title={occurrence.title}
+        pending={write.isPending}
+        onUndo={() => write.mutate({ action: 'undo-skip' })}
+      >
+        Tu cuerpo no suma nada por este entreno. En Mi semana saldrá como no hecho.
+      </NotDone>
+    )
+  }
   if (status === 'logged' && step === 'correct') {
     return (
       <>
