@@ -92,7 +92,7 @@ class SessionLoopE2EIT {
       Page page = phone.newPage();
       signIn(page);
       link(page, "Contar cómo ha ido").click();
-      pick(page, "Conditioning");
+      pick(page, "Acondicionamiento");
       pick(page, "Duro: solo palabras sueltas");
       button(page, "Guardar").click();
       assertThat(heading(page, "Te has cargado las piernas")).isVisible();
@@ -100,10 +100,10 @@ class SessionLoopE2EIT {
       link(page, "Volver").click();
       link(page, "Mi cuerpo").click();
       pick(page, "Jueves: tren superior");
-      link(page, "Corregir Boxing · Conditioning").click();
-      assertThat(heading(page, "Corregir Boxing")).isVisible();
+      link(page, "Corregir Boxeo · Acondicionamiento").click();
+      assertThat(heading(page, "Corregir Boxeo")).isVisible();
       screenshot(page, "correct.png");
-      pick(page, "Technique");
+      pick(page, "Técnica");
       pick(page, "Normal: me costaba hablar");
       button(page, "5 minutos menos").click();
       button(page, "Guardar cambios").click();
@@ -116,9 +116,9 @@ class SessionLoopE2EIT {
           .isEqualTo("5 55");
 
       pick(page, "Jueves: sin carga");
-      link(page, "Corregir Boxing · Technique").click();
+      link(page, "Corregir Boxeo · Técnica").click();
       button(page, "En realidad no lo hice").click();
-      assertThat(heading(page, "Vale, sin Boxing")).isVisible();
+      assertThat(heading(page, "Vale, sin Boxeo")).isVisible();
       assertThat(count("logged_session")).isZero();
       assertThat(count("skipped_session")).isEqualTo(1);
     }
@@ -192,7 +192,7 @@ class SessionLoopE2EIT {
       signIn(page, "/");
 
       link(page, "He entrenado otra cosa").click();
-      pick(page, "Boxing · Sparring");
+      pick(page, "Boxeo · Sparring");
       pick(page, "A tope");
       for (int step = 0; step < 6; step++) {
         button(page, "5 minutos más").click();
@@ -217,7 +217,7 @@ class SessionLoopE2EIT {
       screenshot(page, "body.png");
       pick(page, "Jueves: tren superior");
       assertThat(heading(page, "Jueves, tren superior")).isVisible();
-      assertThat(page.getByText("Boxing · Sparring")).isVisible();
+      assertThat(page.getByText("Boxeo · Sparring")).isVisible();
       assertThat(page.getByText("A tope")).isVisible();
       screenshot(page, "body-day.png");
     }
@@ -236,7 +236,7 @@ class SessionLoopE2EIT {
       screenshot(page, "week.png");
 
       link(page, "Añadir entreno el miércoles").click();
-      pick(page, "Gym · Upper");
+      pick(page, "Gimnasio · Torso");
       page.getByLabel("Hora", exact()).fill("18:00");
       page.getByLabel("Duración en minutos").fill("una hora");
       button(page, "Guardar").click();
@@ -254,8 +254,8 @@ class SessionLoopE2EIT {
       button(page, "Guardar").click();
 
       assertThat(heading(page, "Tu semana tipo")).isVisible();
-      link(page, "Upper 18:00").click();
-      assertThat(heading(page, "Upper")).isVisible();
+      link(page, "Torso 18:00").click();
+      assertThat(heading(page, "Torso")).isVisible();
       assertThat(page.getByText("4 series").first()).isVisible();
       assertThat(page.getByLabel("Porcentaje de tu máximo")).hasValue("67,5");
       page.getByLabel("Duración en minutos").fill("55");
@@ -265,12 +265,12 @@ class SessionLoopE2EIT {
       assertThat(heading(page, "Tu semana tipo")).isVisible();
       assertThat(count("plan_version")).isEqualTo(3);
 
-      link(page, "Upper 18:00").click();
+      link(page, "Torso 18:00").click();
       assertThat(page.getByLabel("Duración en minutos")).hasValue("55");
       tick(3);
       button(page, "Quitar este entreno de la semana").click();
       assertThat(heading(page, "Tu semana tipo")).isVisible();
-      assertThat(link(page, "Upper 18:00")).hasCount(0);
+      assertThat(link(page, "Torso 18:00")).hasCount(0);
     } finally {
       restoreThePlan();
     }
@@ -287,12 +287,12 @@ class SessionLoopE2EIT {
       link(page, "Qué deporte va primero").click();
       assertThat(page.getByText("Ahora te dan igual. Ponlos en orden y guarda.")).isVisible();
 
-      button(page, "Subir Gym").click();
-      assertThat(button(page, "Bajar Gym")).isFocused();
+      button(page, "Subir Gimnasio").click();
+      assertThat(button(page, "Bajar Gimnasio")).isFocused();
       button(page, "Guardar").click();
       assertThat(page.getByText("Guardado.")).isVisible();
       screenshot(page, "priority.png");
-      assertThat(ranking()).isEqualTo("Gym, Boxing");
+      assertThat(ranking()).isEqualTo("Gimnasio, Boxeo");
 
       button(page, "Me dan igual los dos").click();
       assertThat(page.getByText("Ahora te dan igual. Ponlos en orden y guarda.")).isVisible();
@@ -340,8 +340,8 @@ class SessionLoopE2EIT {
   }
 
   private void removeOneSetOfTodaysSquat(Page page) {
-    link(page, "Luego: Full Body").click();
-    assertThat(heading(page, "Full Body")).isVisible();
+    link(page, "Luego: Cuerpo entero").click();
+    assertThat(heading(page, "Cuerpo entero")).isVisible();
     assertThat(exercise(page, "Back squat")).containsText("4 series al 80");
     screenshot(page, "before.png");
 
@@ -363,7 +363,7 @@ class SessionLoopE2EIT {
   private void skipAndUndo(Page page) {
     button(page, "No lo voy a hacer").click();
 
-    assertThat(heading(page, "Vale, sin Full Body")).isVisible();
+    assertThat(heading(page, "Vale, sin Cuerpo entero")).isVisible();
     screenshot(page, "skipped.png");
 
     page.reload();
@@ -371,7 +371,7 @@ class SessionLoopE2EIT {
     Locator today = page.getByRole(AriaRole.LIST, new Page.GetByRoleOptions().setName("Hoy"));
     assertThat(today).containsText("No hecho");
 
-    today.getByRole(AriaRole.LINK).filter(withText("Full Body")).click();
+    today.getByRole(AriaRole.LINK).filter(withText("Cuerpo entero")).click();
     button(page, "Deshacer").click();
 
     assertThat(exercise(page, "Back squat")).containsText("3 series al 80");
@@ -394,12 +394,12 @@ class SessionLoopE2EIT {
   private void openTodaysBoxing(Page page) {
     assertThat(page.getByText("Jueves 17 de diciembre")).isVisible();
     assertThat(heading(page, "Así llega tu cuerpo a hoy")).isVisible();
-    assertThat(heading(page, "Boxing, 9:00")).isVisible();
+    assertThat(heading(page, "Boxeo, 9:00")).isVisible();
     screenshot(page, "home.png");
 
     link(page, "Contar cómo ha ido").click();
 
-    assertThat(heading(page, "¿Qué tal Boxing?")).isVisible();
+    assertThat(heading(page, "¿Qué tal Boxeo?")).isVisible();
   }
 
   private void logBoxing(BrowserContext phone, Page page) {
@@ -416,11 +416,11 @@ class SessionLoopE2EIT {
     assertThat(page.getByText("55 min")).isVisible();
     assertThat(count("logged_session")).isZero();
 
-    pick(page, "Conditioning");
+    pick(page, "Acondicionamiento");
     screenshot(page, "log.png");
     button(page, "Guardar").click();
 
-    String logged = "Conditioning · 55 min, a tope";
+    String logged = "Acondicionamiento · 55 min, a tope";
     assertThat(page.getByText(logged)).isVisible();
     assertThat(heading(page, "Te has cargado las piernas")).isVisible();
 

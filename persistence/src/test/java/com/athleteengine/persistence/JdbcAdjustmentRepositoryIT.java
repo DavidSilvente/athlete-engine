@@ -72,7 +72,7 @@ class JdbcAdjustmentRepositoryIT {
             fullBody,
             occurrence(week, "sat-upper", SATURDAY),
             AdjustmentRule.R1_LOWER_BODY_CLASH,
-            "exchange Full Body with Upper");
+            "exchange Cuerpo entero with Torso");
     volumeCut =
         new VolumeCut(
             fullBody,

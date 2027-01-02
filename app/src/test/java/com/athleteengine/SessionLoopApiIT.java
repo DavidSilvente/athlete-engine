@@ -53,7 +53,8 @@ class SessionLoopApiIT {
   private static final String NOWHERE = "/api/sessions/thu-boxing/2026-12-18";
   private static final String UNREADABLE = "The request body could not be read.";
   private static final String NO_LONGER_PROPOSED = "This Adjustment is no longer proposed";
-  private static final List<String> BOXING_TYPES = List.of("Conditioning", "Sparring", "Technique");
+  private static final List<String> BOXING_TYPES =
+      List.of("Acondicionamiento", "Sparring", "Técnica");
   private static final List<String> WRITES =
       List.of(
           "log",
@@ -109,7 +110,7 @@ class SessionLoopApiIT {
         .containsEntry("date", "2026-12-17")
         .containsEntry("time", "09:00")
         .containsEntry("minutes", 60)
-        .containsEntry("title", "Boxing")
+        .containsEntry("title", "Boxeo")
         .containsEntry("fixed", true)
         .containsEntry("status", "open")
         .containsEntry("canLog", true)
@@ -124,7 +125,7 @@ class SessionLoopApiIT {
   void showsWhatToLogFirstAndTheSetsThatCanBeRemovedBeforeItStarts() {
     String body = body(THU_FULL_BODY);
 
-    assertThat(read(body, "$.title")).isEqualTo("Gym · Full Body");
+    assertThat(read(body, "$.title")).isEqualTo("Gimnasio · Cuerpo entero");
     assertThat(read(body, "$.canLog")).isEqualTo(false);
     assertThat(read(body, "$.types")).isEqualTo(List.of());
     assertThat(ApiClient.exercises(body)).startsWith("Back squat: 4 × 80%");
@@ -141,7 +142,7 @@ class SessionLoopApiIT {
 
   @Test
   void showsTheProposalsThatChangeTheOccurrenceAndTheOthers() {
-    logThursdayBoxing("Conditioning", 8);
+    logThursdayBoxing("Acondicionamiento", 8);
 
     String body = body(THU_FULL_BODY);
 
@@ -191,7 +192,7 @@ class SessionLoopApiIT {
 
   @Test
   void givesWhatEachProposalWouldChange() {
-    logThursdayBoxing("Conditioning", 8);
+    logThursdayBoxing("Acondicionamiento", 8);
 
     // The same facts wherever the proposal is read from.
     for (String proposals :
@@ -200,7 +201,8 @@ class SessionLoopApiIT {
             JsonPath.parse(body(THU_BOXING)).read("$.adjustments.other").toString())) {
       Map<String, Object> cut = lever(proposals, "CUT_INTENSITY");
       assertThat(cut.get("sessions"))
-          .isEqualTo(List.of(session("thu-full-body", "2026-12-17", "17:00", "Gym · Full Body")));
+          .isEqualTo(
+              List.of(session("thu-full-body", "2026-12-17", "17:00", "Gimnasio · Cuerpo entero")));
       assertThat(cut.get("from"))
           .asInstanceOf(InstanceOfAssertFactories.LIST)
           .startsWith(exercise("Back squat", 4, 80.0, null));
@@ -211,15 +213,15 @@ class SessionLoopApiIT {
       assertThat(exchange.get("sessions"))
           .isEqualTo(
               List.of(
-                  session("thu-full-body", "2026-12-17", "17:00", "Gym · Full Body"),
-                  session("sat-upper", "2026-12-19", "10:00", "Gym · Upper")));
+                  session("thu-full-body", "2026-12-17", "17:00", "Gimnasio · Cuerpo entero"),
+                  session("sat-upper", "2026-12-19", "10:00", "Gimnasio · Torso")));
       assertThat(exchange.get("from")).isEqualTo(List.of());
     }
   }
 
   @Test
   void saysWhatAnAcceptedProposalChanged() {
-    logThursdayBoxing("Conditioning", 8);
+    logThursdayBoxing("Acondicionamiento", 8);
     assertThat(post(THU_FULL_BODY + "/adjustments/accept", decision("CUT_INTENSITY", null)))
         .hasStatusOk();
     assertThat(read(body(THU_FULL_BODY), "$.eased")).isEqualTo(true);
@@ -228,12 +230,12 @@ class SessionLoopApiIT {
 
   @Test
   void saysWhatAnExchangedSessionWasPlannedAs() {
-    logThursdayBoxing("Conditioning", 8);
+    logThursdayBoxing("Acondicionamiento", 8);
     assertThat(post(THU_FULL_BODY + "/adjustments/accept", decision("EXCHANGE", null)))
         .hasStatusOk();
 
     String exchanged = body(THU_FULL_BODY);
-    assertThat(read(exchanged, "$.exchangedFrom")).isEqualTo("Gym · Full Body");
+    assertThat(read(exchanged, "$.exchangedFrom")).isEqualTo("Gimnasio · Cuerpo entero");
     assertThat(read(exchanged, "$.eased")).isEqualTo(false);
     assertThat(read(exchanged, "$.demand.upperBodyImpact")).isEqualTo("HIGH");
   }
@@ -315,12 +317,12 @@ class SessionLoopApiIT {
 
   @Test
   void loggingAnswersTheLoggedOccurrence() {
-    MvcTestResult result = logThursdayBoxing("Conditioning", 8);
+    MvcTestResult result = logThursdayBoxing("Acondicionamiento", 8);
 
     assertThat(result).hasStatusOk();
     assertThat(read(text(result), "$.status")).isEqualTo("logged");
     assertThat(read(text(result), "$.log"))
-        .isEqualTo(Map.of("effort", 8, "minutes", 60, "sessionType", "Conditioning"));
+        .isEqualTo(Map.of("effort", 8, "minutes", 60, "sessionType", "Acondicionamiento"));
     assertThat(read(text(result), "$.canLog")).isEqualTo(false);
     assertThat(read(text(result), "$.canSkip")).isEqualTo(false);
     assertThat(read(body(THU_BOXING), "$.status")).isEqualTo("logged");
@@ -328,18 +330,18 @@ class SessionLoopApiIT {
 
   @Test
   void correctingAnswersTheOccurrenceWithItsNewLogAndWithoutTheOldProposals() {
-    logThursdayBoxing("Conditioning", 8);
+    logThursdayBoxing("Acondicionamiento", 8);
     assertThat(JsonPath.<List<Object>>read(body(THU_FULL_BODY), "$.adjustments.forThis"))
         .isNotEmpty();
 
     MvcTestResult result =
         post(
             THU_BOXING + "/correct",
-            "{\"effort\": 3, \"minutes\": 45, \"sessionType\": \"Technique\"}");
+            "{\"effort\": 3, \"minutes\": 45, \"sessionType\": \"Técnica\"}");
 
     assertThat(result).hasStatusOk();
     assertThat(read(text(result), "$.log"))
-        .isEqualTo(Map.of("effort", 3, "minutes", 45, "sessionType", "Technique"));
+        .isEqualTo(Map.of("effort", 3, "minutes", 45, "sessionType", "Técnica"));
     assertThat(read(body(THU_BOXING), "$.log")).isEqualTo(read(text(result), "$.log"));
     assertThat(JsonPath.<List<Object>>read(body(THU_FULL_BODY), "$.adjustments.forThis")).isEmpty();
   }
@@ -401,7 +403,7 @@ class SessionLoopApiIT {
 
   @Test
   void aLoggedOccurrenceThatWasNotDoneIsSkippedAndCanBeOpenedAgain() {
-    logThursdayBoxing("Conditioning", 8);
+    logThursdayBoxing("Acondicionamiento", 8);
 
     MvcTestResult notDone = post(THU_BOXING + "/not-done", "");
     assertThat(notDone).hasStatusOk();
@@ -541,7 +543,7 @@ class SessionLoopApiIT {
     assertThat(logThursdayBoxing("Sparring", 5)).hasStatusOk();
 
     assertConflict(
-        logThursdayBoxing("Conditioning", 8),
+        logThursdayBoxing("Acondicionamiento", 8),
         "thu-boxing on 2026-12-17 is already logged",
         THU_BOXING + "/log");
     assertConflict(
@@ -594,7 +596,7 @@ class SessionLoopApiIT {
 
   @Test
   void acceptingAProposalAnswersTheChangedOccurrence() {
-    logThursdayBoxing("Conditioning", 8);
+    logThursdayBoxing("Acondicionamiento", 8);
     String request = decision("CUT_INTENSITY", null);
 
     MvcTestResult result = post(THU_FULL_BODY + "/adjustments/accept", request);
@@ -613,7 +615,7 @@ class SessionLoopApiIT {
 
   @Test
   void rejectingAProposalRemovesIt() {
-    logThursdayBoxing("Conditioning", 8);
+    logThursdayBoxing("Acondicionamiento", 8);
     String request = decision("EXCHANGE", "I want to squat today");
 
     MvcTestResult result = post(THU_FULL_BODY + "/adjustments/reject", request);
@@ -632,7 +634,7 @@ class SessionLoopApiIT {
   @ParameterizedTest
   @ValueSource(strings = {"accept", "reject"})
   void aDecisionThatNamesNoAdjustmentIsRefusedAndStoresNothing(String decision) {
-    logThursdayBoxing("Conditioning", 8);
+    logThursdayBoxing("Acondicionamiento", 8);
     Object proposals = read(body(THU_FULL_BODY), "$.adjustments");
     String uri = THU_FULL_BODY + "/adjustments/" + decision;
     String unpaired = "each occurrence needs a planned Session id and a date";
@@ -715,7 +717,7 @@ class SessionLoopApiIT {
 
   @Test
   void aSecondDecisionIsRefusedAndChangesNothing() {
-    logThursdayBoxing("Conditioning", 8);
+    logThursdayBoxing("Acondicionamiento", 8);
     String request = decision("CUT_INTENSITY", null);
     assertThat(post(THU_FULL_BODY + "/adjustments/accept", request)).hasStatusOk();
     String before = body(THU_FULL_BODY);

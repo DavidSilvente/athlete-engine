@@ -14,14 +14,14 @@ What the empty form offers: the start now in the Athlete's zone, the Session typ
   "time": "09:45",
   "sessionTypes": [
     {
-      "value": "Boxing:Sparring",
-      "label": "Boxing · Sparring",
-      "discipline": "Boxing",
+      "value": "Boxeo:Sparring",
+      "label": "Boxeo · Sparring",
+      "discipline": "Boxeo",
       "name": "Sparring",
       "demand": { "upperBodyImpact": "HIGH", "lowerBody": "MEDIUM", "systemic": "HIGH" }
     }
   ],
-  "disciplines": ["Boxing", "Gym"]
+  "disciplines": ["Boxeo", "Gimnasio"]
 }
 ```
 
@@ -34,7 +34,7 @@ Logs the Unplanned session. Send either `sessionType`, a listed `value`, or `new
 ### Request
 
 ```json
-{ "date": "2026-12-20", "time": "08:00", "effort": 8, "minutes": 90, "sessionType": "Boxing:Sparring" }
+{ "date": "2026-12-20", "time": "08:00", "effort": 8, "minutes": 90, "sessionType": "Boxeo:Sparring" }
 ```
 
 ```json

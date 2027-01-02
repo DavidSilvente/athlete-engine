@@ -108,16 +108,16 @@ class UnplannedApiIT {
         .containsOnlyKeys("date", "time", "sessionTypes", "disciplines")
         .containsEntry("date", "2026-12-20")
         .containsEntry("time", "09:45")
-        .containsEntry("disciplines", List.of("Boxing", "Gym"));
+        .containsEntry("disciplines", List.of("Boxeo", "Gimnasio"));
     assertThat(JsonPath.<List<Object>>read(form, "$.sessionTypes"))
         .contains(
             Map.of(
                 "value",
-                "Boxing:Sparring",
+                "Boxeo:Sparring",
                 "label",
-                "Boxing · Sparring",
+                "Boxeo · Sparring",
                 "discipline",
-                "Boxing",
+                "Boxeo",
                 "name",
                 "Sparring",
                 "demand",
@@ -144,7 +144,7 @@ class UnplannedApiIT {
   @Test
   void correctingOneReplacesItAndAnswersItInItsNewStart() {
     logUnplanned(footballMatch());
-    Map<String, Object> sparring = withChosen(option("Boxing · Sparring", 0));
+    Map<String, Object> sparring = withChosen(option("Boxeo · Sparring", 0));
     sparring.put("time", "07:30");
     sparring.put("minutes", 45);
     sparring.put("effort", 5);
@@ -154,13 +154,13 @@ class UnplannedApiIT {
     assertThat(result).hasStatusOk();
     assertThat(JsonPath.<Map<String, Object>>read(text(result), "$"))
         .containsEntry("time", "07:30")
-        .containsEntry("title", "Boxing · Sparring");
+        .containsEntry("title", "Boxeo · Sparring");
     assertThat(today())
         .singleElement()
         .satisfies(session ->
             assertThat(session)
                 .containsEntry("time", "07:30")
-                .containsEntry("title", "Boxing · Sparring")
+                .containsEntry("title", "Boxeo · Sparring")
                 .containsEntry("minutes", 45)
                 .containsEntry("effort", 5));
   }
@@ -278,9 +278,9 @@ class UnplannedApiIT {
 
   @Test
   void anUnplannedSessionCanTakeAnExistingSessionType() {
-    assertThat(logUnplanned(withChosen(option("Boxing · Sparring", 0)))).hasStatusOk();
+    assertThat(logUnplanned(withChosen(option("Boxeo · Sparring", 0)))).hasStatusOk();
 
-    assertThat(titlesToday()).containsExactly("Boxing · Sparring");
+    assertThat(titlesToday()).containsExactly("Boxeo · Sparring");
   }
 
   @ParameterizedTest
@@ -294,7 +294,7 @@ class UnplannedApiIT {
           {"date": "2026-12-20", "time": "08:00"}; Choose an effort on the CR-10 scale, from 0 to 10.
           {"date": "2026-12-20", "time": "08:00", "effort": 8}; Enter the minutes as a whole number.
           {"date": "2026-12-20", "time": "08:00", "effort": 8, "minutes": 90, "sessionType": "Pads", "newSessionType": {"name": "X"}}; Choose a listed Session type or define a new one, not both.
-          {"date": "2026-12-20", "time": "08:00", "effort": 8, "minutes": 90, "sessionType": "Boxing · Sparring"}; Unknown Session type: Boxing · Sparring
+          {"date": "2026-12-20", "time": "08:00", "effort": 8, "minutes": 90, "sessionType": "Boxeo · Sparring"}; Unknown Session type: Boxeo · Sparring
           {"date": "2026-12-20", "time": "08:00", "effort": 8, "minutes": 90}; Name the Discipline
           {"date": "2026-12-20", "time": "08:00", "effort": 8, "minutes": 90, "newSessionType": {"discipline": "Football", "name": "Match", "systemic": "LOW"}}; Choose the Demand profile: low, medium or high on each axis.
           {"date": "2026-12-20", "time": "08:00", "effort": 8, "minutes": 90, "newSessionType": {"name": "Match", "systemic": "LOW", "lowerBody": "LOW", "upperBodyImpact": "LOW"}}; Name the Discipline
@@ -404,7 +404,7 @@ class UnplannedApiIT {
   @Test
   void choosingAListedSessionTypeAndFillingInANewOneIsRefusedStoringNothing() {
     Map<String, Object> both = footballMatch();
-    both.put("sessionType", option("Boxing · Sparring", 0));
+    both.put("sessionType", option("Boxeo · Sparring", 0));
 
     assertRefused(json(both), HttpStatus.BAD_REQUEST, BOTH);
     assertNothingStored();

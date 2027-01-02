@@ -102,7 +102,7 @@ class StatsApiIT {
 
   @Test
   void countsTheSessionsDoneAndTheAdjustmentsAccepted() {
-    log("thu-boxing/2026-12-17", 8, "Conditioning");
+    log("thu-boxing/2026-12-17", 8, "Acondicionamiento");
     post("/api/sessions/mon-boxing/2026-12-14/skip", "");
     decide("EXCHANGE", "reject");
     decide("CUT_INTENSITY", "accept");
@@ -147,10 +147,11 @@ class StatsApiIT {
 
     assertThat(JsonPath.<List<Object>>read(stats(), "$.week.sessions"))
         .containsExactly(
-            done("mon-boxing", "2026-12-14", "09:00", "Boxing · Sparring", 60, 9),
-            done("tue-boxing", "2026-12-15", "09:00", "Boxing · Sparring", 60, 6),
-            done("tue-upper-aesthetic", "2026-12-15", "17:00", "Gym · Upper (aesthetic)", 75, 7),
-            done("thu-boxing", "2026-12-17", "09:00", "Boxing · Conditioning", 60, 8));
+            done("mon-boxing", "2026-12-14", "09:00", "Boxeo · Sparring", 60, 9),
+            done("tue-boxing", "2026-12-15", "09:00", "Boxeo · Sparring", 60, 6),
+            done(
+                "tue-upper-aesthetic", "2026-12-15", "17:00", "Gimnasio · Torso (estético)", 75, 7),
+            done("thu-boxing", "2026-12-17", "09:00", "Boxeo · Acondicionamiento", 60, 8));
 
     clock.moveTo(NEXT_THURSDAY);
     assertThat(JsonPath.<List<Object>>read(stats(), "$.week.sessions")).isEmpty();
@@ -160,7 +161,7 @@ class StatsApiIT {
   void addsUpTheMinutesOfEachWeekNewestFirst() {
     logTheWeek();
     clock.moveTo(NEXT_THURSDAY);
-    log("thu-boxing/2026-12-24", 4, "Conditioning");
+    log("thu-boxing/2026-12-24", 4, "Acondicionamiento");
 
     assertThat(weeks(stats()))
         .containsExactly(week("2026-12-21", 60, 1, 4, 0, 0), week("2026-12-14", 255, 4, 8, 0, 0));
@@ -235,7 +236,7 @@ class StatsApiIT {
     log("mon-boxing/2026-12-14", 9, "Sparring");
     log("tue-boxing/2026-12-15", 6, "Sparring");
     post("/api/sessions/tue-upper-aesthetic/2026-12-15/log", "{\"effort\": 7, \"minutes\": 75}");
-    log("thu-boxing/2026-12-17", 8, "Conditioning");
+    log("thu-boxing/2026-12-17", 8, "Acondicionamiento");
   }
 
   private void log(String occurrence, int effort, String sessionType) {

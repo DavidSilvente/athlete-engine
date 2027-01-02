@@ -65,12 +65,12 @@ import org.springframework.transaction.support.TransactionTemplate;
 @Import({JdbcPlanRepository.class, JdbcAthleteRepository.class})
 class JdbcPlanRepositoryIT {
 
-  private static final Discipline BOXING = new Discipline("Boxing");
-  private static final Discipline GYM = new Discipline("Gym");
+  private static final Discipline BOXING = new Discipline("Boxeo");
+  private static final Discipline GYM = new Discipline("Gimnasio");
   private static final SessionType FULL_BODY =
-      new SessionType(GYM, "Full Body", new DemandProfile(MEDIUM, HIGH, MEDIUM));
+      new SessionType(GYM, "Cuerpo entero", new DemandProfile(MEDIUM, HIGH, MEDIUM));
   private static final SessionType LOWER =
-      new SessionType(GYM, "Lower", new DemandProfile(MEDIUM, HIGH, LOW));
+      new SessionType(GYM, "Pierna", new DemandProfile(MEDIUM, HIGH, LOW));
   private static final LocalDateTime SEEDED_FROM = LocalDateTime.of(2026, 12, 14, 0, 0);
 
   @Autowired PlanRepository plans;

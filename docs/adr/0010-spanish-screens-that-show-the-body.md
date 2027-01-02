@@ -15,6 +15,6 @@ The Athlete could not tell what the app was saying. Screens repeated the engine'
 
 ## Consequences
 
-- Names the Athlete stored, such as "Boxing · Conditioning", are data and appear as they are.
+- Names the Athlete stored, such as "Boxeo · Acondicionamiento", are data and appear as they are. The seeded Disciplines and Session types have Spanish names (V10); the exercises keep their English ones.
 - An Athlete who changes the thresholds in the Rule settings keeps these four words. The weekly colours follow the setting, so a "Normal" Session can then be red there; the log form and its result paint with the default thresholds.
 - `GLOSSARY.md` keeps the English terms of the code, the API and the documentation.

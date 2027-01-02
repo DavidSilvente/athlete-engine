@@ -96,7 +96,7 @@ class PlanApiIT {
     boxing.put("date", "2026-12-17");
     boxing.put("time", "09:00");
     boxing.put("minutes", 60);
-    boxing.put("title", "Boxing");
+    boxing.put("title", "Boxeo");
     boxing.put("status", "open");
     boxing.put("effort", null);
     boxing.put("fixed", true);
@@ -105,7 +105,7 @@ class PlanApiIT {
     assertThat(JsonPath.<Map<String, Object>>read(plan, "$.days[3].sessions[0]")).isEqualTo(boxing);
     assertThat(JsonPath.<Map<String, Object>>read(plan, "$.days[3].sessions[1]"))
         .containsEntry("time", "17:00")
-        .containsEntry("title", "Gym · Full Body")
+        .containsEntry("title", "Gimnasio · Cuerpo entero")
         .containsEntry("fixed", false);
   }
 
@@ -117,7 +117,7 @@ class PlanApiIT {
     assertThat(JsonPath.<List<Object>>read(plan, "$.days[3].sessions[1].prescription"))
         .contains(percent("Back squat", 4, 80.0), reserve("Romanian deadlift", 3, 2));
     assertThat(JsonPath.<List<String>>read(plan, "$.days[*].sessions[*].title"))
-        .contains("Gym · Upper (aesthetic)", "Gym · Upper", "Gym · Lower");
+        .contains("Gimnasio · Torso (estético)", "Gimnasio · Torso", "Gimnasio · Pierna");
     assertThat(JsonPath.<List<String>>read(plan, "$.days[*].sessions[*].prescription[*].name"))
         .contains("Standing calf raise");
   }
@@ -133,7 +133,7 @@ class PlanApiIT {
         .containsEntry("sessionId", "thu-boxing")
         .containsEntry("date", "2026-12-17")
         .containsEntry("status", "logged")
-        .containsEntry("title", "Boxing · Sparring")
+        .containsEntry("title", "Boxeo · Sparring")
         .containsEntry("minutes", 60)
         .containsEntry("effort", 5)
         .containsEntry("fixed", true);
@@ -142,7 +142,7 @@ class PlanApiIT {
 
   @Test
   void anAcceptedIntensityCutShowsItsAdjustedPrescription() {
-    log("Conditioning", 8);
+    log("Acondicionamiento", 8);
 
     accept("CUT_INTENSITY");
 
@@ -156,7 +156,7 @@ class PlanApiIT {
   @ParameterizedTest
   @CsvSource({"EXCHANGE, '', 80", "EXCHANGE, CUT_INTENSITY, 72", "CUT_INTENSITY, EXCHANGE, 72"})
   void anAcceptedExchangeSwapsTheSessionsOfTheWeek(String first, String second, double bench) {
-    log("Conditioning", 8);
+    log("Acondicionamiento", 8);
     String occurrence = body(THU_FULL_BODY);
 
     accept(occurrence, first);
@@ -166,18 +166,19 @@ class PlanApiIT {
 
     String plan = plan();
     assertThat(JsonPath.<String>read(plan, "$.days[3].sessions[1].time")).isEqualTo("17:00");
-    assertThat(JsonPath.<String>read(plan, "$.days[3].sessions[1].title")).isEqualTo("Gym · Upper");
+    assertThat(JsonPath.<String>read(plan, "$.days[3].sessions[1].title"))
+        .isEqualTo("Gimnasio · Torso");
     assertThat(JsonPath.<Object>read(plan, "$.days[3].sessions[1].prescription[0]"))
         .isEqualTo(percent("Bench press", 4, bench));
     assertThat(JsonPath.<String>read(plan, "$.days[3].sessions[1].change"))
         .isEqualTo(second.isEmpty() ? "proposed" : "changed");
     assertThat(JsonPath.<List<String>>read(plan, "$.days[5].sessions[*].title"))
-        .contains("Gym · Full Body");
+        .contains("Gimnasio · Cuerpo entero");
   }
 
   @Test
   void showsProposalsWithoutStoringThem() {
-    log("Conditioning", 8);
+    log("Acondicionamiento", 8);
 
     assertThat(JsonPath.<String>read(plan(), "$.days[3].sessions[1].change")).isEqualTo("proposed");
 
@@ -203,7 +204,7 @@ class PlanApiIT {
     assertThat(JsonPath.<Map<String, Object>>read(plan, "$.days[1].sessions[1]"))
         .containsEntry("sessionId", null)
         .containsEntry("date", "2026-12-15")
-        .containsEntry("title", "Boxing · Sparring")
+        .containsEntry("title", "Boxeo · Sparring")
         .containsEntry("minutes", 90)
         .containsEntry("status", "logged")
         .containsEntry("effort", 8)

@@ -27,8 +27,8 @@ import org.springframework.jdbc.core.simple.JdbcClient;
 @Import(JdbcAthleteRepository.class)
 class JdbcAthleteRepositoryIT {
 
-  private static final Discipline BOXING = new Discipline("Boxing");
-  private static final Discipline GYM = new Discipline("Gym");
+  private static final Discipline BOXING = new Discipline("Boxeo");
+  private static final Discipline GYM = new Discipline("Gimnasio");
 
   @Autowired AthleteRepository athletes;
   @Autowired JdbcClient jdbc;
@@ -94,8 +94,8 @@ class JdbcAthleteRepositoryIT {
     assertThatIllegalArgumentException()
         .isThrownBy(() ->
             athletes.rankDisciplines(
-                founder, new DisciplinePriority(List.of(GYM, new Discipline("gym")))))
-        .withMessage("Gym is ranked twice");
+                founder, new DisciplinePriority(List.of(GYM, new Discipline("gimnasio")))))
+        .withMessage("Gimnasio is ranked twice");
     assertThat(athletes.disciplinePriority(founder).ranking()).containsExactly(BOXING);
   }
 
@@ -114,13 +114,13 @@ class JdbcAthleteRepositoryIT {
   void theFounderHasTheSevenSessionTypesOfThePrd() {
     assertThat(athletes.sessionTypes(athletes.soleAthlete()))
         .containsExactlyInAnyOrder(
-            new SessionType(BOXING, "Technique", new DemandProfile(LOW, LOW, MEDIUM)),
+            new SessionType(BOXING, "Técnica", new DemandProfile(LOW, LOW, MEDIUM)),
             new SessionType(BOXING, "Sparring", new DemandProfile(HIGH, MEDIUM, HIGH)),
-            new SessionType(BOXING, "Conditioning", new DemandProfile(HIGH, HIGH, MEDIUM)),
-            new SessionType(GYM, "Upper (aesthetic)", new DemandProfile(LOW, LOW, HIGH)),
-            new SessionType(GYM, "Upper", new DemandProfile(MEDIUM, LOW, HIGH)),
-            new SessionType(GYM, "Full Body", new DemandProfile(MEDIUM, HIGH, MEDIUM)),
-            new SessionType(GYM, "Lower", new DemandProfile(MEDIUM, HIGH, LOW)));
+            new SessionType(BOXING, "Acondicionamiento", new DemandProfile(HIGH, HIGH, MEDIUM)),
+            new SessionType(GYM, "Torso (estético)", new DemandProfile(LOW, LOW, HIGH)),
+            new SessionType(GYM, "Torso", new DemandProfile(MEDIUM, LOW, HIGH)),
+            new SessionType(GYM, "Cuerpo entero", new DemandProfile(MEDIUM, HIGH, MEDIUM)),
+            new SessionType(GYM, "Pierna", new DemandProfile(MEDIUM, HIGH, LOW)));
   }
 
   @Test
@@ -162,7 +162,7 @@ class JdbcAthleteRepositoryIT {
 
     assertThatIllegalArgumentException()
         .isThrownBy(() -> athletes.defineSessionType(founder, lightSparring))
-        .withMessage("Boxing · Sparring is already defined, with another Demand profile");
+        .withMessage("Boxeo · Sparring is already defined, with another Demand profile");
     assertThat(athletes.sessionTypes(founder)).doesNotContain(lightSparring);
   }
 
@@ -175,7 +175,7 @@ class JdbcAthleteRepositoryIT {
         athletes.defineSessionType(
             founder,
             new SessionType(
-                new Discipline("boxing"), "SPARRING", new DemandProfile(HIGH, MEDIUM, HIGH)));
+                new Discipline("boxeo"), "SPARRING", new DemandProfile(HIGH, MEDIUM, HIGH)));
 
     assertThat(defined).isEqualTo(sparring);
     assertThat(athletes.sessionTypes(founder)).hasSize(7);
@@ -188,8 +188,7 @@ class JdbcAthleteRepositoryIT {
     var defined =
         athletes.defineSessionType(
             founder,
-            new SessionType(
-                new Discipline("BOXING"), "Pads", new DemandProfile(MEDIUM, LOW, HIGH)));
+            new SessionType(new Discipline("BOXEO"), "Pads", new DemandProfile(MEDIUM, LOW, HIGH)));
 
     var pads = new SessionType(BOXING, "Pads", new DemandProfile(MEDIUM, LOW, HIGH));
     assertThat(defined).isEqualTo(pads);
@@ -205,15 +204,15 @@ class JdbcAthleteRepositoryIT {
             athletes.defineSessionType(
                 founder,
                 new SessionType(
-                    new Discipline("boxing"), "sparring", new DemandProfile(LOW, LOW, LOW))))
-        .withMessage("Boxing · Sparring is already defined, with another Demand profile");
+                    new Discipline("boxeo"), "sparring", new DemandProfile(LOW, LOW, LOW))))
+        .withMessage("Boxeo · Sparring is already defined, with another Demand profile");
     assertThat(athletes.sessionTypes(founder)).hasSize(7);
   }
 
   @Test
   void theSchemaRefusesADisciplineNamedAsAnExistingOneInAnotherCase() {
     assertThatThrownBy(() ->
-            jdbc.sql("insert into discipline (athlete_id, name) values (?, 'BOXING')")
+            jdbc.sql("insert into discipline (athlete_id, name) values (?, 'BOXEO')")
                 .param(athletes.soleAthlete().value())
                 .update())
         .isInstanceOf(DuplicateKeyException.class);
@@ -227,7 +226,7 @@ class JdbcAthleteRepositoryIT {
                     insert into session_type
                       (discipline_id, name, systemic, lower_body, upper_body_impact)
                     select id, 'sparring', 'LOW', 'LOW', 'LOW' from discipline
-                    where athlete_id = ? and name = 'Boxing'
+                    where athlete_id = ? and name = 'Boxeo'
                     """)
                 .param(athletes.soleAthlete().value())
                 .update())

@@ -55,9 +55,9 @@ class HomeApiIT {
     assertThat(JsonPath.<Map<String, Object>>read(home, "$"))
         .containsOnlyKeys("now", "recent", "missing", "pending", "today", "next");
     assertThat(JsonPath.<String>read(home, "$.now")).isEqualTo("2026-12-17T10:30");
-    Map<String, Object> boxing = open("thu-boxing", "2026-12-17", "09:00", 60, "Boxing");
+    Map<String, Object> boxing = open("thu-boxing", "2026-12-17", "09:00", 60, "Boxeo");
     Map<String, Object> fullBody =
-        open("thu-full-body", "2026-12-17", "17:00", 75, "Gym · Full Body");
+        open("thu-full-body", "2026-12-17", "17:00", 75, "Gimnasio · Cuerpo entero");
     assertThat(list(home, "$.missing")).containsExactly(boxing);
     assertThat(list(home, "$.pending")).isEmpty();
     assertThat(list(home, "$.today")).containsExactly(boxing, fullBody);
@@ -71,7 +71,7 @@ class HomeApiIT {
     String home = home();
 
     assertThat(JsonPath.<Map<String, Object>>read(home, "$.next"))
-        .isEqualTo(open("fri-boxing", "2026-12-18", "09:00", 60, "Boxing"));
+        .isEqualTo(open("fri-boxing", "2026-12-18", "09:00", 60, "Boxeo"));
     assertThat(JsonPath.<String>read(home, "$.today[1].status")).isEqualTo("skipped");
   }
 
@@ -81,22 +81,23 @@ class HomeApiIT {
 
     String home = home();
 
-    Map<String, Object> boxing = open("thu-boxing", "2026-12-17", "09:00", 60, "Boxing");
-    boxing.put("title", "Boxing · Conditioning");
+    Map<String, Object> boxing = open("thu-boxing", "2026-12-17", "09:00", 60, "Boxeo");
+    boxing.put("title", "Boxeo · Acondicionamiento");
     boxing.put("status", "logged");
     boxing.put("effort", 8);
     assertThat(list(home, "$.today")).first().isEqualTo(boxing);
     assertThat(list(home, "$.missing")).isEmpty();
     // Two proposals change Thursday full body; it waits once.
     assertThat(list(home, "$.pending"))
-        .containsExactly(open("thu-full-body", "2026-12-17", "17:00", 75, "Gym · Full Body"));
+        .containsExactly(
+            open("thu-full-body", "2026-12-17", "17:00", 75, "Gimnasio · Cuerpo entero"));
   }
 
   @Test
   void theMinutesOfALoggedSessionAreTheOnesLogged() {
     post(
         "/api/sessions/thu-boxing/2026-12-17/log",
-        "{\"effort\": 3, \"minutes\": 45, \"sessionType\": \"Technique\"}");
+        "{\"effort\": 3, \"minutes\": 45, \"sessionType\": \"Técnica\"}");
 
     assertThat(JsonPath.<Integer>read(home(), "$.today[0].minutes")).isEqualTo(45);
   }
@@ -111,9 +112,9 @@ class HomeApiIT {
             tuple("LOWER_BODY", "", null));
 
     // Monday is a fourth day back: it does not count. Tuesday does.
-    log("mon-boxing/2026-12-14", 9, "Conditioning");
+    log("mon-boxing/2026-12-14", 9, "Acondicionamiento");
     log("tue-boxing/2026-12-15", 8, "Sparring");
-    log("thu-boxing/2026-12-17", 5, "Conditioning");
+    log("thu-boxing/2026-12-17", 5, "Acondicionamiento");
 
     assertThat(JsonPath.<List<Map<String, Object>>>read(home(), "$.recent"))
         .extracting("axis", "level", "session")
@@ -121,12 +122,12 @@ class HomeApiIT {
             tuple(
                 "UPPER_BODY_IMPACT",
                 "hard",
-                Map.of("date", "2026-12-15", "title", "Boxing · Sparring")),
-            tuple("SYSTEMIC", "hard", Map.of("date", "2026-12-15", "title", "Boxing · Sparring")),
+                Map.of("date", "2026-12-15", "title", "Boxeo · Sparring")),
+            tuple("SYSTEMIC", "hard", Map.of("date", "2026-12-15", "title", "Boxeo · Sparring")),
             tuple(
                 "LOWER_BODY",
                 "moderate",
-                Map.of("date", "2026-12-17", "title", "Boxing · Conditioning")));
+                Map.of("date", "2026-12-17", "title", "Boxeo · Acondicionamiento")));
   }
 
   @Test
@@ -136,7 +137,7 @@ class HomeApiIT {
 
     assertThat(JsonPath.<Map<String, Object>>read(home(), "$.recent[0]"))
         .containsEntry("level", "hard")
-        .containsEntry("session", Map.of("date", "2026-12-19", "title", "Gym · Upper"));
+        .containsEntry("session", Map.of("date", "2026-12-19", "title", "Gimnasio · Torso"));
   }
 
   @Test
@@ -145,10 +146,10 @@ class HomeApiIT {
         "/api/sessions/unplanned",
         """
         {"date": "2026-12-17", "time": "08:00", "minutes": 90, "effort": 8,
-         "sessionType": "Boxing:Sparring"}\
+         "sessionType": "Boxeo:Sparring"}\
         """);
 
-    Map<String, Object> sparring = open(null, "2026-12-17", "08:00", 90, "Boxing · Sparring");
+    Map<String, Object> sparring = open(null, "2026-12-17", "08:00", 90, "Boxeo · Sparring");
     sparring.put("status", "logged");
     sparring.put("effort", 8);
     assertThat(list(home(), "$.today")).hasSize(3).first().isEqualTo(sparring);
@@ -178,7 +179,7 @@ class HomeApiIT {
   }
 
   private void logThursdayBoxing() {
-    log("thu-boxing/2026-12-17", 8, "Conditioning");
+    log("thu-boxing/2026-12-17", 8, "Acondicionamiento");
   }
 
   private void log(String occurrence, int effort, @Nullable String type) {

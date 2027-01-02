@@ -95,7 +95,7 @@ function Body({ recent, day }: { recent: Home['recent']; day: string }) {
 /** E.g. "de hoy" or "del martes". */
 const ofDay = (today: string, date: string) => `de ${relativeDay(today, date)}`.replace('de el', 'del')
 
-/** E.g. "Boxing, 9:00" or, on another day, "Boxing, ayer a las 9:00". */
+/** E.g. "Boxeo, 9:00" or, on another day, "Boxeo, ayer a las 9:00". */
 function nameAndTime({ title, date, time }: SessionFact, day: string) {
   const when = date === day ? clock(time) : `${relativeDay(day, date)} a las ${clock(time)}`
   return `${shortTitle(title)}, ${when}`

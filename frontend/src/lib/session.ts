@@ -1,7 +1,7 @@
 // How the screens name a Session, its doses and its address.
 import type { Dose } from '@/api/types'
 
-/** E.g. "Sparring" for "Boxing · Sparring": the names are the Athlete's own (ADR 0010). */
+/** E.g. "Sparring" for "Boxeo · Sparring": the names are the Athlete's own (ADR 0010). */
 export const shortTitle = (title: string | null) =>
   title === null ? 'Un entreno' : title.slice(title.indexOf(' · ') + 1).replace(/^· /, '')
 

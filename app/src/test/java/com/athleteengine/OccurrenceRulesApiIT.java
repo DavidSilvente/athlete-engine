@@ -92,10 +92,12 @@ class OccurrenceRulesApiIT {
     api.accept(THU_FULL_BODY, "EXCHANGE");
 
     String thursday = api.get(THU_FULL_BODY);
-    assertThat(JsonPath.<String>read(thursday, "$.title")).isEqualTo("Gym · Upper");
-    assertThat(JsonPath.<String>read(thursday, "$.exchangedFrom")).isEqualTo("Gym · Full Body");
+    assertThat(JsonPath.<String>read(thursday, "$.title")).isEqualTo("Gimnasio · Torso");
+    assertThat(JsonPath.<String>read(thursday, "$.exchangedFrom"))
+        .isEqualTo("Gimnasio · Cuerpo entero");
     assertThat(dose(THU_FULL_BODY, "Bench press")).isEqualTo("4 × 80%");
-    assertThat(JsonPath.<String>read(api.get(SAT_UPPER), "$.title")).isEqualTo("Gym · Full Body");
+    assertThat(JsonPath.<String>read(api.get(SAT_UPPER), "$.title"))
+        .isEqualTo("Gimnasio · Cuerpo entero");
   }
 
   @ParameterizedTest
@@ -109,10 +111,12 @@ class OccurrenceRulesApiIT {
     assertThat(api.accept(THU_FULL_BODY, firstKey)).hasStatusOk();
     assertThat(api.accept(THU_FULL_BODY, secondKey)).hasStatusOk();
 
-    assertThat(JsonPath.<String>read(api.get(THU_FULL_BODY), "$.title")).isEqualTo("Gym · Upper");
+    assertThat(JsonPath.<String>read(api.get(THU_FULL_BODY), "$.title"))
+        .isEqualTo("Gimnasio · Torso");
     assertThat(dose(THU_FULL_BODY, "Bench press")).isEqualTo("4 × 72%");
     assertThat(levers(THU_FULL_BODY, "forThis")).doesNotContain("EXCHANGE", "CUT_INTENSITY");
-    assertThat(JsonPath.<String>read(api.get(SAT_UPPER), "$.title")).isEqualTo("Gym · Full Body");
+    assertThat(JsonPath.<String>read(api.get(SAT_UPPER), "$.title"))
+        .isEqualTo("Gimnasio · Cuerpo entero");
     assertThat(dose(SAT_UPPER, "Back squat")).isEqualTo("4 × 80%");
   }
 
@@ -130,7 +134,7 @@ class OccurrenceRulesApiIT {
                     "time", "19:00",
                     "minutes", 60,
                     "effort", 8,
-                    "sessionType", "Boxing:Conditioning")))
+                    "sessionType", "Boxeo:Acondicionamiento")))
         .hasStatusOk();
 
     List<Map<String, Object>> cuts =
@@ -138,7 +142,7 @@ class OccurrenceRulesApiIT {
     assertThat(cuts).hasSize(1);
     assertThat(JsonPath.<String>read(cuts, "$[0].key.rule")).isEqualTo("R1_LOWER_BODY_CLASH");
     assertThat(JsonPath.<List<String>>read(cuts, "$[0].sessions[*].title"))
-        .containsExactly("Gym · Full Body");
+        .containsExactly("Gimnasio · Cuerpo entero");
     assertThat(JsonPath.<List<String>>read(cuts, "$[0].to[*].name"))
         .contains("Back squat", "Romanian deadlift");
   }
@@ -207,7 +211,7 @@ class OccurrenceRulesApiIT {
   void aFixedSessionCanBeLoggedWhenItsDisciplineHasNoTypes() {
     jdbc.sql(
             "delete from session_type where discipline_id ="
-                + " (select id from discipline where name = 'Boxing')")
+                + " (select id from discipline where name = 'Boxeo')")
         .update();
     assertThat(JsonPath.<List<String>>read(api.get(THU_BOXING), "$.types")).isEmpty();
 
@@ -219,10 +223,10 @@ class OccurrenceRulesApiIT {
 
   @Test
   void countsTheHardSessionsLoggedBeforeAnUpcomingOne() {
-    assertThat(api.log(THU_BOXING, "Conditioning", 7)).hasStatusOk();
+    assertThat(api.log(THU_BOXING, "Acondicionamiento", 7)).hasStatusOk();
     assertThat(JsonPath.<List<Object>>read(api.get(THU_FULL_BODY), "$.accumulation")).isEmpty();
 
-    assertThat(api.log(MON_BOXING, "Conditioning", 7)).hasStatusOk();
+    assertThat(api.log(MON_BOXING, "Acondicionamiento", 7)).hasStatusOk();
     assertThat(
             JsonPath.<List<Integer>>read(
                 api.get(THU_FULL_BODY), "$.accumulation[?(@.axis == 'LOWER_BODY')].recent"))
@@ -234,7 +238,7 @@ class OccurrenceRulesApiIT {
   }
 
   private void logConditioning() {
-    assertThat(api.log(THU_BOXING, "Conditioning", 8)).hasStatusOk();
+    assertThat(api.log(THU_BOXING, "Acondicionamiento", 8)).hasStatusOk();
   }
 
   /** Logs Thursday boxing as a new type that only loads the lower body. */

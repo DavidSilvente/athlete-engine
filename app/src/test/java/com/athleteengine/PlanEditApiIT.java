@@ -46,8 +46,8 @@ class PlanEditApiIT {
   private static final String EDIT = "/api/plan/edit";
   private static final String REMOVE = "/api/plan/edit/remove";
   private static final String FULL_BODY = "/api/sessions/thu-full-body/2026-12-17";
-  private static final String FIXED = "fixed:Boxing";
-  private static final String PRESCRIBED = "type:3:Gym:Full Body";
+  private static final String FIXED = "fixed:Boxeo";
+  private static final String PRESCRIBED = "type:8:Gimnasio:Cuerpo entero";
 
   @Autowired MockMvcTester mvc;
   @Autowired MovableClock clock;
@@ -84,18 +84,19 @@ class PlanEditApiIT {
     assertThat(base(editor)).isNotEmpty();
     assertThat(JsonPath.<List<Object>>read(editor, "$.sessions"))
         .contains(
-            Map.of("id", "thu-boxing", "day", "THURSDAY", "time", "09:00", "title", "Boxing"),
+            Map.of("id", "thu-boxing", "day", "THURSDAY", "time", "09:00", "title", "Boxeo"),
             Map.of(
                 "id", "thu-full-body",
                 "day", "THURSDAY",
                 "time", "17:00",
-                "title", "Gym · Full Body"));
+                "title", "Gimnasio · Cuerpo entero"));
     Map<String, Object> fixed = new HashMap<>();
     fixed.put("value", FIXED);
-    fixed.put("discipline", "Boxing");
+    fixed.put("discipline", "Boxeo");
     fixed.put("name", null);
     assertThat(JsonPath.<List<Object>>read(editor, "$.choices"))
-        .contains(fixed, Map.of("value", PRESCRIBED, "discipline", "Gym", "name", "Full Body"));
+        .contains(
+            fixed, Map.of("value", PRESCRIBED, "discipline", "Gimnasio", "name", "Cuerpo entero"));
     assertThat(JsonPath.<Object>read(editor, "$.form"))
         .isEqualTo(
             Map.of(
@@ -184,8 +185,8 @@ class PlanEditApiIT {
           minutes; 0; Duration must be a positive whole number of minutes
           choice; ``; Choose a Fixed Discipline or a non-fixed Session type.
           choice; fixed:Unlisted; Choose an existing Discipline
-          choice; type:3:Gym:Unlisted; Choose an existing Session type
-          choice; type:3:Gym:Full Body; A non-fixed Session needs at least one exercise
+          choice; type:8:Gimnasio:Unlisted; Choose an existing Session type
+          choice; type:8:Gimnasio:Cuerpo entero; A non-fixed Session needs at least one exercise
           session; gone; No such planned Session: gone
           base; yesterday; Invalid Plan version. Reload the editor before saving.
           """)
@@ -268,7 +269,7 @@ class PlanEditApiIT {
     assertThat(
             post(
                 "/api/sessions/thu-boxing/2026-12-17/log",
-                "{\"effort\": 8, \"minutes\": 60, \"sessionType\": \"Conditioning\"}"))
+                "{\"effort\": 8, \"minutes\": 60, \"sessionType\": \"Acondicionamiento\"}"))
         .hasStatusOk();
     List<Object> cut =
         JsonPath.read(

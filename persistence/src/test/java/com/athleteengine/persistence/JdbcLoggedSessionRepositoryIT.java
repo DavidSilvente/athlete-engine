@@ -32,9 +32,9 @@ import org.springframework.jdbc.core.simple.JdbcClient;
 @Import({JdbcLoggedSessionRepository.class, JdbcAthleteRepository.class})
 class JdbcLoggedSessionRepositoryIT {
 
-  private static final Discipline BOXING = new Discipline("Boxing");
+  private static final Discipline BOXING = new Discipline("Boxeo");
   private static final SessionType CONDITIONING =
-      new SessionType(BOXING, "Conditioning", new DemandProfile(HIGH, HIGH, MEDIUM));
+      new SessionType(BOXING, "Acondicionamiento", new DemandProfile(HIGH, HIGH, MEDIUM));
   private static final LocalDateTime THURSDAY_9 = LocalDateTime.of(2026, 12, 17, 9, 0);
 
   @Autowired LoggedSessionRepository logs;

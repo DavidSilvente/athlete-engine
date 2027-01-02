@@ -11,7 +11,7 @@ The JSON API the SPA (`/app/`, ADR 0009) uses for the Session loop: Home, a Sess
 | CSRF | Every `POST` sends the value of the `XSRF-TOKEN` cookie in the `X-XSRF-TOKEN` header. A `POST` without it answers `403`. The SPA treats `401` and `403` without a session the same way: go to `/login`. |
 | Request cache | `/api/**` is never saved as the page to return to after sign-in, so signing in never lands on a JSON URL. |
 | Bodies | `application/json`, UTF-8. Dates are ISO `YYYY-MM-DD`, times `HH:mm` in the Athlete's zone. |
-| Display text | The API sends facts: codes, levels, dates, doses. The SPA words them in Spanish (ADR 0010). Only `title` and `name` are text to show as it is: the names the Athlete gave, e.g. `Gym · Full Body`. |
+| Display text | The API sends facts: codes, levels, dates, doses. The SPA words them in Spanish (ADR 0010). Only `title` and `name` are text to show as it is: the names the Athlete gave, e.g. `Gimnasio · Cuerpo entero`. |
 | Writes | A successful write answers `200` with the Session occurrence in its new state, re-evaluated now, so the SPA needs no second request. Every write may change other occurrences, so they also make every other screen of the SPA stale. |
 | Errors | `application/problem+json` (RFC 9457). `detail` says why, in English; the screens of ADR 0010 word it themselves from the status. |
 
@@ -53,19 +53,19 @@ What is next, what waits for the Athlete and how the last three days loaded the 
 {
   "now": "2026-12-17T10:30",
   "recent": [
-    { "axis": "UPPER_BODY_IMPACT", "level": "hard", "session": { "date": "2026-12-15", "title": "Boxing · Sparring" } },
-    { "axis": "SYSTEMIC", "level": "hard", "session": { "date": "2026-12-15", "title": "Boxing · Sparring" } },
+    { "axis": "UPPER_BODY_IMPACT", "level": "hard", "session": { "date": "2026-12-15", "title": "Boxeo · Sparring" } },
+    { "axis": "SYSTEMIC", "level": "hard", "session": { "date": "2026-12-15", "title": "Boxeo · Sparring" } },
     { "axis": "LOWER_BODY", "level": "", "session": null }
   ],
   "missing": [
-    { "sessionId": "thu-boxing", "date": "2026-12-17", "time": "09:00", "minutes": 60, "title": "Boxing", "status": "open", "effort": null }
+    { "sessionId": "thu-boxing", "date": "2026-12-17", "time": "09:00", "minutes": 60, "title": "Boxeo", "status": "open", "effort": null }
   ],
   "pending": [],
   "today": [
-    { "sessionId": "thu-boxing", "date": "2026-12-17", "time": "09:00", "minutes": 60, "title": "Boxing", "status": "open", "effort": null },
-    { "sessionId": "thu-full-body", "date": "2026-12-17", "time": "17:00", "minutes": 75, "title": "Gym · Full Body", "status": "open", "effort": null }
+    { "sessionId": "thu-boxing", "date": "2026-12-17", "time": "09:00", "minutes": 60, "title": "Boxeo", "status": "open", "effort": null },
+    { "sessionId": "thu-full-body", "date": "2026-12-17", "time": "17:00", "minutes": 75, "title": "Gimnasio · Cuerpo entero", "status": "open", "effort": null }
   ],
-  "next": { "sessionId": "thu-full-body", "date": "2026-12-17", "time": "17:00", "minutes": 75, "title": "Gym · Full Body", "status": "open", "effort": null }
+  "next": { "sessionId": "thu-full-body", "date": "2026-12-17", "time": "17:00", "minutes": 75, "title": "Gimnasio · Cuerpo entero", "status": "open", "effort": null }
 }
 ```
 
@@ -102,7 +102,7 @@ One Session occurrence in its current state, re-evaluated now. Stores nothing.
   "date": "2026-12-17",
   "time": "09:00",
   "minutes": 60,
-  "title": "Boxing",
+  "title": "Boxeo",
   "fixed": true,
   "status": "open",
   "canLog": true,
@@ -135,7 +135,7 @@ One Session occurrence in its current state, re-evaluated now. Stores nothing.
 { "axis": "UPPER_BODY_IMPACT", "recent": 2, "previous": 0, "sustained": false }
 ```
 
-An occurrence with a proposal that changes it (`thu-full-body` after logging `thu-boxing` as Conditioning at effort 8; the Exchange proposed alongside is left out):
+An occurrence with a proposal that changes it (`thu-full-body` after logging `thu-boxing` as Acondicionamiento at effort 8; the Exchange proposed alongside is left out):
 
 ```json
 {
@@ -152,7 +152,7 @@ An occurrence with a proposal that changes it (`thu-full-body` after logging `th
           ]
         },
         "sessions": [
-          { "sessionId": "thu-full-body", "date": "2026-12-17", "time": "17:00", "title": "Gym · Full Body" }
+          { "sessionId": "thu-full-body", "date": "2026-12-17", "time": "17:00", "title": "Gimnasio · Cuerpo entero" }
         ],
         "from": [{ "name": "Back squat", "sets": 4, "percent": 80.0, "reserve": null }],
         "to": [{ "name": "Back squat", "sets": 4, "percent": 72.0, "reserve": null }]
@@ -197,7 +197,7 @@ Logs the occurrence. For a Fixed session, either names a listed Session type or 
 ### Request
 
 ```json
-{ "effort": 8, "minutes": 60, "sessionType": "Conditioning" }
+{ "effort": 8, "minutes": 60, "sessionType": "Acondicionamiento" }
 ```
 
 Defining a new Session type (Fixed sessions only):
@@ -219,7 +219,7 @@ Defining a new Session type (Fixed sessions only):
 
 ### 200
 
-The occurrence with `status: "logged"`, e.g. `"log": { "effort": 8, "minutes": 60, "sessionType": "Conditioning" }`.
+The occurrence with `status: "logged"`, e.g. `"log": { "effort": 8, "minutes": 60, "sessionType": "Acondicionamiento" }`.
 
 ### 400, checked in this order
 

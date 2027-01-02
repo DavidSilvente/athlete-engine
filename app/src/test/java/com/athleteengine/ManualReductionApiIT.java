@@ -123,7 +123,8 @@ class ManualReductionApiIT {
     assertThat(remove(choice(0))).hasStatusOk();
 
     String exchanged = api.get(FULL_BODY);
-    assertThat(JsonPath.<String>read(exchanged, "$.exchangedFrom")).isEqualTo("Gym · Full Body");
+    assertThat(JsonPath.<String>read(exchanged, "$.exchangedFrom"))
+        .isEqualTo("Gimnasio · Cuerpo entero");
     assertThat(ApiClient.exercises(exchanged)).startsWith("Bench press: 3 × 80%");
     assertReduced(true);
     String partner = api.get("/api/sessions/sat-upper/2026-12-19");
@@ -179,7 +180,7 @@ class ManualReductionApiIT {
     assertUnadjusted();
     clock.moveTo(AfterThursdayBoxing.NOW.plusSeconds(2));
     editFullBody(
-        "type:3:Gym:Upper",
+        "type:8:Gimnasio:Torso",
         List.of(
             exercise("Bench press", "UPPER_BODY", 4, "PERCENT", 80),
             rir("Barbell row", "UPPER_BODY", 4, 0)));
@@ -240,7 +241,7 @@ class ManualReductionApiIT {
   }
 
   private void editFullBody(List<Map<String, String>> exercises) {
-    editFullBody("type:3:Gym:Full Body", exercises);
+    editFullBody("type:8:Gimnasio:Cuerpo entero", exercises);
   }
 
   /** Saves Thursday 17:00 in the recurring Plan as the Session type {@code choice}. */
@@ -278,7 +279,8 @@ class ManualReductionApiIT {
   }
 
   private void logConditioning() {
-    assertThat(api.log("/api/sessions/thu-boxing/2026-12-17", "Conditioning", 8)).hasStatusOk();
+    assertThat(api.log("/api/sessions/thu-boxing/2026-12-17", "Acondicionamiento", 8))
+        .hasStatusOk();
   }
 
   private MvcTestResult remove(String choice) {

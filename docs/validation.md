@@ -16,7 +16,7 @@ A correct implementation of a wrong rule is still wrong, and passing tests say n
 | Check | Scope |
 |---|---|
 | Engine tests | 416 tests in 19 classes: 183 example-based, 233 property-style cases |
-| Persistence tests | 63 tests against a real PostgreSQL (Testcontainers) |
+| Persistence tests | 68 tests against a real PostgreSQL (Testcontainers) |
 | Application tests | 225 tests against a real PostgreSQL: 218 over HTTP, and 7 that drive the SPA in a phone-sized headless Chromium |
 | SPA tests | 176 component tests (Vitest), plus oxlint |
 | Error Prone, `-Werror` | Every compiler and Error Prone warning fails the build |

@@ -32,7 +32,7 @@ A Session has the fields of a Home one (`sessionId`, `date`, `time`, `minutes`, 
           "date": "2026-12-17",
           "time": "09:00",
           "minutes": 60,
-          "title": "Boxing",
+          "title": "Boxeo",
           "status": "open",
           "effort": null,
           "fixed": true,
@@ -44,7 +44,7 @@ A Session has the fields of a Home one (`sessionId`, `date`, `time`, `minutes`, 
           "date": "2026-12-17",
           "time": "17:00",
           "minutes": 75,
-          "title": "Gym · Full Body",
+          "title": "Gimnasio · Cuerpo entero",
           "status": "open",
           "effort": null,
           "fixed": false,
@@ -70,16 +70,16 @@ The recurring Plan as it is now. Without `session`, `form` is empty (to add a Se
 {
   "base": "2026-12-14T00:00",
   "sessions": [
-    { "id": "thu-boxing", "day": "THURSDAY", "time": "09:00", "title": "Boxing" },
-    { "id": "thu-full-body", "day": "THURSDAY", "time": "17:00", "title": "Gym · Full Body" }
+    { "id": "thu-boxing", "day": "THURSDAY", "time": "09:00", "title": "Boxeo" },
+    { "id": "thu-full-body", "day": "THURSDAY", "time": "17:00", "title": "Gimnasio · Cuerpo entero" }
   ],
   "choices": [
-    { "value": "fixed:Boxing", "discipline": "Boxing", "name": null },
-    { "value": "type:3:Gym:Full Body", "discipline": "Gym", "name": "Full Body" }
+    { "value": "fixed:Boxeo", "discipline": "Boxeo", "name": null },
+    { "value": "type:8:Gimnasio:Cuerpo entero", "discipline": "Gimnasio", "name": "Cuerpo entero" }
   ],
   "form": {
     "session": "thu-full-body",
-    "choice": "type:3:Gym:Full Body",
+    "choice": "type:8:Gimnasio:Cuerpo entero",
     "day": "THURSDAY",
     "time": "17:00",
     "minutes": "75",
@@ -112,7 +112,7 @@ Every field is the **text** the Athlete entered, so that the server can say what
 {
   "base": "2026-12-14T00:00",
   "session": "",
-  "choice": "fixed:Boxing",
+  "choice": "fixed:Boxeo",
   "day": "FRIDAY",
   "time": "13:15",
   "minutes": "42",
