@@ -92,7 +92,7 @@ function WatchOut({ stats: { logFirst, alerts } }: { stats: Stats }) {
 }
 
 const levelTones = {
-  hard: 'bg-warn text-white',
+  hard: 'bg-hard text-primary-foreground',
   moderate: 'bg-warn-soft text-warn',
   '': 'bg-background',
 }
@@ -136,7 +136,7 @@ function WeekHits({ week }: { week: Week }) {
             </tbody>
           </table>
           <div className="text-xs text-muted-foreground">
-            <Legend className="bg-warn">
+            <Legend className="bg-hard">
               {`Hard: effort ${week.hardThreshold}+ on an area rated High`}
             </Legend>
             <Legend className="border border-warn bg-warn-soft">
