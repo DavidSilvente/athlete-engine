@@ -88,8 +88,7 @@ public class UnplannedLogger {
       Optional<String> typeName,
       NewSessionTypeForm newType) {
     UnplannedSessionLog log = entered(athlete, date, time, effort, minutes, typeName, newType);
-    logbook.correctUnplanned(athlete, start, log, LocalDateTime.now(clock));
-    return view(athlete, log.start());
+    return view(logbook.correctUnplanned(athlete, start, log, LocalDateTime.now(clock)));
   }
 
   /**
@@ -98,9 +97,7 @@ public class UnplannedLogger {
    * @throws NoSuchElementException when there is none
    */
   public UnplannedView remove(AthleteId athlete, LocalDateTime start) {
-    UnplannedView removed = view(athlete, start);
-    logbook.removeUnplanned(athlete, start);
-    return removed;
+    return view(logbook.removeUnplanned(athlete, start));
   }
 
   /**
@@ -109,7 +106,10 @@ public class UnplannedLogger {
    * @throws NoSuchElementException when there is none
    */
   public UnplannedView view(AthleteId athlete, LocalDateTime start) {
-    LoggedSession logged = logbook.unplannedSession(athlete, start);
+    return view(logbook.unplannedSession(athlete, start));
+  }
+
+  private static UnplannedView view(LoggedSession logged) {
     Optional<SessionType> type = logged.type();
     return new UnplannedView(
         logged.start().toLocalDate(),
@@ -150,10 +150,11 @@ public class UnplannedLogger {
         .orElseThrow(() -> new IllegalArgumentException("Unknown Session type: " + value));
   }
 
+  /** To the minute, which is what tells one Unplanned session from another. */
   private static LocalDateTime start(Optional<String> date, Optional<String> time) {
     try {
       return LocalDate.parse(date.orElse("").strip())
-          .atTime(LocalTime.parse(time.orElse("").strip()));
+          .atTime(LocalTime.parse(time.orElse("").strip()).truncatedTo(ChronoUnit.MINUTES));
     } catch (DateTimeParseException e) {
       throw new IllegalArgumentException("Enter the date and time it started.", e);
     }

@@ -186,9 +186,10 @@ public final class Logbook {
    * start included, under the same rules as {@link #logUnplanned}. Adjustments already decided stay
    * as they are (ADR 0005).
    *
+   * @return it as it is now
    * @throws NoSuchElementException when none starts in that minute
    */
-  public void correctUnplanned(
+  public LoggedSession correctUnplanned(
       AthleteId athlete, LocalDateTime start, UnplannedSessionLog log, LocalDateTime now) {
     if (log.start().isAfter(now)) {
       throw new IllegalStateException(log.describe() + " has not started yet");
@@ -199,11 +200,12 @@ public final class Logbook {
     if (moved && startingIn(athlete, log.minute()).isPresent()) {
       throw new IllegalArgumentException(alreadyLogged(log));
     }
-    SessionType defined = athletes.defineSessionType(athlete, log.type());
+    LoggedSession corrected = unplanned(log, athletes.defineSessionType(athlete, log.type()));
     try {
-      if (!logs.correctUnplanned(athlete, start, unplanned(log, defined))) {
+      if (!logs.correctUnplanned(athlete, start, corrected)) {
         throw new NoSuchElementException(noUnplanned(start));
       }
+      return corrected;
     } catch (UnplannedSessionConflictException e) {
       throw new IllegalArgumentException(alreadyLogged(log), e);
     }
@@ -213,12 +215,12 @@ public final class Logbook {
    * Deletes the Unplanned session starting in the minute of {@code start}: the Athlete did not do
    * it. Adjustments already decided stay as they are (ADR 0005).
    *
+   * @return what it was when deleted
    * @throws NoSuchElementException when none starts in that minute
    */
-  public void removeUnplanned(AthleteId athlete, LocalDateTime start) {
-    if (!logs.removeUnplanned(athlete, start)) {
-      throw new NoSuchElementException(noUnplanned(start));
-    }
+  public LoggedSession removeUnplanned(AthleteId athlete, LocalDateTime start) {
+    return logs.removeUnplanned(athlete, start)
+        .orElseThrow(() -> new NoSuchElementException(noUnplanned(start)));
   }
 
   /**

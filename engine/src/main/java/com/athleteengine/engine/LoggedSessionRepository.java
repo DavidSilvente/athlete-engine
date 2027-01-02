@@ -2,6 +2,7 @@ package com.athleteengine.engine;
 
 import java.time.LocalDateTime;
 import java.util.List;
+import java.util.Optional;
 
 /** Port: the Sessions an Athlete logged, planned or Unplanned. */
 public interface LoggedSessionRepository {
@@ -44,9 +45,10 @@ public interface LoggedSessionRepository {
   /**
    * Deletes the Unplanned session starting in the minute of {@code start}.
    *
-   * @return false when none starts in that minute
+   * @return it as it was when deleted, read atomically with the delete; empty when none starts in
+   *     that minute
    */
-  boolean removeUnplanned(AthleteId athlete, LocalDateTime start);
+  Optional<LoggedSession> removeUnplanned(AthleteId athlete, LocalDateTime start);
 
   /**
    * The Logged sessions starting from {@code from} (inclusive) to {@code to} (exclusive), by start.

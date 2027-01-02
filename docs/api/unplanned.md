@@ -57,7 +57,7 @@ A blank `sessionType`, and a `newSessionType` whose fields are all blank or abse
 
 ### 200
 
-The body of `GET`, now listing a new Session type. Submitting the same session again also answers `200` and logs it once. Home, occurrences, the priority and the Plan are stale.
+The body of `GET`, now listing a new Session type. The seconds of `time` are dropped. Submitting the same session again also answers `200` and logs it once. Home, occurrences, the priority and the Plan are stale.
 
 ### 400, nothing stored, checked in this order
 
@@ -109,15 +109,19 @@ One Unplanned session. Its start names it, since at most one starts in each minu
 
 No Unplanned session starts in that minute: `No Unplanned session starts at Sun 20 Dec 08:00`.
 
+A `date` not written as `yyyy-MM-dd` is not found either. One that does not exist, or an unreadable `time`, answers `400`.
+
 ## POST /api/sessions/unplanned/{date}/{time}/correct
 
-Replaces that Unplanned session, its start included. The body and the refusals are those of logging one. Adjustments already decided stay as they are (ADR 0005).
+Replaces that Unplanned session, its start included, and answers it as stored. The body and the refusals are those of logging one. Adjustments already decided stay as they are (ADR 0005).
 
 ### 200
 
 The Unplanned session as it is now, like its `GET`, perhaps with another start.
 
-### 404 as for its GET. The input is checked first.
+### 404 as for its GET
+
+The input is checked first, except for a new Session type already defined with another Demand profile.
 
 ## POST /api/sessions/unplanned/{date}/{time}/remove
 
@@ -125,6 +129,6 @@ Deletes that Unplanned session: the Athlete did not do it. No body. Unlike a pla
 
 ### 200
 
-What it was, like its `GET`. Logging those values again undoes it.
+What it was when deleted, like its `GET`. Logging those values again undoes it.
 
 ### 404 as for its GET.

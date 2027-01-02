@@ -211,6 +211,27 @@ class UnplannedApiIT {
   }
 
   @Test
+  void aYearNoSessionCanStartInIsNotFound() {
+    for (String start : List.of("/+999999999-12-31/23:59", "/+300000-01-01/08:00")) {
+      assertThat(mvc.get().uri(UNPLANNED + start).with(user("athlete")))
+          .hasStatus(HttpStatus.NOT_FOUND);
+      assertThat(post(UNPLANNED + start + "/remove", "")).hasStatus(HttpStatus.NOT_FOUND);
+    }
+  }
+
+  @Test
+  void theSecondsOfAStartAreDropped() {
+    Map<String, Object> match = footballMatch();
+    match.put("time", "08:00:30");
+
+    assertThat(logUnplanned(match)).hasStatusOk();
+
+    assertThat(today())
+        .singleElement()
+        .satisfies(it -> assertThat(it).containsEntry("time", "08:00"));
+  }
+
+  @Test
   void aSundayMorningFootballMatchAtEightCutsTheLowerBodySetsOfSundayLower() {
     skip("/api/sessions/sat-upper/2026-12-19");
 

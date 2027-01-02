@@ -25,6 +25,9 @@ import org.springframework.web.bind.annotation.RestController;
 @RequestMapping("/api/sessions/unplanned")
 class UnplannedApiController {
 
+  /** A longer year is one no Session can start in. */
+  private static final String ONE = "/{date:\\d{4}-\\d{2}-\\d{2}}/{time}";
+
   private final AthleteRepository athletes;
   private final UnplannedLogger unplanned;
 
@@ -55,7 +58,7 @@ class UnplannedApiController {
   }
 
   /** The Unplanned session starting then: at most one starts in each minute. */
-  @GetMapping("/{date}/{time}")
+  @GetMapping(ONE)
   UnplannedView one(
       @PathVariable("date") @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate date,
       @PathVariable("time") @DateTimeFormat(iso = DateTimeFormat.ISO.TIME) LocalTime time) {
@@ -63,7 +66,7 @@ class UnplannedApiController {
   }
 
   /** Replaces it, and answers it as it is now: its start may be another. */
-  @PostMapping("/{date}/{time}/correct")
+  @PostMapping(ONE + "/correct")
   UnplannedView correct(
       @PathVariable("date") @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate date,
       @PathVariable("time") @DateTimeFormat(iso = DateTimeFormat.ISO.TIME) LocalTime time,
@@ -80,7 +83,7 @@ class UnplannedApiController {
   }
 
   /** Deletes it, and answers what it was. */
-  @PostMapping("/{date}/{time}/remove")
+  @PostMapping(ONE + "/remove")
   UnplannedView remove(
       @PathVariable("date") @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate date,
       @PathVariable("time") @DateTimeFormat(iso = DateTimeFormat.ISO.TIME) LocalTime time) {

@@ -197,8 +197,8 @@ class JdbcLoggedSessionRepositoryIT {
         .containsExactly(planned, another, corrected);
     assertThat(logs.correctUnplanned(founder, THURSDAY_9, corrected)).isFalse();
 
-    assertThat(logs.removeUnplanned(founder, THURSDAY_9)).isFalse();
-    assertThat(logs.removeUnplanned(founder, THURSDAY_9.plusHours(1))).isTrue();
+    assertThat(logs.removeUnplanned(founder, THURSDAY_9)).isEmpty();
+    assertThat(logs.removeUnplanned(founder, THURSDAY_9.plusHours(1))).contains(corrected);
     assertThat(logs.startedBetween(founder, THURSDAY_9, THURSDAY_9.plusDays(1)))
         .containsExactly(planned, another);
   }

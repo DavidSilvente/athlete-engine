@@ -243,16 +243,32 @@ class LogbookTest {
     logbook.logUnplanned(ATHLETE, SUNDAY_MORNING_MATCH_AT_8, AFTER_SUNDAY_MATCH);
     LocalDateTime eight = SUNDAY_DATE.atTime(8, 0);
 
-    logbook.correctUnplanned(
-        ATHLETE,
-        SUNDAY_DATE.atTime(9, 0),
-        new UnplannedSessionLog(eight, 45, CONDITIONING, 5),
-        AFTER_SUNDAY_MATCH);
+    LoggedSession corrected =
+        logbook.correctUnplanned(
+            ATHLETE,
+            SUNDAY_DATE.atTime(9, 0),
+            new UnplannedSessionLog(eight, 45, CONDITIONING, 5),
+            AFTER_SUNDAY_MATCH);
 
-    assertThat(occurrences.logs)
-        .containsExactly(
+    assertThat(corrected)
+        .isEqualTo(
             new LoggedSession(
                 eight, 45, Optional.of(CONDITIONING), OptionalInt.of(5), Optional.empty()));
+    assertThat(occurrences.logs).containsExactly(corrected);
+  }
+
+  @Test
+  void removingAnUnplannedSessionAnswersWhatItWasWhenDeleted() {
+    logbook.logUnplanned(ATHLETE, SUNDAY_MORNING_MATCH_AT_8, AFTER_SUNDAY_MATCH);
+    LocalDateTime nine = SUNDAY_DATE.atTime(9, 0);
+    LoggedSession corrected =
+        new LoggedSession(nine, 45, Optional.of(CONDITIONING), OptionalInt.of(5), Optional.empty());
+    occurrences.beforeNextWrite(() ->
+        logbook.correctUnplanned(
+            ATHLETE, nine, new UnplannedSessionLog(nine, 45, CONDITIONING, 5), AFTER_SUNDAY_MATCH));
+
+    assertThat(logbook.removeUnplanned(ATHLETE, nine)).isEqualTo(corrected);
+    assertThat(occurrences.logs).isEmpty();
   }
 
   @Test
@@ -1186,9 +1202,12 @@ class LogbookTest {
         }
 
         @Override
-        public boolean removeUnplanned(AthleteId athlete, LocalDateTime start) {
+        public Optional<LoggedSession> removeUnplanned(AthleteId athlete, LocalDateTime start) {
           landConcurrentRequest();
-          return logs.removeIf(log -> isUnplannedIn(log, start));
+          Optional<LoggedSession> logged =
+              logs.stream().filter(log -> isUnplannedIn(log, start)).findFirst();
+          logged.ifPresent(logs::remove);
+          return logged;
         }
 
         @Override
