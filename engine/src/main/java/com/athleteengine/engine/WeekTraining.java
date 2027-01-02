@@ -62,6 +62,11 @@ public record WeekTraining(
     return loadByDiscipline.values().stream().mapToInt(Integer::intValue).sum();
   }
 
+  /** The minutes trained in the week's {@code sessions}. */
+  public int minutes() {
+    return sessions.stream().mapToInt(Done::minutes).sum();
+  }
+
   /**
    * The strongest load on {@code axis} on {@code day}, if any: hard beats moderate, then the
    * highest effort.

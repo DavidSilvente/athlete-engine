@@ -1,8 +1,6 @@
-import type { Cell } from '@/api/stats'
+import type { Level } from '@/api/stats'
 import { cn } from '@/lib/utils'
 import { bodyShapes } from './bodyShapes'
-
-export type Level = Cell['level']
 
 /** How much training loaded each zone: load received, never how recovered it is (ADR 0001). */
 export type Load = { upper: Level; lower: Level; whole: Level }

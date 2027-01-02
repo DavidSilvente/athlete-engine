@@ -1,6 +1,7 @@
 // What the week's areas say about the body, and how to say it in words.
-import type { Area, Axis } from '@/api/stats'
-import type { Level, Load } from '@/components/BodyFigure'
+import type { Area, Axis, Level, Week } from '@/api/stats'
+import type { Load } from '@/components/BodyFigure'
+import { daysBetween } from './time'
 
 export const weekdays = [
   { name: 'Lunes', letter: 'L' },
@@ -26,11 +27,24 @@ const strongest = (levels: Level[]): Level =>
 /** The strongest load each zone took on `days`, as indices from Monday. */
 export function loadOn(areas: Area[], days: number[]): Load {
   const levelOf = (axis: Axis) => {
-    const cells = areas.find((area) => area.axis === axis)?.cells ?? []
-    return strongest(days.map((day) => cells[day]?.level ?? ''))
+    const levels = areas.find((area) => area.axis === axis)?.levels ?? []
+    return strongest(days.map((day) => levels[day] ?? ''))
   }
   return Object.fromEntries(zones.map(({ zone, axis }) => [zone, levelOf(axis)])) as Load
 }
+
+export const allDays = weekdays.map((_, day) => day)
+
+/** The days, from Monday, when some of `areas` took that load. */
+export const daysAt = (level: Level, areas: Area[]) =>
+  allDays.filter((day) => areas.some(({ levels }) => levels[day] === level))
+
+/** The index of the last day the week covers, from Monday. */
+export const todayOf = ({ monday, today }: Week) => daysBetween(monday, today)
+
+/** What the figure of a day shows, in words. */
+export const describeDay = (week: Week, day: number) =>
+  `${weekdays[day].name}: ${day > todayOf(week) ? 'todavía no ha llegado' : describe(loadOn(week.areas, [day]))}`
 
 /** E.g. "tren superior, mucha carga; piernas, algo de carga", or "sin carga". */
 export const describe = (load: Load) =>
@@ -40,7 +54,7 @@ export const describe = (load: Load) =>
     .join('; ') || 'sin carga'
 
 const list = new Intl.ListFormat('es')
-const capitalised = (text: string) => text.charAt(0).toUpperCase() + text.slice(1)
+export const capitalised = (text: string) => text.charAt(0).toUpperCase() + text.slice(1)
 
 /** E.g. "Martes y jueves". */
 export const dayList = (days: number[]) =>

@@ -1,48 +1,12 @@
 import { fireEvent, screen, within } from '@testing-library/react'
 import { expect, test } from 'vitest'
-import type { Axis, Cell, Done, Stats } from '@/api/stats'
+import type { Stats, Week } from '@/api/stats'
 import { mockApi } from '@/test/mockApi'
 import { renderApp } from '@/test/renderApp'
+import { area, idleAreas, stats, week } from '@/test/stats'
 
-const hard: Cell = { effort: '7', level: 'hard' }
-const some: Cell = { effort: '7', level: 'moderate' }
-const none: Cell = { effort: '', level: '' }
-
-const area = (axis: Axis, ...cells: Cell[]) => ({
-  name: axis,
-  axis,
-  cells: [...cells, ...Array<Cell>(7 - cells.length).fill(none)],
-  hard: 0,
-  moderate: 0,
-})
-
-const sessions: Done[] = [
-  { date: '2026-12-21', title: 'Boxing · Technique', minutes: 60, effort: 5 },
-  { date: '2026-12-22', title: 'Boxing · Sparring', minutes: 60, effort: 7 },
-  { date: '2026-12-22', title: 'Gym · Upper', minutes: 75, effort: 3 },
-  { date: '2026-12-24', title: 'Boxing · Conditioning', minutes: 50, effort: 8 },
-]
-
-// Monday technique, Tuesday sparring and upper body, Thursday conditioning.
-const week = {
-  range: '',
-  monday: '2026-12-21',
-  today: '2026-12-24',
-  days: [],
-  areas: [
-    area('UPPER_BODY_IMPACT', none, hard, none, some),
-    area('SYSTEMIC', none, hard, none, hard),
-    area('LOWER_BODY', none, some, none, hard),
-  ],
-  sessions,
-  hardThreshold: 7,
-  hardNote: '',
-  training: {},
-} as unknown as NonNullable<Stats['week']>
-
-const show = (changes: Partial<typeof week> = {}, logFirst: Stats['logFirst'] = null) => {
-  const body: Stats = { logFirst, alerts: [], week: { ...week, ...changes }, earlier: [] }
-  mockApi({ 'GET /api/stats': { body } })
+const show = (changes: Partial<Week> = {}, logFirst: Stats['logFirst'] = null) => {
+  mockApi({ 'GET /api/stats': { body: { ...stats, logFirst, week: { ...week, ...changes } } } })
   renderApp('/app/body')
 }
 const title = () => screen.getByRole('heading', { level: 1 }).textContent
@@ -121,9 +85,9 @@ test('a light day and a day with nothing logged say so', async () => {
 })
 
 test.each([
-  [[hard, none, hard, none], 'Lunes, piernas'],
-  [[none, hard, none, none], 'Lunes, cuerpo entero'],
-])('names a hard day after the zones it hit (%#)', async ([lower, whole], expected) => {
+  ['hard', '', 'Lunes, piernas'],
+  ['', 'hard', 'Lunes, cuerpo entero'],
+] as const)('names a hard day after the zones it hit (%#)', async (lower, whole, expected) => {
   show({
     areas: [area('UPPER_BODY_IMPACT'), area('SYSTEMIC', whole), area('LOWER_BODY', lower)],
   })
@@ -134,15 +98,15 @@ test.each([
   expect(title()).toBe(expected)
 })
 
-test('a week with one hard day, none, or nothing logged', async () => {
+test('a week with one hard day names it', async () => {
   const idle = [area('UPPER_BODY_IMPACT'), area('SYSTEMIC')]
-  show({ areas: [...idle, area('LOWER_BODY', hard)] })
+  show({ areas: [...idle, area('LOWER_BODY', 'hard')] })
   expect(await screen.findByText('El lunes, tu día fuerte')).toBeDefined()
 })
 
 test('a week with no hard day keeps the zones it loaded a little', async () => {
   const idle = [area('UPPER_BODY_IMPACT'), area('SYSTEMIC')]
-  show({ areas: [...idle, area('LOWER_BODY', some)] })
+  show({ areas: [...idle, area('LOWER_BODY', 'moderate')] })
 
   expect(await screen.findByText('Ningún día fuerte por ahora')).toBeDefined()
   expect(rows()).toEqual([
@@ -153,10 +117,7 @@ test('a week with no hard day keeps the zones it loaded a little', async () => {
 })
 
 test('a week with nothing logged says so', async () => {
-  show({
-    sessions: [],
-    areas: [area('UPPER_BODY_IMPACT'), area('SYSTEMIC'), area('LOWER_BODY')],
-  })
+  show({ sessions: [], areas: idleAreas })
 
   expect(await screen.findByText('Aún no has registrado nada esta semana')).toBeDefined()
 })
@@ -179,7 +140,7 @@ test('offers no link when the missing Session cannot be opened', async () => {
 })
 
 test('with no Plan yet it leads to writing one', async () => {
-  mockApi({ 'GET /api/stats': { body: { logFirst: null, alerts: [], week: null, earlier: [] } } })
+  mockApi({ 'GET /api/stats': { body: { logFirst: null, week: null, weeks: [] } } })
   renderApp('/app/body')
 
   expect(await screen.findByText('Todavía no has escrito tu semana.')).toBeDefined()

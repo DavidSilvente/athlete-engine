@@ -1,6 +1,6 @@
 # The screens speak Spanish and show the body, not the engine's numbers
 
-**Status: accepted, in progress.** Mi cuerpo and the tab bar follow it; the other screens move one part at a time and stay in English until then. Extends [ADR 0009](0009-react-spa-over-a-json-api.md).
+**Status: accepted, in progress.** Mi cuerpo, Mi semana and the tab bar follow it; the other screens move one part at a time and stay in English until then. Extends [ADR 0009](0009-react-spa-over-a-json-api.md).
 
 The Athlete could not tell what the app was saying. Screens repeated the engine's own terms and numbers ("effort 8 · load 480", "systemically hard"), which the rules need and a person does not. The SPA now has three places: Hoy (what is next), Mi cuerpo (what training is doing to the body) and Mi semana (what was done and what comes). A figure coloured by zone replaces the numbers.
 

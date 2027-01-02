@@ -1,55 +1,33 @@
 import { useState } from 'react'
-import { Link } from 'react-router'
-import { useStats, type Stats, type Week } from '@/api/stats'
+import type { Week } from '@/api/stats'
 import { BodyFigure } from '@/components/BodyFigure'
-import { Alert, AlertDescription } from '@/components/ui/alert'
-import { Button } from '@/components/ui/button'
+import { MissingLog, Title, WeekScreen, type PlannedStats } from '@/components/week'
 import { feelOf } from '@/lib/effort'
-import { dayList, describe, hardZones, loadOn, weekdays, zones } from '@/lib/load'
+import {
+  allDays,
+  dayList,
+  daysAt,
+  describe,
+  describeDay,
+  hardZones,
+  loadOn,
+  todayOf,
+  weekdays,
+  zones,
+} from '@/lib/load'
+import { daysBetween } from '@/lib/time'
 import { cn } from '@/lib/utils'
 
 export default function BodyPage() {
-  const { data: stats, error } = useStats()
-  return (
-    <div lang="es" className="flex flex-1 flex-col">
-      {stats ? (
-        stats.week ? (
-          <WeekOnTheBody week={stats.week} logFirst={stats.logFirst} />
-        ) : (
-          <NoWeek />
-        )
-      ) : error ? (
-        <Alert variant="destructive">
-          <AlertDescription>{error.message}</AlertDescription>
-        </Alert>
-      ) : (
-        <p>Cargando…</p>
-      )}
-    </div>
-  )
+  return <WeekScreen name="Mi cuerpo">{(stats) => <WeekOnTheBody {...stats} />}</WeekScreen>
 }
-
-function NoWeek() {
-  return (
-    <div className="flex flex-col items-start gap-4">
-      <h1 className={title}>Mi cuerpo</h1>
-      <p className="text-muted-foreground">Todavía no has escrito tu semana.</p>
-      <Button asChild>
-        <Link to="/plan/edit">Escribir mi semana</Link>
-      </Button>
-    </div>
-  )
-}
-
-const title = 'text-3xl leading-[1.12] font-extrabold tracking-tight text-balance'
-const allDays = weekdays.map((_, day) => day)
 
 type Row = { name: string; side: string; note: string }
 
-function WeekOnTheBody({ week, logFirst }: { week: Week; logFirst: Stats['logFirst'] }) {
+function WeekOnTheBody({ week, logFirst }: PlannedStats) {
   /** A day, from Monday, or null for the whole week. */
   const [picked, setPicked] = useState<number | null>(null)
-  const today = daysBetween(week.monday, week.today)
+  const today = todayOf(week)
   const load = loadOn(week.areas, picked === null ? allDays : [picked])
   const { heading, rows } = picked === null ? wholeWeek(week) : oneDay(week, picked)
   const shown = describe(load)
@@ -59,9 +37,7 @@ function WeekOnTheBody({ week, logFirst }: { week: Week; logFirst: Stats['logFir
       <p className="text-muted-foreground">
         Esta semana, hasta el {weekdays[today].name.toLowerCase()}
       </p>
-      <h1 className={title} aria-live="polite">
-        {heading}
-      </h1>
+      <Title live>{heading}</Title>
 
       <div className="my-3 flex justify-center gap-1">
         <BodyFigure load={load} label={`Por delante: ${shown}`} className="h-82 w-40" />
@@ -71,18 +47,16 @@ function WeekOnTheBody({ week, logFirst }: { week: Week; logFirst: Stats['logFir
       <div role="radiogroup" aria-label="Elige un día" className="flex flex-col gap-2.5">
         <div className="-mx-2 grid grid-cols-7 gap-1">
           {weekdays.map(({ name, letter }, day) => {
-            const dayLoad = loadOn(week.areas, [day])
-            const label = `${name}: ${day > today ? 'todavía no ha llegado' : describe(dayLoad)}`
             return (
               <Pick
                 key={name}
-                label={label}
+                label={describeDay(week, day)}
                 checked={picked === day}
                 disabled={day > today}
                 onPick={() => setPicked(day)}
                 className="flex flex-col items-center gap-1 border-transparent py-2 text-sm text-muted-foreground peer-checked:text-foreground peer-disabled:opacity-55"
               >
-                <BodyFigure load={dayLoad} className="h-28 w-full" />
+                <BodyFigure load={loadOn(week.areas, [day])} className="h-28 w-full" />
                 {letter}
               </Pick>
             )
@@ -110,19 +84,7 @@ function WeekOnTheBody({ week, logFirst }: { week: Week; logFirst: Stats['logFir
         </ul>
       )}
 
-      {logFirst && (
-        <div className="mt-4 text-warn">
-          <p>Te falta registrar algún entreno, así que el muñeco está incompleto.</p>
-          {logFirst.sessionId && logFirst.date && (
-            <Link
-              className="inline-flex min-h-11 items-center font-bold underline underline-offset-3"
-              to={`/sessions/${logFirst.sessionId}/${logFirst.date}`}
-            >
-              Registrarlo
-            </Link>
-          )}
-        </div>
-      )}
+      <MissingLog logFirst={logFirst} />
 
       <p className="mt-4 flex gap-4 text-sm text-muted-foreground">
         <Key className="bg-hard">Mucha carga</Key>
@@ -180,13 +142,8 @@ function Key({ className, children }: { className: string; children: string }) {
   )
 }
 
-/** Both are ISO dates, which parse as midnight UTC. */
-const daysBetween = (from: string, to: string) => (Date.parse(to) - Date.parse(from)) / 86_400_000
-
 function wholeWeek({ areas, sessions }: Week): { heading: string; rows: Row[] } {
-  const daysAt = (level: string, of = areas) =>
-    allDays.filter((day) => of.some((area) => area.cells[day].level === level))
-  const hard = daysAt('hard')
+  const hard = daysAt('hard', areas)
   return {
     heading:
       sessions.length === 0

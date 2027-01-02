@@ -104,13 +104,11 @@ class SessionLoopE2EIT {
       screenshot(page, "plan.png");
 
       link(page, "Weekly stats").click();
-      assertThat(heading(page, "How much you trained")).isVisible();
-      assertThat(page.getByText("720").first()).isVisible();
+      assertThat(heading(page, "Semana de tren superior")).isVisible();
+      assertThat(page.getByText("1 h 30").first()).isVisible();
       screenshot(page, "stats.png");
 
-      link(page, "← This week").click();
-      link(page, "← Today").click();
-      link(page, "Priority").click();
+      link(page, "Qué deporte va primero").click();
       assertThat(page.getByLabel("Boxing")).isVisible();
       screenshot(page, "priority.png");
 

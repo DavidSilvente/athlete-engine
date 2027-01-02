@@ -17,8 +17,8 @@ A correct implementation of a wrong rule is still wrong, and passing tests say n
 |---|---|
 | Engine tests | 401 tests in 19 classes: 168 example-based, 233 property-style cases |
 | Persistence tests | 55 tests against a real PostgreSQL (Testcontainers) |
-| Application tests | 205 tests against a real PostgreSQL: 202 over HTTP, and 3 that drive the SPA in a phone-sized headless Chromium |
-| SPA tests | 110 component tests (Vitest), plus oxlint |
+| Application tests | 202 tests against a real PostgreSQL: 199 over HTTP, and 3 that drive the SPA in a phone-sized headless Chromium |
+| SPA tests | 123 component tests (Vitest), plus oxlint |
 | Error Prone, `-Werror` | Every compiler and Error Prone warning fails the build |
 | Spotless | google-java-format on all Java code |
 | `verifyFrameworkFree` | Fails if the `engine` module depends on Spring or another module, test classpath included |
@@ -71,7 +71,7 @@ The full evidence behind each choice is in [`docs/business-rules.md`](business-r
 
 The rules were chosen because they can be audited and corrected, so the evidence that would test them is part of the product:
 
-- **Acceptance rate.** The weekly stats show the share of decided Adjustments the Athlete accepted. A rule whose proposals are consistently rejected is a rule to revisit.
+- **Acceptance rate.** Mi semana shows how many of the decided Adjustments the Athlete accepted, for this week and each earlier one. A rule whose proposals are consistently rejected is a rule to revisit.
 - **Rejection reasons.** A rejection can carry a reason, kept with the decision.
 - **Rule settings.** Every threshold and cut size is stored per Athlete, not hard-coded. There is no screen to edit them yet.
 

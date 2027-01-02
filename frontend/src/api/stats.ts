@@ -1,49 +1,31 @@
-// The shapes of docs/api/stats.md. Display text is shown as the server sends it.
+// The shapes of docs/api/stats.md. The screens word these facts (ADR 0010).
 import { useQuery } from '@tanstack/react-query'
 import { get } from './client'
 import type { Home } from './types'
 
-export type Cell = { effort: string; level: '' | 'hard' | 'moderate' }
-
 export type Axis = 'UPPER_BODY_IMPACT' | 'SYSTEMIC' | 'LOWER_BODY'
+
+export type Level = '' | 'hard' | 'moderate'
+
+/** How much each day loaded an axis, Monday to Sunday. */
+export type Area = { axis: Axis; levels: Level[] }
 
 export type Done = { date: string; title: string; minutes: number; effort: number }
 
-export type Area = { name: string; axis: Axis; cells: Cell[]; hard: number; moderate: number }
+/** `monday` is the week's first day and `today` the last one it covers, as ISO dates. */
+export type Week = { monday: string; today: string; areas: Area[]; sessions: Done[] }
 
-export type Training = {
-  load: string
-  lastWeek: string | null
-  trendLabel: string
-  heights: number[]
-  disciplines: { name: string; load: string; share: number }[]
-  adherence: string | null
-  adherencePercent: string | null
-  acceptance: string | null
-  acceptancePercent: string | null
-}
-
-export type Week = {
-  range: string
-  /** ISO dates: the week's first day and the last one it covers. */
+export type WeekTotal = {
   monday: string
-  today: string
-  days: { letter: string; name: string }[]
-  areas: Area[]
-  sessions: Done[]
-  hardThreshold: number
-  hardNote: string
-  training: Training
+  minutes: number
+  completed: number
+  planned: number
+  accepted: number
+  decided: number
 }
 
-export type EarlierWeek = { monday: string; adherence: string; acceptance: string; load: string }
-
-export type Stats = {
-  logFirst: Home['decision']
-  alerts: { line: string; reason: string; sessionId: string; date: string }[]
-  week: Week | null
-  earlier: EarlierWeek[]
-}
+/** `weeks` go from this one, newest first, back to the first Plan's. */
+export type Stats = { logFirst: Home['decision']; week: Week | null; weeks: WeekTotal[] }
 
 export const useStats = () =>
   useQuery({ queryKey: ['stats'], queryFn: () => get<Stats>('/api/stats') })
