@@ -236,7 +236,11 @@ class SessionLoopE2EIT {
       screenshot(page, "week.png");
 
       link(page, "Añadir entreno el miércoles").click();
-      pick(page, "Gimnasio · Torso");
+      // Not "Gimnasio · Torso y pierna", which contains it.
+      page.getByRole(
+              AriaRole.RADIO,
+              new Page.GetByRoleOptions().setName("Gimnasio · Torso").setExact(true))
+          .click();
       page.getByLabel("Hora", exact()).fill("18:00");
       page.getByLabel("Duración en minutos").fill("una hora");
       button(page, "Guardar").click();
