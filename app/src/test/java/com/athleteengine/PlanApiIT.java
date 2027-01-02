@@ -105,7 +105,7 @@ class PlanApiIT {
     assertThat(JsonPath.<Map<String, Object>>read(plan, "$.days[3].sessions[0]")).isEqualTo(boxing);
     assertThat(JsonPath.<Map<String, Object>>read(plan, "$.days[3].sessions[1]"))
         .containsEntry("time", "17:00")
-        .containsEntry("title", "Gimnasio · Cuerpo entero")
+        .containsEntry("title", "Gimnasio · Torso y pierna")
         .containsEntry("fixed", false);
   }
 
@@ -173,7 +173,7 @@ class PlanApiIT {
     assertThat(JsonPath.<String>read(plan, "$.days[3].sessions[1].change"))
         .isEqualTo(second.isEmpty() ? "proposed" : "changed");
     assertThat(JsonPath.<List<String>>read(plan, "$.days[5].sessions[*].title"))
-        .contains("Gimnasio · Cuerpo entero");
+        .contains("Gimnasio · Torso y pierna");
   }
 
   @Test

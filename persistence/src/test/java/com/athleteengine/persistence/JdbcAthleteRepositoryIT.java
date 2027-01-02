@@ -119,7 +119,7 @@ class JdbcAthleteRepositoryIT {
             new SessionType(BOXING, "Acondicionamiento", new DemandProfile(HIGH, HIGH, MEDIUM)),
             new SessionType(GYM, "Torso (estético)", new DemandProfile(LOW, LOW, HIGH)),
             new SessionType(GYM, "Torso", new DemandProfile(MEDIUM, LOW, HIGH)),
-            new SessionType(GYM, "Cuerpo entero", new DemandProfile(MEDIUM, HIGH, MEDIUM)),
+            new SessionType(GYM, "Torso y pierna", new DemandProfile(MEDIUM, HIGH, MEDIUM)),
             new SessionType(GYM, "Pierna", new DemandProfile(MEDIUM, HIGH, LOW)));
   }
 

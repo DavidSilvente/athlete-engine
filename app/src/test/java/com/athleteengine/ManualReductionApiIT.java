@@ -124,7 +124,7 @@ class ManualReductionApiIT {
 
     String exchanged = api.get(FULL_BODY);
     assertThat(JsonPath.<String>read(exchanged, "$.exchangedFrom"))
-        .isEqualTo("Gimnasio · Cuerpo entero");
+        .isEqualTo("Gimnasio · Torso y pierna");
     assertThat(ApiClient.exercises(exchanged)).startsWith("Bench press: 3 × 80%");
     assertReduced(true);
     String partner = api.get("/api/sessions/sat-upper/2026-12-19");
@@ -241,7 +241,7 @@ class ManualReductionApiIT {
   }
 
   private void editFullBody(List<Map<String, String>> exercises) {
-    editFullBody("type:8:Gimnasio:Cuerpo entero", exercises);
+    editFullBody("type:8:Gimnasio:Torso y pierna", exercises);
   }
 
   /** Saves Thursday 17:00 in the recurring Plan as the Session type {@code choice}. */

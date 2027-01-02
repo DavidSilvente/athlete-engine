@@ -47,7 +47,7 @@ class PlanEditApiIT {
   private static final String REMOVE = "/api/plan/edit/remove";
   private static final String FULL_BODY = "/api/sessions/thu-full-body/2026-12-17";
   private static final String FIXED = "fixed:Boxeo";
-  private static final String PRESCRIBED = "type:8:Gimnasio:Cuerpo entero";
+  private static final String PRESCRIBED = "type:8:Gimnasio:Torso y pierna";
 
   @Autowired MockMvcTester mvc;
   @Autowired MovableClock clock;
@@ -89,14 +89,14 @@ class PlanEditApiIT {
                 "id", "thu-full-body",
                 "day", "THURSDAY",
                 "time", "17:00",
-                "title", "Gimnasio · Cuerpo entero"));
+                "title", "Gimnasio · Torso y pierna"));
     Map<String, Object> fixed = new HashMap<>();
     fixed.put("value", FIXED);
     fixed.put("discipline", "Boxeo");
     fixed.put("name", null);
     assertThat(JsonPath.<List<Object>>read(editor, "$.choices"))
         .contains(
-            fixed, Map.of("value", PRESCRIBED, "discipline", "Gimnasio", "name", "Cuerpo entero"));
+            fixed, Map.of("value", PRESCRIBED, "discipline", "Gimnasio", "name", "Torso y pierna"));
     assertThat(JsonPath.<Object>read(editor, "$.form"))
         .isEqualTo(
             Map.of(
@@ -186,7 +186,7 @@ class PlanEditApiIT {
           choice; ``; Choose a Fixed Discipline or a non-fixed Session type.
           choice; fixed:Unlisted; Choose an existing Discipline
           choice; type:8:Gimnasio:Unlisted; Choose an existing Session type
-          choice; type:8:Gimnasio:Cuerpo entero; A non-fixed Session needs at least one exercise
+          choice; type:8:Gimnasio:Torso y pierna; A non-fixed Session needs at least one exercise
           session; gone; No such planned Session: gone
           base; yesterday; Invalid Plan version. Reload the editor before saving.
           """)

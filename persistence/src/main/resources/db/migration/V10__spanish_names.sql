@@ -13,7 +13,7 @@ from (values ('Boxing', 'Technique',         'Técnica'),
              ('Boxing', 'Conditioning',      'Acondicionamiento'),
              ('Gym',    'Upper (aesthetic)', 'Torso (estético)'),
              ('Gym',    'Upper',             'Torso'),
-             ('Gym',    'Full Body',         'Cuerpo entero'),
+             ('Gym',    'Full Body',         'Torso y pierna'),
              ('Gym',    'Lower',             'Pierna'))
        as n (discipline, english, spanish),
      discipline d

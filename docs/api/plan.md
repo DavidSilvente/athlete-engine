@@ -44,7 +44,7 @@ A Session has the fields of a Home one (`sessionId`, `date`, `time`, `minutes`, 
           "date": "2026-12-17",
           "time": "17:00",
           "minutes": 75,
-          "title": "Gimnasio · Cuerpo entero",
+          "title": "Gimnasio · Torso y pierna",
           "status": "open",
           "effort": null,
           "fixed": false,
@@ -71,15 +71,15 @@ The recurring Plan as it is now. Without `session`, `form` is empty (to add a Se
   "base": "2026-12-14T00:00",
   "sessions": [
     { "id": "thu-boxing", "day": "THURSDAY", "time": "09:00", "title": "Boxeo" },
-    { "id": "thu-full-body", "day": "THURSDAY", "time": "17:00", "title": "Gimnasio · Cuerpo entero" }
+    { "id": "thu-full-body", "day": "THURSDAY", "time": "17:00", "title": "Gimnasio · Torso y pierna" }
   ],
   "choices": [
     { "value": "fixed:Boxeo", "discipline": "Boxeo", "name": null },
-    { "value": "type:8:Gimnasio:Cuerpo entero", "discipline": "Gimnasio", "name": "Cuerpo entero" }
+    { "value": "type:8:Gimnasio:Torso y pierna", "discipline": "Gimnasio", "name": "Torso y pierna" }
   ],
   "form": {
     "session": "thu-full-body",
-    "choice": "type:8:Gimnasio:Cuerpo entero",
+    "choice": "type:8:Gimnasio:Torso y pierna",
     "day": "THURSDAY",
     "time": "17:00",
     "minutes": "75",

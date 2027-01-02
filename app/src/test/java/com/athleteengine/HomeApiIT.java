@@ -57,7 +57,7 @@ class HomeApiIT {
     assertThat(JsonPath.<String>read(home, "$.now")).isEqualTo("2026-12-17T10:30");
     Map<String, Object> boxing = open("thu-boxing", "2026-12-17", "09:00", 60, "Boxeo");
     Map<String, Object> fullBody =
-        open("thu-full-body", "2026-12-17", "17:00", 75, "Gimnasio · Cuerpo entero");
+        open("thu-full-body", "2026-12-17", "17:00", 75, "Gimnasio · Torso y pierna");
     assertThat(list(home, "$.missing")).containsExactly(boxing);
     assertThat(list(home, "$.pending")).isEmpty();
     assertThat(list(home, "$.today")).containsExactly(boxing, fullBody);
@@ -90,7 +90,7 @@ class HomeApiIT {
     // Two proposals change Thursday full body; it waits once.
     assertThat(list(home, "$.pending"))
         .containsExactly(
-            open("thu-full-body", "2026-12-17", "17:00", 75, "Gimnasio · Cuerpo entero"));
+            open("thu-full-body", "2026-12-17", "17:00", 75, "Gimnasio · Torso y pierna"));
   }
 
   @Test

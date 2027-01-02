@@ -125,7 +125,7 @@ class SessionLoopApiIT {
   void showsWhatToLogFirstAndTheSetsThatCanBeRemovedBeforeItStarts() {
     String body = body(THU_FULL_BODY);
 
-    assertThat(read(body, "$.title")).isEqualTo("Gimnasio · Cuerpo entero");
+    assertThat(read(body, "$.title")).isEqualTo("Gimnasio · Torso y pierna");
     assertThat(read(body, "$.canLog")).isEqualTo(false);
     assertThat(read(body, "$.types")).isEqualTo(List.of());
     assertThat(ApiClient.exercises(body)).startsWith("Back squat: 4 × 80%");
@@ -202,7 +202,8 @@ class SessionLoopApiIT {
       Map<String, Object> cut = lever(proposals, "CUT_INTENSITY");
       assertThat(cut.get("sessions"))
           .isEqualTo(
-              List.of(session("thu-full-body", "2026-12-17", "17:00", "Gimnasio · Cuerpo entero")));
+              List.of(
+                  session("thu-full-body", "2026-12-17", "17:00", "Gimnasio · Torso y pierna")));
       assertThat(cut.get("from"))
           .asInstanceOf(InstanceOfAssertFactories.LIST)
           .startsWith(exercise("Back squat", 4, 80.0, null));
@@ -213,7 +214,7 @@ class SessionLoopApiIT {
       assertThat(exchange.get("sessions"))
           .isEqualTo(
               List.of(
-                  session("thu-full-body", "2026-12-17", "17:00", "Gimnasio · Cuerpo entero"),
+                  session("thu-full-body", "2026-12-17", "17:00", "Gimnasio · Torso y pierna"),
                   session("sat-upper", "2026-12-19", "10:00", "Gimnasio · Torso")));
       assertThat(exchange.get("from")).isEqualTo(List.of());
     }
@@ -235,7 +236,7 @@ class SessionLoopApiIT {
         .hasStatusOk();
 
     String exchanged = body(THU_FULL_BODY);
-    assertThat(read(exchanged, "$.exchangedFrom")).isEqualTo("Gimnasio · Cuerpo entero");
+    assertThat(read(exchanged, "$.exchangedFrom")).isEqualTo("Gimnasio · Torso y pierna");
     assertThat(read(exchanged, "$.eased")).isEqualTo(false);
     assertThat(read(exchanged, "$.demand.upperBodyImpact")).isEqualTo("HIGH");
   }

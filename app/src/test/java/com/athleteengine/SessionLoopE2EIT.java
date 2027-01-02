@@ -340,8 +340,8 @@ class SessionLoopE2EIT {
   }
 
   private void removeOneSetOfTodaysSquat(Page page) {
-    link(page, "Luego: Cuerpo entero").click();
-    assertThat(heading(page, "Cuerpo entero")).isVisible();
+    link(page, "Luego: Torso y pierna").click();
+    assertThat(heading(page, "Torso y pierna")).isVisible();
     assertThat(exercise(page, "Back squat")).containsText("4 series al 80");
     screenshot(page, "before.png");
 
@@ -363,7 +363,7 @@ class SessionLoopE2EIT {
   private void skipAndUndo(Page page) {
     button(page, "No lo voy a hacer").click();
 
-    assertThat(heading(page, "Vale, sin Cuerpo entero")).isVisible();
+    assertThat(heading(page, "Vale, sin Torso y pierna")).isVisible();
     screenshot(page, "skipped.png");
 
     page.reload();
@@ -371,7 +371,7 @@ class SessionLoopE2EIT {
     Locator today = page.getByRole(AriaRole.LIST, new Page.GetByRoleOptions().setName("Hoy"));
     assertThat(today).containsText("No hecho");
 
-    today.getByRole(AriaRole.LINK).filter(withText("Cuerpo entero")).click();
+    today.getByRole(AriaRole.LINK).filter(withText("Torso y pierna")).click();
     button(page, "Deshacer").click();
 
     assertThat(exercise(page, "Back squat")).containsText("3 series al 80");

@@ -11,7 +11,7 @@ The JSON API the SPA (`/app/`, ADR 0009) uses for the Session loop: Home, a Sess
 | CSRF | Every `POST` sends the value of the `XSRF-TOKEN` cookie in the `X-XSRF-TOKEN` header. A `POST` without it answers `403`. The SPA treats `401` and `403` without a session the same way: go to `/login`. |
 | Request cache | `/api/**` is never saved as the page to return to after sign-in, so signing in never lands on a JSON URL. |
 | Bodies | `application/json`, UTF-8. Dates are ISO `YYYY-MM-DD`, times `HH:mm` in the Athlete's zone. |
-| Display text | The API sends facts: codes, levels, dates, doses. The SPA words them in Spanish (ADR 0010). Only `title` and `name` are text to show as it is: the names the Athlete gave, e.g. `Gimnasio · Cuerpo entero`. |
+| Display text | The API sends facts: codes, levels, dates, doses. The SPA words them in Spanish (ADR 0010). Only `title` and `name` are text to show as it is: the names the Athlete gave, e.g. `Gimnasio · Torso y pierna`. |
 | Writes | A successful write answers `200` with the Session occurrence in its new state, re-evaluated now, so the SPA needs no second request. Every write may change other occurrences, so they also make every other screen of the SPA stale. |
 | Errors | `application/problem+json` (RFC 9457). `detail` says why, in English; the screens of ADR 0010 word it themselves from the status. |
 
@@ -63,9 +63,9 @@ What is next, what waits for the Athlete and how the last three days loaded the 
   "pending": [],
   "today": [
     { "sessionId": "thu-boxing", "date": "2026-12-17", "time": "09:00", "minutes": 60, "title": "Boxeo", "status": "open", "effort": null },
-    { "sessionId": "thu-full-body", "date": "2026-12-17", "time": "17:00", "minutes": 75, "title": "Gimnasio · Cuerpo entero", "status": "open", "effort": null }
+    { "sessionId": "thu-full-body", "date": "2026-12-17", "time": "17:00", "minutes": 75, "title": "Gimnasio · Torso y pierna", "status": "open", "effort": null }
   ],
-  "next": { "sessionId": "thu-full-body", "date": "2026-12-17", "time": "17:00", "minutes": 75, "title": "Gimnasio · Cuerpo entero", "status": "open", "effort": null }
+  "next": { "sessionId": "thu-full-body", "date": "2026-12-17", "time": "17:00", "minutes": 75, "title": "Gimnasio · Torso y pierna", "status": "open", "effort": null }
 }
 ```
 
@@ -152,7 +152,7 @@ An occurrence with a proposal that changes it (`thu-full-body` after logging `th
           ]
         },
         "sessions": [
-          { "sessionId": "thu-full-body", "date": "2026-12-17", "time": "17:00", "title": "Gimnasio · Cuerpo entero" }
+          { "sessionId": "thu-full-body", "date": "2026-12-17", "time": "17:00", "title": "Gimnasio · Torso y pierna" }
         ],
         "from": [{ "name": "Back squat", "sets": 4, "percent": 80.0, "reserve": null }],
         "to": [{ "name": "Back squat", "sets": 4, "percent": 72.0, "reserve": null }]

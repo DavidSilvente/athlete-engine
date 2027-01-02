@@ -94,10 +94,10 @@ class OccurrenceRulesApiIT {
     String thursday = api.get(THU_FULL_BODY);
     assertThat(JsonPath.<String>read(thursday, "$.title")).isEqualTo("Gimnasio · Torso");
     assertThat(JsonPath.<String>read(thursday, "$.exchangedFrom"))
-        .isEqualTo("Gimnasio · Cuerpo entero");
+        .isEqualTo("Gimnasio · Torso y pierna");
     assertThat(dose(THU_FULL_BODY, "Bench press")).isEqualTo("4 × 80%");
     assertThat(JsonPath.<String>read(api.get(SAT_UPPER), "$.title"))
-        .isEqualTo("Gimnasio · Cuerpo entero");
+        .isEqualTo("Gimnasio · Torso y pierna");
   }
 
   @ParameterizedTest
@@ -116,7 +116,7 @@ class OccurrenceRulesApiIT {
     assertThat(dose(THU_FULL_BODY, "Bench press")).isEqualTo("4 × 72%");
     assertThat(levers(THU_FULL_BODY, "forThis")).doesNotContain("EXCHANGE", "CUT_INTENSITY");
     assertThat(JsonPath.<String>read(api.get(SAT_UPPER), "$.title"))
-        .isEqualTo("Gimnasio · Cuerpo entero");
+        .isEqualTo("Gimnasio · Torso y pierna");
     assertThat(dose(SAT_UPPER, "Back squat")).isEqualTo("4 × 80%");
   }
 
@@ -142,7 +142,7 @@ class OccurrenceRulesApiIT {
     assertThat(cuts).hasSize(1);
     assertThat(JsonPath.<String>read(cuts, "$[0].key.rule")).isEqualTo("R1_LOWER_BODY_CLASH");
     assertThat(JsonPath.<List<String>>read(cuts, "$[0].sessions[*].title"))
-        .containsExactly("Gimnasio · Cuerpo entero");
+        .containsExactly("Gimnasio · Torso y pierna");
     assertThat(JsonPath.<List<String>>read(cuts, "$[0].to[*].name"))
         .contains("Back squat", "Romanian deadlift");
   }

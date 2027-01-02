@@ -54,7 +54,7 @@ class SpanishNamesMigrationIT {
             "Boxeo · Acondicionamiento",
             "Gimnasio · Torso (estético)",
             "Gimnasio · Torso",
-            "Gimnasio · Cuerpo entero",
+            "Gimnasio · Torso y pierna",
             "Gimnasio · Pierna");
   }
 
@@ -87,7 +87,7 @@ class SpanishNamesMigrationIT {
                 select t.name from planned_session p join session_type t on t.id = p.session_type_id
                 where p.session_id = 'thu-full-body'
                 """))
-        .isEqualTo("Cuerpo entero");
+        .isEqualTo("Torso y pierna");
   }
 
   @Test
@@ -131,7 +131,7 @@ class SpanishNamesMigrationIT {
 
     assertThat(removed())
         .containsOnly(
-            entry("2026-12-17", choice("2026-12-17", "", "Gimnasio\0Cuerpo entero", exercise)),
+            entry("2026-12-17", choice("2026-12-17", "", "Gimnasio\0Torso y pierna", exercise)),
             entry(
                 "2026-12-24",
                 choice("2026-12-24", AFTER_A_CUT, "Gimnasio\0Torso (estético)", exercise)),
