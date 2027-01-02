@@ -15,10 +15,10 @@ A correct implementation of a wrong rule is still wrong, and passing tests say n
 
 | Check | Scope |
 |---|---|
-| Engine tests | 400 tests in 19 classes: 167 example-based, 233 property-style cases |
+| Engine tests | 401 tests in 19 classes: 168 example-based, 233 property-style cases |
 | Persistence tests | 55 tests against a real PostgreSQL (Testcontainers) |
-| Application tests | 204 tests against a real PostgreSQL: 201 over HTTP, and 3 that drive the SPA in a phone-sized headless Chromium |
-| SPA tests | 84 component tests (Vitest), plus oxlint |
+| Application tests | 205 tests against a real PostgreSQL: 202 over HTTP, and 3 that drive the SPA in a phone-sized headless Chromium |
+| SPA tests | 110 component tests (Vitest), plus oxlint |
 | Error Prone, `-Werror` | Every compiler and Error Prone warning fails the build |
 | Spotless | google-java-format on all Java code |
 | `verifyFrameworkFree` | Fails if the `engine` module depends on Spring or another module, test classpath included |

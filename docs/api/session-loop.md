@@ -11,7 +11,7 @@ The JSON API the SPA (`/app/`, ADR 0009) uses for the Session loop: Home, a Sess
 | CSRF | Every `POST` sends the value of the `XSRF-TOKEN` cookie in the `X-XSRF-TOKEN` header. A `POST` without it answers `403`. The SPA treats `401` and `403` without a session the same way: go to `/login`. |
 | Request cache | `/api/**` is never saved as the page to return to after sign-in, so signing in never lands on a JSON URL. |
 | Bodies | `application/json`, UTF-8. Dates are ISO `YYYY-MM-DD`, times `HH:mm` in the Athlete's zone. |
-| Display text | Fields named `day`, `title`, `label`, `headline`, `reason`, `logged`, `change`, `dose` are English text the server formats (`Labels`). The SPA shows them as they are and never rebuilds them. |
+| Display text | Fields named `day`, `title`, `label`, `headline`, `reason`, `logged`, `change`, `dose` are English text the server formats (`Labels`). The SPA shows them as they are and never rebuilds them. The screens of ADR 0010 word the facts themselves and do not read these fields. |
 | Writes | A successful write answers `200` with the Session occurrence in its new state, re-evaluated now, so the SPA needs no second request. Writes that may change other occurrences (log, skip, accept, reject, remove one set) also make the SPA's Home stale. |
 | Errors | `application/problem+json` (RFC 9457). `detail` is the message for the Athlete. |
 

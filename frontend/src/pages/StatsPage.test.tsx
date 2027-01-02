@@ -8,12 +8,16 @@ const empty = { effort: '', level: '' } as const
 
 const week: NonNullable<Stats['week']> = {
   range: 'Week of Mon 21 Dec · up to Thu 24 Dec',
+  monday: '2026-12-21',
+  today: '2026-12-24',
+  sessions: [],
   days: ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'].map(
     (name) => ({ letter: name[0], name }),
   ),
   areas: [
     {
       name: 'Systemic',
+      axis: 'SYSTEMIC',
       cells: [
         { effort: '9', level: 'hard' },
         { effort: '6', level: 'moderate' },

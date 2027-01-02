@@ -133,6 +133,17 @@ class SessionLoopE2EIT {
           .click();
       page.waitForURL("**/app/plan#2026-12-20");
       assertThat(heading(page, "Sun 20 Dec")).isInViewport();
+
+      link(page, "Mi cuerpo").click();
+      assertThat(heading(page, "El jueves, tu día fuerte")).isVisible();
+      screenshot(page, "body.png");
+      // The input lies over its figure, so this is the tap of a finger on the day.
+      page.getByRole(AriaRole.RADIO, new Page.GetByRoleOptions().setName("Jueves: tren superior"))
+          .click();
+      assertThat(heading(page, "Jueves, tren superior")).isVisible();
+      assertThat(page.getByText("Boxing · Sparring")).isVisible();
+      assertThat(page.getByText("A tope")).isVisible();
+      screenshot(page, "body-day.png");
     }
   }
 

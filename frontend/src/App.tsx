@@ -1,6 +1,8 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { useState } from 'react'
 import { Route, Routes } from 'react-router'
+import { TabBar } from '@/components/TabBar'
+import BodyPage from '@/pages/BodyPage'
 import HomePage from '@/pages/HomePage'
 import OccurrencePage from '@/pages/OccurrencePage'
 import StatsPage from '@/pages/StatsPage'
@@ -15,10 +17,11 @@ export default function App() {
   )
   return (
     <QueryClientProvider client={queryClient}>
-      <main className="mx-auto flex min-h-dvh max-w-[40rem] flex-col gap-4 px-4.5 pt-5 pb-10">
+      <main className="mx-auto flex min-h-dvh max-w-[40rem] flex-col gap-4 px-5 pt-6 pb-28">
         <Routes>
           <Route path="/" element={<HomePage />} />
           <Route path="/sessions/:sessionId/:date" element={<OccurrencePage />} />
+          <Route path="/body" element={<BodyPage />} />
           <Route path="/stats" element={<StatsPage />} />
           <Route path="/priority" element={<PriorityPage />} />
           <Route path="/sessions/unplanned" element={<UnplannedPage />} />
@@ -26,6 +29,7 @@ export default function App() {
           <Route path="/plan/edit" element={<PlanEditPage />} />
         </Routes>
       </main>
+      <TabBar />
     </QueryClientProvider>
   )
 }

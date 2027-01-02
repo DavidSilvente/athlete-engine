@@ -1,6 +1,6 @@
 # Weekly stats API
 
-`GET /api/stats`, used by the SPA's `/app/stats` (ADR 0009). `StatsViews` builds it. Authentication, bodies, display text and errors follow [session-loop.md](session-loop.md#conventions). It only reads: signed out it answers `401`.
+`GET /api/stats`, used by the SPA's `/app/stats` and `/app/body` (ADR 0009, ADR 0010). `StatsViews` builds it. Authentication, bodies, display text and errors follow [session-loop.md](session-loop.md#conventions). It only reads: signed out it answers `401`.
 
 ## Fields
 
