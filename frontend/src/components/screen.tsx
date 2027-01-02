@@ -49,6 +49,15 @@ export function Back({ fallback = '/' }: { fallback?: string }) {
   )
 }
 
+/** To the screen this one hangs from, which `children` names. */
+export function Up({ to, children }: { to: string; children: string }) {
+  return (
+    <Link to={to} aria-label={`Volver a ${children}`} className={backLink}>
+      <span aria-hidden="true">‹</span> {children}
+    </Link>
+  )
+}
+
 /** What a refusal means, by its status, where it says more than the usual. */
 export type ProblemTexts = Partial<Record<number, string>>
 

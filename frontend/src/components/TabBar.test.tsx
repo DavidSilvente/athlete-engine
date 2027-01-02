@@ -40,7 +40,12 @@ test.each([
   expect(current()).toEqual([tab])
 })
 
-test.each(['/app/sessions/unplanned', '/app/sessions/thu-boxing/2026-12-17'])(
+test.each([
+  '/app/sessions/unplanned',
+  '/app/sessions/thu-boxing/2026-12-17',
+  '/app/plan/edit?session=thu-boxing',
+  '/app/plan/edit?day=MONDAY',
+])(
   '%s is a step to finish, so it has no tabs',
   (path) => {
     mockApi({})

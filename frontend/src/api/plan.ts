@@ -1,17 +1,26 @@
-// The shapes of docs/api/plan.md. Display text is shown as the server sends it.
+// The shapes of docs/api/plan.md. The screens word these facts (ADR 0010).
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { get, post } from './client'
-import type { Day } from './types'
+import type { Dose, SessionFact } from './types'
 
-export type Plan = { today: string; days: Day[] }
+/** `change` says whether an Adjustment of it waits for an answer, or an accepted one changed it. */
+export type PlanSession = SessionFact & {
+  fixed: boolean
+  change: '' | 'proposed' | 'changed'
+  prescription: Dose[]
+}
 
-export type Option = { value: string; label: string }
+export type Plan = { today: string; days: { date: string; sessions: PlanSession[] }[] }
 
+/** A Session kind to choose: Fixed in its Discipline when it has no `name`. */
+export type Choice = { value: string; discipline: string; name: string | null }
+
+/** Every field is the text entered; `region` and `intensityKind` are empty until chosen. */
 export type ExerciseFields = {
   name: string
-  region: string
+  region: '' | 'UPPER_BODY' | 'LOWER_BODY'
   sets: string
-  intensityKind: string
+  intensityKind: '' | 'RIR' | 'PERCENT'
   intensity: string
 }
 
@@ -26,11 +35,8 @@ export type PlanForm = {
 
 export type Editor = {
   base: string
-  sessions: { id: string; label: string }[]
-  choices: Option[]
-  days: Option[]
-  regions: Option[]
-  intensityKinds: Option[]
+  sessions: { id: string; day: string; time: string; title: string }[]
+  choices: Choice[]
   form: PlanForm
 }
 

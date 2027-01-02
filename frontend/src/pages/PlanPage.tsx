@@ -1,11 +1,14 @@
 import { useEffect } from 'react'
 import { Link, useLocation } from 'react-router'
-import { usePlan } from '@/api/plan'
-import { Chip, DaySessions } from '@/components/day'
-import { Alert, AlertDescription } from '@/components/ui/alert'
+import { usePlan, type Plan, type PlanSession } from '@/api/plan'
+import { Back, Cta, Problem, Screen, textLink, Title } from '@/components/screen'
+import { feelOf } from '@/lib/effort'
+import { sessionPath, shortTitle, unplannedPath } from '@/lib/session'
+import { capitalised, clock, fullDay, weekRange } from '@/lib/time'
+import { cn } from '@/lib/utils'
+import Doses from './session/Doses'
 
-const link = 'inline-flex min-h-11 items-center font-bold text-primary'
-
+/** This week's Plan, day by day: what was done of it and what is left. */
 export default function PlanPage() {
   const { data: plan, error } = usePlan()
   const { hash, key } = useLocation()
@@ -17,52 +20,100 @@ export default function PlanPage() {
   }, [loaded, hash, key])
 
   return (
+    <Screen>
+      <Back />
+      <Title>Tu semana</Title>
+      {plan ? <Days {...plan} /> : error ? <Problem error={error} /> : <p>Cargando…</p>}
+    </Screen>
+  )
+}
+
+function Days({ today, days }: Plan) {
+  return (
     <>
-      <Link className={`${link} self-start`} to="/">
-        ← Today
+      <p className="text-muted-foreground">{capitalised(weekRange(days[0].date))}</p>
+      {days.map(({ date, sessions }) => (
+        <section
+          key={date}
+          id={date}
+          aria-current={date === today ? 'date' : undefined}
+          className="mt-6 scroll-mt-4"
+        >
+          <div className="flex items-center justify-between gap-3">
+            <h2 className={cn('text-lg font-bold', date < today && 'text-muted-foreground')}>
+              {fullDay(date)}
+            </h2>
+            {date === today && (
+              <span className="rounded-full bg-foreground px-3 py-0.5 text-sm font-bold text-background">
+                Hoy
+              </span>
+            )}
+          </div>
+          {sessions.length === 0 ? (
+            <p className="mt-1 text-muted-foreground">Descanso</p>
+          ) : (
+            <ul className="mt-2 flex flex-col gap-2">
+              {sessions.map((session) => (
+                <Session
+                  key={`${session.sessionId} ${session.time}`}
+                  session={session}
+                  past={date < today}
+                />
+              ))}
+            </ul>
+          )}
+        </section>
+      ))}
+
+      <Cta asChild quiet className="mt-8">
+        <Link to="/plan/edit">Editar mi semana tipo</Link>
+      </Cta>
+      <Link to="/sessions/unplanned" className={cn(textLink, 'mt-2 self-center')}>
+        He entrenado otra cosa
       </Link>
-      <h1 className="text-[1.625rem] leading-tight font-bold">This week</h1>
-      <nav aria-label="More" className="flex flex-wrap gap-x-5">
-        <Link className={link} to="/plan/edit">
-          Edit recurring Plan
-        </Link>
-        <Link className={link} to="/stats">
-          Weekly stats
-        </Link>
-        <Link className={link} to="/sessions/unplanned">
-          Log an Unplanned session
-        </Link>
-      </nav>
-      {!plan ? (
-        error ? (
-          <Alert variant="destructive">
-            <AlertDescription>{error.message}</AlertDescription>
-          </Alert>
-        ) : (
-          <p>Loading…</p>
-        )
-      ) : (
-        plan.days.map((day) => {
-          const today = day.date === plan.today
-          return (
-            <section
-              key={day.date}
-              id={day.date}
-              aria-current={today ? 'date' : undefined}
-              className="flex scroll-mt-4 flex-col gap-2.5"
-            >
-              <div className="mt-2 flex items-center justify-between gap-3">
-                <h2 className="text-[1.05rem] font-bold">{day.label}</h2>
-                {today && <Chip label="Today" />}
-              </div>
-              {day.sessions.length === 0 && day.unplanned.length === 0 && (
-                <p className="text-muted-foreground">Rest</p>
-              )}
-              <DaySessions day={day} full />
-            </section>
-          )
-        })
-      )}
     </>
   )
+}
+
+function Session({ session, past }: { session: PlanSession; past: boolean }) {
+  const { sessionId, date, time, minutes, title, fixed, prescription } = session
+  const { word, tone } = state(session, past)
+  return (
+    <li className="rounded-2xl bg-card px-4">
+      <Link
+        to={sessionId ? sessionPath({ sessionId, date }) : unplannedPath({ date, time })}
+        className="flex min-h-16 items-center justify-between gap-3 py-2"
+      >
+        <span>
+          <b className="block">{shortTitle(title)}</b>{' '}
+          <span className="text-muted-foreground tabular-nums">
+            {`${clock(time)} · ${minutes} min${fixed ? ' · a hora fija' : ''}`}
+          </span>
+        </span>{' '}
+        <span className="flex shrink-0 items-center gap-2">
+          <span className={cn('font-semibold', tone)}>{word}</span>
+          <span aria-hidden="true" className="text-muted-foreground">
+            ›
+          </span>
+        </span>
+      </Link>
+      {prescription.length > 0 && (
+        <details className="border-t">
+          <summary className="min-h-11 cursor-pointer content-center text-muted-foreground">
+            Ver los ejercicios
+          </summary>
+          <Doses doses={prescription} />
+        </details>
+      )}
+    </li>
+  )
+}
+
+/** Where the Session stands, when there is something to say of it. */
+function state({ status, effort, change }: PlanSession, past: boolean) {
+  if (status === 'logged') return { word: effort === null ? 'A medias' : feelOf(effort) }
+  if (status === 'skipped') return { word: 'No hecho', tone: 'text-muted-foreground' }
+  if (past) return { word: 'Sin apuntar', tone: 'text-warn' }
+  if (change === 'proposed') return { word: 'Por decidir', tone: 'text-warn' }
+  return { word: change === 'changed' ? 'Cambiado' : '', tone: 'text-muted-foreground' }
 }

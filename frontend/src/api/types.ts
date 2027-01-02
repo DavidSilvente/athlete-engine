@@ -1,31 +1,5 @@
-// The shapes of docs/api/session-loop.md. Hoy and the Session screens word these facts (ADR 0010);
-// this week's Plan still shows the text the server sends.
+// The shapes of docs/api/session-loop.md. The screens word these facts (ADR 0010).
 import type { Axis, Level as LoadLevel } from './stats'
-
-export type Exercise = { name: string; dose: string }
-
-export type SessionSummary = {
-  sessionId: string
-  date: string
-  time: string
-  minutes: number
-  title: string
-  badge: string
-  fixed: boolean
-  status: '' | 'Logged' | 'Skipped'
-  chip: string
-  logged: string | null
-  exercises: Exercise[]
-}
-
-export type UnplannedSummary = { time: string; title: string; minutes: number; logged: string }
-
-export type Day = {
-  date: string
-  label: string
-  sessions: SessionSummary[]
-  unplanned: UnplannedSummary[]
-}
 
 /** One Session, done or to do; `sessionId` is null for an Unplanned one. */
 export type SessionFact = {

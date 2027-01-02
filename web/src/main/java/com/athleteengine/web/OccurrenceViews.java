@@ -107,10 +107,6 @@ public class OccurrenceViews {
     var planned = occurrence.planned();
     Optional<PrescribedSession> prescribed =
         planned instanceof PrescribedSession session ? Optional.of(session) : Optional.empty();
-    Optional<Prescription> prescription =
-        effective
-            .map(SessionContent::prescription)
-            .or(() -> prescribed.map(PrescribedSession::prescription));
     Optional<SessionType> exchangedFrom =
         prescribed
             .map(PrescribedSession::type)
@@ -132,7 +128,7 @@ public class OccurrenceViews {
                     logged.minutes(),
                     logged.type().map(SessionType::name).orElse(null)))
             .orElse(null),
-        prescription.map(OccurrenceViews::exercises).orElse(List.of()),
+        prescription(planned, effective),
         exchangedFrom.map(SessionType::displayName).orElse(null),
         exchangedFrom.isEmpty() && change(planned, effective).isPresent());
   }
@@ -141,6 +137,19 @@ public class OccurrenceViews {
     var profile = type.demandProfile();
     return new DemandView(
         profile.upperBodyImpact().name(), profile.lowerBody().name(), profile.systemic().name());
+  }
+
+  /** The doses of an occurrence as it will be done: its Effective content's, or the Plan's. */
+  static List<ExerciseFact> prescription(
+      PlannedSession planned, Optional<SessionContent> effective) {
+    return effective
+        .map(SessionContent::prescription)
+        .or(() ->
+            planned instanceof PrescribedSession prescribed
+                ? Optional.of(prescribed.prescription())
+                : Optional.empty())
+        .map(OccurrenceViews::exercises)
+        .orElse(List.of());
   }
 
   private static List<ExerciseFact> exercises(Prescription prescription) {

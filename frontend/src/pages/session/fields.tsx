@@ -1,6 +1,7 @@
 // What the Athlete says of any Session: how it felt and how long it took.
 import { BodyFigure, type Load } from '@/components/BodyFigure'
 import { Pick } from '@/components/Pick'
+import { Stepper } from '@/components/Stepper'
 import { feelOf, feels } from '@/lib/effort'
 import { describe } from '@/lib/load'
 
@@ -49,39 +50,15 @@ export function Minutes({
   return (
     <fieldset>
       <legend className="mb-2 font-bold">¿Cuánto ha durado?</legend>
-      <div className="grid grid-cols-[3.5rem_1fr_3.5rem] items-center gap-2 text-center">
-        <Step label="5 minutos menos" onStep={() => onMinutes(Math.max(5, minutes - 5))}>
-          −
-        </Step>
-        <output aria-live="polite" className="text-2xl font-bold tabular-nums">
-          {minutes} min
-        </output>
-        <Step label="5 minutos más" onStep={() => onMinutes(minutes + 5)}>
-          +
-        </Step>
-      </div>
+      <Stepper
+        less="5 minutos menos"
+        more="5 minutos más"
+        onLess={() => onMinutes(Math.max(5, minutes - 5))}
+        onMore={() => onMinutes(minutes + 5)}
+      >
+        {minutes} min
+      </Stepper>
     </fieldset>
-  )
-}
-
-function Step({
-  label,
-  onStep,
-  children,
-}: {
-  label: string
-  onStep: () => void
-  children: string
-}) {
-  return (
-    <button
-      type="button"
-      aria-label={label}
-      onClick={onStep}
-      className="min-h-14 rounded-2xl bg-card text-2xl font-bold"
-    >
-      {children}
-    </button>
   )
 }
 

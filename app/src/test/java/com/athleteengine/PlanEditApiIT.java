@@ -80,28 +80,22 @@ class PlanEditApiIT {
     String editor = body(EDIT);
 
     assertThat(JsonPath.<Map<String, Object>>read(editor, "$"))
-        .containsOnlyKeys(
-            "base", "sessions", "choices", "days", "regions", "intensityKinds", "form");
+        .containsOnlyKeys("base", "sessions", "choices", "form");
     assertThat(base(editor)).isNotEmpty();
     assertThat(JsonPath.<List<Object>>read(editor, "$.sessions"))
         .contains(
-            Map.of("id", "thu-boxing", "label", "Thursday 09:00 · Boxing"),
-            Map.of("id", "thu-full-body", "label", "Thursday 17:00 · Gym · Full Body"));
+            Map.of("id", "thu-boxing", "day", "THURSDAY", "time", "09:00", "title", "Boxing"),
+            Map.of(
+                "id", "thu-full-body",
+                "day", "THURSDAY",
+                "time", "17:00",
+                "title", "Gym · Full Body"));
+    Map<String, Object> fixed = new HashMap<>();
+    fixed.put("value", FIXED);
+    fixed.put("discipline", "Boxing");
+    fixed.put("name", null);
     assertThat(JsonPath.<List<Object>>read(editor, "$.choices"))
-        .contains(
-            Map.of("value", FIXED, "label", "Fixed · Boxing"),
-            Map.of("value", PRESCRIBED, "label", "Non-fixed · Gym · Full Body"));
-    assertThat(JsonPath.<List<Object>>read(editor, "$.days"))
-        .hasSize(7)
-        .startsWith(Map.of("value", "MONDAY", "label", "Monday"));
-    assertThat(JsonPath.<List<Object>>read(editor, "$.regions"))
-        .containsExactly(
-            Map.of("value", "LOWER_BODY", "label", "Lower body"),
-            Map.of("value", "UPPER_BODY", "label", "Upper body"));
-    assertThat(JsonPath.<List<Object>>read(editor, "$.intensityKinds"))
-        .containsExactly(
-            Map.of("value", "RIR", "label", "RIR (reps in reserve)"),
-            Map.of("value", "PERCENT", "label", "% 1RM"));
+        .contains(fixed, Map.of("value", PRESCRIBED, "discipline", "Gym", "name", "Full Body"));
     assertThat(JsonPath.<Object>read(editor, "$.form"))
         .isEqualTo(
             Map.of(
@@ -143,7 +137,7 @@ class PlanEditApiIT {
     assertThat(added).hasStatusOk();
     assertThat(JsonPath.<String>read(text(added), "$.form.choice")).isEmpty();
     List<String> ids =
-        JsonPath.read(text(added), "$.sessions[?(@.label == 'Friday 13:15 · Boxing')].id");
+        JsonPath.read(text(added), "$.sessions[?(@.day == 'FRIDAY' && @.time == '13:15')].id");
     assertThat(ids).hasSize(1);
     String id = ids.getFirst();
     String url = EDIT + "?session=" + id;
@@ -301,9 +295,11 @@ class PlanEditApiIT {
     assertThat(JsonPath.<List<String>>read(text(removed), "$.sessions[*].id"))
         .doesNotContain("thu-full-body");
     assertAdjustedSquat(body(FULL_BODY), "$");
-    assertAdjustedSquat(body("/api/plan"), "$.days[3].sessions[1]");
-    assertThat(JsonPath.<String>read(body("/api/plan"), "$.days[3].sessions[0].status"))
-        .isEqualTo("Logged");
+    String plan = body("/api/plan");
+    assertThat(JsonPath.<Map<String, Object>>read(plan, "$.days[3].sessions[1].prescription[0]"))
+        .containsEntry("name", "New squat")
+        .containsEntry("percent", 81.0);
+    assertThat(JsonPath.<String>read(plan, "$.days[3].sessions[0].status")).isEqualTo("logged");
     assertThat(get("/api/sessions/thu-full-body/2026-12-24")).hasStatus(HttpStatus.NOT_FOUND);
     assertVersions(3);
   }

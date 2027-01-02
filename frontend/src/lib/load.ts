@@ -5,14 +5,15 @@ import type { Load } from '@/components/BodyFigure'
 import { feltHard } from './effort'
 import { capitalised, daysBetween } from './time'
 
+/** Monday to Sunday; `code` is how the API names them. */
 export const weekdays = [
-  { name: 'Lunes', letter: 'L' },
-  { name: 'Martes', letter: 'M' },
-  { name: 'Miércoles', letter: 'X' },
-  { name: 'Jueves', letter: 'J' },
-  { name: 'Viernes', letter: 'V' },
-  { name: 'Sábado', letter: 'S' },
-  { name: 'Domingo', letter: 'D' },
+  { code: 'MONDAY', name: 'Lunes', letter: 'L' },
+  { code: 'TUESDAY', name: 'Martes', letter: 'M' },
+  { code: 'WEDNESDAY', name: 'Miércoles', letter: 'X' },
+  { code: 'THURSDAY', name: 'Jueves', letter: 'J' },
+  { code: 'FRIDAY', name: 'Viernes', letter: 'V' },
+  { code: 'SATURDAY', name: 'Sábado', letter: 'S' },
+  { code: 'SUNDAY', name: 'Domingo', letter: 'D' },
 ]
 
 type Zone = {

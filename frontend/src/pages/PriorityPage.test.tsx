@@ -1,110 +1,140 @@
-import { fireEvent, screen, waitFor } from '@testing-library/react'
+import { fireEvent, screen, waitFor, within } from '@testing-library/react'
 import { expect, test } from 'vitest'
 import type { Priority } from '@/api/priority'
 import { mockApi } from '@/test/mockApi'
 import { renderApp } from '@/test/renderApp'
 
-const unranked: Priority = {
-  disciplines: [
-    { discipline: 'Boxing', rank: null },
-    { discipline: 'Gym', rank: null },
-  ],
-}
-const ranked: Priority = {
-  disciplines: [
-    { discipline: 'Gym', rank: 1 },
-    { discipline: 'Boxing', rank: 2 },
-  ],
-}
-
-const select = (label: string) => screen.getByLabelText(label) as HTMLSelectElement
-const choose = (label: string, value: string) =>
-  fireEvent.change(select(label), { target: { value } })
-const save = () => fireEvent.click(screen.getByRole('button', { name: 'Save' }))
-const loaded = () => screen.findByRole('button', { name: 'Save' })
-const disciplines = () =>
-  [...document.querySelectorAll('label')].map((label) => label.textContent)
-
-test("shows the Athlete's Disciplines, unranked to start with", async () => {
-  mockApi({ 'GET /api/priority': { body: unranked } })
-  renderApp('/app/priority')
-  await loaded()
-
-  expect(screen.getByRole('heading', { level: 1, name: 'Discipline priority' })).toBeDefined()
-  expect(screen.getByText(/^Rank your Disciplines, 1 highest\./).textContent).toBe(
-    'Rank your Disciplines, 1 highest. When load is high, a Session of a lower-ranked Discipline ' +
-      'needs a higher effort to count as hard for a higher-ranked one. An unranked Discipline ' +
-      'outranks none and is outranked by none.',
-  )
-  expect(screen.getByRole('link', { name: '← Home' }).getAttribute('href')).toBe('/app/')
-  expect(disciplines()).toEqual(['Boxing', 'Gym'])
-  expect(select('Boxing').value).toBe('')
-  expect([...select('Boxing').options].map((option) => option.textContent)).toEqual([
-    'Unranked',
-    '1',
-    '2',
-  ])
+/** In the order the API gives them; a number ranks a Discipline and null does not. */
+const priority = (ranks: Record<string, number | null>): Priority => ({
+  disciplines: Object.entries(ranks).map(([discipline, rank]) => ({ discipline, rank })),
 })
+const unranked = priority({ Boxing: null, Gym: null })
+const gymFirst = priority({ Gym: 1, Boxing: 2 })
 
-test('saving sends every Discipline with its rank and shows the saved state', async () => {
+const open = async (body: Priority, reply: { status?: number; body?: unknown } = {}) => {
   document.cookie = 'XSRF-TOKEN=token-1'
-  const calls = mockApi({
-    'GET /api/priority': [{ body: unranked }, { body: ranked }],
-    'POST /api/priority': { body: ranked },
-  })
+  const calls = mockApi({ 'GET /api/priority': { body }, 'POST /api/priority': reply })
   renderApp('/app/priority')
-  await loaded()
+  await screen.findByRole('list', { name: 'El orden' })
+  return calls
+}
+const order = () =>
+  within(screen.getByRole('list', { name: 'El orden' }))
+    .getAllByRole('listitem')
+    .map((row) => row.querySelector('b')!.textContent)
+const click = (name: string) => fireEvent.click(screen.getByRole('button', { name }))
+const sent = (calls: Awaited<ReturnType<typeof open>>) =>
+  calls.filter(({ route }) => route.startsWith('POST')).map(({ body }) => body)
 
-  choose('Gym', '1')
-  choose('Boxing', '2')
-  save()
+test('shows the order and what it changes', async () => {
+  await open(gymFirst)
 
-  await waitFor(() => expect(disciplines()).toEqual(['Gym', 'Boxing']))
-  expect(select('Gym').value).toBe('1')
-  expect(select('Boxing').value).toBe('2')
-  expect(calls[1].body).toEqual({
-    disciplines: [
-      { discipline: 'Boxing', rank: 2 },
-      { discipline: 'Gym', rank: 1 },
-    ],
-  })
-  expect(calls[1].headers.get('X-XSRF-TOKEN')).toBe('token-1')
+  expect(screen.getByRole('heading', { level: 1, name: '¿Qué deporte va primero?' })).toBeDefined()
+  expect(screen.getByRole('link', { name: 'Volver a Mi semana' }).getAttribute('href')).toBe(
+    '/app/stats',
+  )
+  expect(order()).toEqual(['Gym', 'Boxing'])
+  expect(
+    screen.getByText(
+      'Con Gym primero, hará falta un día más duro de Boxing para que la app te proponga cambiar tu entreno de Gym.',
+    ),
+  ).toBeDefined()
+  expect(
+    screen.getByText('Los entrenos que tienes a hora fija no los mueve nunca la app.'),
+  ).toBeDefined()
+  expect(screen.queryByText(/Ahora te dan igual/)).toBeNull()
+  expect(screen.queryByRole('button', { name: 'Subir Gym' })).toBeNull()
+  expect(screen.queryByRole('button', { name: 'Bajar Boxing' })).toBeNull()
 })
 
-test('unranking a Discipline sends no rank for it', async () => {
-  const calls = mockApi({
-    'GET /api/priority': { body: ranked },
-    'POST /api/priority': { body: ranked },
-  })
-  renderApp('/app/priority')
-  await loaded()
+test('an arrow changes the order, which is saved only on asking', async () => {
+  const saved = priority({ Boxing: 1, Gym: 2 })
+  const calls = await open(gymFirst, { body: saved })
 
-  choose('Gym', '')
-  save()
+  click('Bajar Gym')
+  expect(order()).toEqual(['Boxing', 'Gym'])
+  expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Subir Gym' }))
+  expect(screen.getByText(/^Con Boxing primero, hará falta un día más duro de Gym/)).toBeDefined()
+  expect(sent(calls)).toEqual([])
 
-  await waitFor(() => expect(calls.length).toBeGreaterThan(1))
-  expect(calls[1].body).toEqual({
-    disciplines: [
-      { discipline: 'Gym', rank: null },
-      { discipline: 'Boxing', rank: 2 },
-    ],
-  })
+  click('Guardar')
+  expect((await screen.findByRole('status')).textContent).toBe('Guardado.')
+  expect(sent(calls)).toEqual([saved])
+  expect(calls.find(({ route }) => route.startsWith('POST'))?.headers.get('X-XSRF-TOKEN')).toBe(
+    'token-1',
+  )
+
+  click('Subir Gym')
+  expect(screen.queryByRole('status')).toBeNull()
+  expect(order()).toEqual(['Gym', 'Boxing'])
 })
 
-test('a refused ranking shows the detail and keeps what was entered', async () => {
-  const detail = 'Give each ranked Discipline its own rank.'
-  mockApi({
-    'GET /api/priority': { body: unranked },
-    'POST /api/priority': { status: 400, body: { detail } },
+test('says when none goes first yet, and saves the order shown', async () => {
+  const calls = await open(unranked, { body: priority({ Boxing: 1, Gym: 2 }) })
+
+  expect(screen.getByText('Ahora te dan igual. Ponlos en orden y guarda.')).toBeDefined()
+  click('Guardar')
+
+  await waitFor(() => expect(screen.queryByText(/Ahora te dan igual/)).toBeNull())
+  expect(sent(calls)).toEqual([priority({ Boxing: 1, Gym: 2 })])
+})
+
+test('"Me dan igual los dos" takes the order away', async () => {
+  const calls = await open(gymFirst, { body: unranked })
+
+  click('Me dan igual los dos')
+
+  expect(await screen.findByText(/^Ahora te dan igual/)).toBeDefined()
+  expect(sent(calls)).toEqual([priority({ Gym: null, Boxing: null })])
+})
+
+test('with more than two, each moves one place, and a new one waits apart', async () => {
+  const calls = await open(priority({ Gym: 1, Boxing: 2, Padel: null }), {
+    body: priority({ Gym: 1, Padel: 2, Boxing: 3 }),
   })
+
+  expect(order()).toEqual(['Gym', 'Boxing'])
+  expect(screen.getByRole('heading', { level: 2, name: 'Sin orden' })).toBeDefined()
+  click('Poner Padel en el orden')
+  expect(order()).toEqual(['Gym', 'Boxing', 'Padel'])
+  expect(screen.queryByRole('heading', { name: 'Sin orden' })).toBeNull()
+  expect(screen.getByText(/^Con Gym primero, hará falta un día más duro de los demás/)).toBeDefined()
+
+  click('Subir Padel')
+  expect(order()).toEqual(['Gym', 'Padel', 'Boxing'])
+  expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Subir Padel' }))
+  expect(screen.getByRole('button', { name: 'Me dan igual todos' })).toBeDefined()
+  click('Guardar')
+  await screen.findByRole('status')
+  expect(sent(calls)).toEqual([priority({ Gym: 1, Padel: 2, Boxing: 3 })])
+})
+
+test('a Discipline left apart is saved without a rank', async () => {
+  const body = priority({ Gym: 1, Boxing: 2, Padel: null })
+  const calls = await open(body, { body })
+
+  click('Guardar')
+
+  await screen.findByRole('status')
+  expect(sent(calls)).toEqual([body])
+})
+
+test('with one Discipline there is nothing to order', async () => {
+  mockApi({ 'GET /api/priority': { body: priority({ Gym: null }) } })
   renderApp('/app/priority')
-  await loaded()
 
-  choose('Boxing', '1')
-  choose('Gym', '1')
-  save()
+  expect(await screen.findByText(/Solo tienes un deporte/)).toBeDefined()
+  expect(screen.queryByRole('button')).toBeNull()
+})
 
-  expect((await screen.findByRole('alert')).textContent).toBe(detail)
-  expect(select('Boxing').value).toBe('1')
-  expect(select('Gym').value).toBe('1')
+test('a refused order says so in Spanish and keeps what was entered', async () => {
+  await open(gymFirst, { status: 400, body: { detail: 'Unknown Discipline: Gym' } })
+
+  click('Bajar Gym')
+  click('Guardar')
+
+  expect((await screen.findByRole('alert')).textContent).toBe(
+    'No se ha podido guardar. Revisa lo que has puesto.',
+  )
+  expect(order()).toEqual(['Boxing', 'Gym'])
 })

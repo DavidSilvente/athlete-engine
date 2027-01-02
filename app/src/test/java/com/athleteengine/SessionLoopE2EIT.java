@@ -175,6 +175,11 @@ class SessionLoopE2EIT {
       link(page, "Volver a Hoy").click();
       link(page, "Partido 60 min · Normal").click();
       assertThat(page.getByText("Partido · 60 min, normal")).isVisible();
+    } finally {
+      // Other ITs of this database expect the seeded Disciplines.
+      jdbc.sql("delete from logged_session").update();
+      jdbc.sql("delete from session_type where name = 'Partido'").update();
+      jdbc.sql("delete from discipline where name = 'Pádel'").update();
     }
   }
 
@@ -198,35 +203,14 @@ class SessionLoopE2EIT {
       assertThat(page.getByText("Sparring · 90 min, a tope")).isVisible();
       link(page, "Volver a Hoy").click();
       link(page, "Ver toda la semana").click();
-      assertThat(heading(page, "This week")).isVisible();
-      assertThat(page.getByText("10:30 · 90 min · effort 9 · load 810")).isVisible();
+      assertThat(heading(page, "Tu semana")).isVisible();
+      assertThat(link(page, "Sparring 10:30 · 90 min A tope")).isVisible();
       screenshot(page, "plan.png");
 
-      link(page, "Weekly stats").click();
+      tab(page, "Mi semana").click();
       assertThat(heading(page, "Semana de tren superior")).isVisible();
       assertThat(page.getByText("1 h 30").first()).isVisible();
       screenshot(page, "stats.png");
-
-      link(page, "Qué deporte va primero").click();
-      assertThat(page.getByLabel("Boxing")).isVisible();
-      screenshot(page, "priority.png");
-
-      link(page, "← Home").click();
-      page.waitForURL("**/app/");
-      link(page, "Mi semana").click();
-      link(page, "Ver y editar la semana").click();
-      link(page, "Thursday 17:00 · Gym · Full Body").click();
-      assertThat(heading(page, "Edit Session")).isVisible();
-      page.getByLabel("Duration (minutes)").fill("an hour");
-      button(page, "Save Session").click();
-      assertThat(page.getByRole(AriaRole.ALERT)).hasText("Enter the minutes as a whole number.");
-      assertThat(page.getByLabel("Duration (minutes)")).hasValue("an hour");
-      screenshot(page, "plan-edit.png");
-
-      link(page, "← This week").click();
-      link(page, "← Today").click();
-      link(page, "Ver toda la semana").click();
-      assertThat(heading(page, "This week")).isVisible();
 
       link(page, "Mi cuerpo").click();
       assertThat(heading(page, "El jueves, tu día fuerte")).isVisible();
@@ -237,6 +221,110 @@ class SessionLoopE2EIT {
       assertThat(page.getByText("A tope")).isVisible();
       screenshot(page, "body-day.png");
     }
+  }
+
+  @Test
+  void theAthleteEditsTheRecurringWeek() {
+    try (Playwright playwright = playwright();
+        Browser browser = playwright.chromium().launch();
+        BrowserContext phone = phone(browser)) {
+      Page page = phone.newPage();
+      signIn(page);
+      link(page, "Mi semana").click();
+      link(page, "Ver y editar la semana").click();
+      assertThat(heading(page, "Tu semana tipo")).isVisible();
+      screenshot(page, "week.png");
+
+      link(page, "Añadir entreno el miércoles").click();
+      pick(page, "Gym · Upper");
+      page.getByLabel("Hora", exact()).fill("18:00");
+      page.getByLabel("Duración en minutos").fill("una hora");
+      button(page, "Guardar").click();
+      assertThat(page.getByRole(AriaRole.ALERT))
+          .hasText("Pon cuántos minutos dura, sin decimales.");
+      page.getByLabel("Duración en minutos").fill("50");
+      button(page, "Añadir ejercicio").click();
+      page.getByLabel("Nombre del ejercicio").fill("Press militar");
+      pick(page, "Tren superior");
+      button(page, "Una serie más").click();
+      pick(page, "% de mi máximo");
+      page.getByLabel("Porcentaje de tu máximo").fill("67,5");
+      screenshot(page, "week-add.png");
+      tick(1);
+      button(page, "Guardar").click();
+
+      assertThat(heading(page, "Tu semana tipo")).isVisible();
+      link(page, "Upper 18:00").click();
+      assertThat(heading(page, "Upper")).isVisible();
+      assertThat(page.getByText("4 series").first()).isVisible();
+      assertThat(page.getByLabel("Porcentaje de tu máximo")).hasValue("67,5");
+      page.getByLabel("Duración en minutos").fill("55");
+      screenshot(page, "week-edit.png");
+      tick(2);
+      button(page, "Guardar cambios").click();
+      assertThat(heading(page, "Tu semana tipo")).isVisible();
+      assertThat(count("plan_version")).isEqualTo(3);
+
+      link(page, "Upper 18:00").click();
+      assertThat(page.getByLabel("Duración en minutos")).hasValue("55");
+      tick(3);
+      button(page, "Quitar este entreno de la semana").click();
+      assertThat(heading(page, "Tu semana tipo")).isVisible();
+      assertThat(link(page, "Upper 18:00")).hasCount(0);
+    } finally {
+      restoreThePlan();
+    }
+  }
+
+  @Test
+  void theAthleteOrdersTheDisciplines() {
+    try (Playwright playwright = playwright();
+        Browser browser = playwright.chromium().launch();
+        BrowserContext phone = phone(browser)) {
+      Page page = phone.newPage();
+      signIn(page);
+      link(page, "Mi semana").click();
+      link(page, "Qué deporte va primero").click();
+      assertThat(page.getByText("Ahora te dan igual. Ponlos en orden y guarda.")).isVisible();
+
+      button(page, "Subir Gym").click();
+      assertThat(button(page, "Bajar Gym")).isFocused();
+      button(page, "Guardar").click();
+      assertThat(page.getByText("Guardado.")).isVisible();
+      screenshot(page, "priority.png");
+      assertThat(ranking()).isEqualTo("Gym, Boxing");
+
+      button(page, "Me dan igual los dos").click();
+      assertThat(page.getByText("Ahora te dan igual. Ponlos en orden y guarda.")).isVisible();
+      assertThat(ranking()).isEmpty();
+    } finally {
+      jdbc.sql("update discipline set priority_rank = null").update();
+    }
+  }
+
+  /** No two Plan versions may start at the same instant. */
+  private void tick(long seconds) {
+    clock.moveTo(AfterThursdayBoxing.NOW.plusSeconds(seconds));
+  }
+
+  /** Back to the seeded week, which the other ITs of this database expect. */
+  private void restoreThePlan() {
+    jdbc.sql(
+            """
+            delete from plan_version
+            where applies_from > (select min(applies_from) from plan_version)\
+            """)
+        .update();
+  }
+
+  private String ranking() {
+    return jdbc.sql(
+            """
+            select coalesce(string_agg(name, ', ' order by priority_rank), '') from discipline
+            where priority_rank is not null\
+            """)
+        .query(String.class)
+        .single();
   }
 
   private static Playwright playwright() {
@@ -402,6 +490,16 @@ class SessionLoopE2EIT {
 
   private static Locator link(Page page, String name) {
     return page.getByRole(AriaRole.LINK, new Page.GetByRoleOptions().setName(name));
+  }
+
+  /** One of the three places of the app. */
+  private static Locator tab(Page page, String name) {
+    return page.getByRole(AriaRole.NAVIGATION, new Page.GetByRoleOptions().setName("Principal"))
+        .getByText(name);
+  }
+
+  private static Page.GetByLabelOptions exact() {
+    return new Page.GetByLabelOptions().setExact(true);
   }
 
   private static Locator button(Page page, String name) {

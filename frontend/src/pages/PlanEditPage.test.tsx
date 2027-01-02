@@ -1,52 +1,47 @@
-import { fireEvent, screen, waitFor } from '@testing-library/react'
+import { fireEvent, screen, waitFor, within } from '@testing-library/react'
 import { QueryClient } from '@tanstack/react-query'
 import { afterEach, expect, test, vi } from 'vitest'
 import type { Editor, ExerciseFields } from '@/api/plan'
 import { mockApi } from '@/test/mockApi'
 import { renderApp } from '@/test/renderApp'
 
-const row = (name: string, sets = '4'): ExerciseFields => ({
+const row = (name: string, changes: Partial<ExerciseFields> = {}): ExerciseFields => ({
   name,
   region: 'LOWER_BODY',
-  sets,
+  sets: '4',
   intensityKind: 'PERCENT',
   intensity: '80.0',
+  ...changes,
 })
 
-const empty: Editor = {
+const week: Editor = {
   base: '2026-12-14T00:00:00',
   sessions: [
-    { id: 'thu-full-body', label: 'Thursday 17:00 · Gym · Full Body' },
-    { id: 'fri-boxing', label: 'Friday 09:00 · Boxing' },
+    { id: 'thu-full-body', day: 'THURSDAY', time: '17:00', title: 'Gym · Full Body' },
+    { id: 'thu-boxing', day: 'THURSDAY', time: '09:00', title: 'Boxing' },
+    { id: 'fri-boxing', day: 'FRIDAY', time: '09:00', title: 'Boxing' },
   ],
   choices: [
-    { value: 'fixed:Boxing', label: 'Fixed · Boxing' },
-    { value: 'type:3:Gym:Full Body', label: 'Non-fixed · Gym · Full Body' },
-  ],
-  days: [
-    { value: 'THURSDAY', label: 'Thursday' },
-    { value: 'FRIDAY', label: 'Friday' },
-  ],
-  regions: [
-    { value: 'LOWER_BODY', label: 'Lower body' },
-    { value: 'UPPER_BODY', label: 'Upper body' },
-  ],
-  intensityKinds: [
-    { value: 'RIR', label: 'RIR (reps in reserve)' },
-    { value: 'PERCENT', label: '% 1RM' },
+    { value: 'fixed:Boxing', discipline: 'Boxing', name: null },
+    { value: 'type:6:Boxing:Sparring', discipline: 'Boxing', name: 'Sparring' },
+    { value: 'type:3:Gym:Full Body', discipline: 'Gym', name: 'Full Body' },
   ],
   form: { session: '', choice: '', day: '', time: '', minutes: '', exercises: [] },
 }
 
 const gym: Editor = {
-  ...empty,
+  ...week,
   form: {
     session: 'thu-full-body',
     choice: 'type:3:Gym:Full Body',
     day: 'THURSDAY',
     time: '17:00',
     minutes: '75',
-    exercises: [row('Back squat'), row('Deadlift', '3'), row('Lunge', '2')],
+    exercises: [
+      row('Back squat'),
+      row('Romanian deadlift', { sets: '3', intensityKind: 'RIR', intensity: '2' }),
+      row('Bench press', { region: 'UPPER_BODY', sets: '1', intensity: '67.5' }),
+    ],
   },
 }
 
@@ -56,121 +51,134 @@ const gymPage = '/app/plan/edit?session=thu-full-body'
 
 afterEach(() => void vi.restoreAllMocks())
 
-const field = (label: string | RegExp, index = 0) =>
-  screen.getAllByLabelText<HTMLInputElement>(label)[index]
-const fill = (label: string | RegExp, value: string, index = 0) =>
-  fireEvent.change(field(label, index), { target: { value } })
-const values = (label: string) =>
-  screen.queryAllByLabelText<HTMLInputElement>(label).map((input) => input.value)
+const field = (label: string) => screen.getByLabelText<HTMLInputElement>(label)
+const fill = (label: string, value: string) =>
+  fireEvent.change(field(label), { target: { value } })
+const pick = (name: string) => fireEvent.click(screen.getByRole('radio', { name }))
 const click = (name: string) => fireEvent.click(screen.getByRole('button', { name }))
-const opened = () => screen.findByRole('button', { name: 'Save Session' })
+const exercises = () =>
+  within(screen.getByRole('group', { name: 'Ejercicios' }))
+    .getAllByText(/^\d+ series?$/, { selector: 'summary *' })
+    .map((sets) => sets.closest('summary')!)
+const openExercise = (name: string) =>
+  fireEvent.click(exercises().find((summary) => summary.textContent!.includes(name))!)
+const weekShown = () => screen.findByRole('heading', { level: 1, name: 'Tu semana tipo' })
+const formShown = () => screen.findByRole('button', { name: /^Guardar/ })
+const alert = async () => (await screen.findByRole('alert')).textContent
 
-test('opens an empty form beside the recurring Sessions', async () => {
-  mockApi({ [`GET ${EDIT}`]: { body: empty } })
+const openGym = async (replies: Parameters<typeof mockApi>[0] = {}) => {
+  const calls = mockApi({ [GYM]: { body: gym }, [`GET ${EDIT}`]: { body: week }, ...replies })
+  renderApp(gymPage)
+  await formShown()
+  return calls
+}
+const openNew = async (replies: Parameters<typeof mockApi>[0] = {}) => {
+  const calls = mockApi({ [`GET ${EDIT}`]: { body: week }, ...replies })
+  renderApp('/app/plan/edit?day=MONDAY')
+  await formShown()
+  return calls
+}
+const sent = (calls: Awaited<ReturnType<typeof openGym>>) =>
+  calls.filter(({ route }) => route.startsWith('POST'))
+
+test('shows the recurring week, each day with its Sessions by time', async () => {
+  mockApi({ [`GET ${EDIT}`]: { body: week } })
   renderApp('/app/plan/edit')
 
-  await opened()
-  expect(screen.getByRole('heading', { level: 1, name: 'Recurring Plan' })).toBeDefined()
+  await weekShown()
   expect(
     screen.getByText(
-      'Changes take effect immediately when you save or remove a Session. Sessions that have already started keep the Plan that was in force at their start.',
+      'Se repite cada semana. Si cambias algo, vale desde ahora; lo que ya hiciste no se toca.',
     ),
   ).toBeDefined()
-  expect(screen.getByRole('link', { name: '← This week' }).getAttribute('href')).toBe('/app/plan')
+  const days = within(await screen.findByRole('list', { name: 'Tu semana tipo' }))
+  const rows = days.getAllByRole('listitem')
+  expect(rows).toHaveLength(7)
+  expect(rows[0].textContent).toContain('Descanso')
+  const thursday = within(rows[3]).getAllByRole('link')
+  expect(thursday.map((link) => [link.textContent, link.getAttribute('href')])).toEqual([
+    ['Boxing 9:00', '/app/plan/edit?session=thu-boxing'],
+    ['Full Body 17:00', '/app/plan/edit?session=thu-full-body'],
+    ['+', '/app/plan/edit?day=THURSDAY'],
+  ])
+  expect(within(rows[3]).getByRole('link', { name: 'Añadir entreno el jueves' })).toBeDefined()
+  expect(screen.getByRole('link', { name: 'Volver a Mi semana' }).getAttribute('href')).toBe(
+    '/app/stats',
+  )
+  expect(screen.getByRole('navigation', { name: 'Principal' })).toBeDefined()
+})
+
+test('opens a stored Session with its exercises closed but the first', async () => {
+  await openGym()
+
+  expect(screen.getByRole('heading', { level: 1, name: 'Full Body' })).toBeDefined()
   expect(
-    screen.getByRole('link', { name: 'Thursday 17:00 · Gym · Full Body' }).getAttribute('href'),
-  ).toBe('/app/plan/edit?session=thu-full-body')
-  expect(screen.getByRole('heading', { level: 2, name: 'Add Session' })).toBeDefined()
-  expect(field('Session kind').value).toBe('')
-  expect(screen.getByRole('option', { name: 'Choose a kind' })).toBeDefined()
-  expect(screen.getByRole('option', { name: 'Choose a day' })).toBeDefined()
-  expect(screen.getByRole('button', { name: 'Add exercise' })).toBeDefined()
-  expect(screen.queryByRole('button', { name: 'Remove Session' })).toBeNull()
+    screen.getByRole('link', { name: 'Volver a Tu semana tipo' }).getAttribute('href'),
+  ).toBe('/app/plan/edit')
+  expect(field('Día').value).toBe('THURSDAY')
+  expect(within(field('Día')).getByRole('option', { name: 'Jueves' })).toBeDefined()
+  expect(field('Hora').value).toBe('17:00')
+  expect(field('Duración en minutos').value).toBe('75')
+  expect(exercises().map((summary) => summary.textContent)).toEqual([
+    'Back squat 4 series',
+    'Romanian deadlift 3 series',
+    'Bench press 1 serie',
+  ])
+  const opened = () => exercises().map((summary) => summary.closest('details')!.open)
+  expect(opened()).toEqual([true, false, false])
+  expect(field('Nombre del ejercicio').value).toBe('Back squat')
+  expect(screen.getByRole<HTMLInputElement>('radio', { name: 'Piernas' }).checked).toBe(true)
+  expect(field('Porcentaje de tu máximo').value).toBe('80')
+
+  openExercise('Bench press')
+  expect(opened()).toEqual([false, false, true])
+  expect(field('Porcentaje de tu máximo').value).toBe('67,5')
+  openExercise('Romanian deadlift')
+  expect(field('Repeticiones que te guardas').value).toBe('2')
+  openExercise('Romanian deadlift')
+  expect(opened()).toEqual([false, false, false])
+  expect(screen.queryByRole('navigation', { name: 'Principal' })).toBeNull()
 })
 
-test('says when there are no recurring Sessions yet', async () => {
-  mockApi({ [`GET ${EDIT}`]: { body: { ...empty, base: '', sessions: [] } } })
-  renderApp('/app/plan/edit')
-
-  expect(await screen.findByText('No recurring Sessions yet.')).toBeDefined()
-})
-
-test('shows the stored Session and hides the Prescription of a Fixed one', async () => {
-  mockApi({ [GYM]: { body: gym } })
-  renderApp(gymPage)
-
-  await opened()
-  expect(screen.getByRole('heading', { level: 2, name: 'Edit Session' })).toBeDefined()
-  expect(
-    screen.getByRole('link', { name: /Thursday 17:00/ }).getAttribute('aria-current'),
-  ).toBe('page')
-  expect(field('Session kind').value).toBe('type:3:Gym:Full Body')
-  expect(field('Day').value).toBe('THURSDAY')
-  expect(field(/Start time/).value).toBe('17:00')
-  expect(field('Duration (minutes)').value).toBe('75')
-  expect(values('Exercise name')).toEqual(['Back squat', 'Deadlift', 'Lunge'])
-  expect(values('Intensity value')).toEqual(['80.0', '80.0', '80.0'])
-
-  fill('Session kind', 'fixed:Boxing')
-  expect(screen.queryByRole('heading', { name: 'Prescription' })).toBeNull()
-  fill('Session kind', 'type:3:Gym:Full Body')
-  expect(values('Exercise name')).toEqual(['Back squat', 'Deadlift', 'Lunge'])
-})
-
-test('adds and removes exercises without saving, each row keeping its own input', async () => {
-  const calls = mockApi({ [GYM]: { body: gym } })
-  renderApp(gymPage)
-  await opened()
-  fill('Duration (minutes)', 'wrong')
-  const lunge = field('Exercise name', 2)
-
-  click('Remove exercise 2')
-  expect(values('Exercise name')).toEqual(['Back squat', 'Lunge'])
-  expect(values('Sets')).toEqual(['4', '2'])
-  expect(field('Exercise name', 1)).toBe(lunge)
-  expect(screen.queryByRole('button', { name: 'Remove exercise 3' })).toBeNull()
-
-  click('Add exercise')
-  expect(values('Exercise name')).toEqual(['Back squat', 'Lunge', ''])
-  expect(screen.getByRole('group', { name: 'Exercise 3' })).toBeDefined()
-  expect(field('Duration (minutes)').value).toBe('wrong')
-  expect(calls).toHaveLength(1)
-})
-
-test('saves what was entered, then shows the fresh empty form', async () => {
+test('saves what was entered and shows the week', async () => {
   const invalidate = vi.spyOn(QueryClient.prototype, 'invalidateQueries')
-  const calls = mockApi({
-    [GYM]: { body: gym },
-    [`POST ${EDIT}`]: { body: empty },
-    [`GET ${EDIT}`]: { body: { ...empty, base: '2026-12-17T10:30:00' } },
-  })
-  renderApp(gymPage)
-  await opened()
-  fill('Exercise name', 'Front squat')
-  fill('Body region', 'UPPER_BODY')
-  fill('Sets', '2.5')
-  fill('Intensity kind', 'RIR')
-  fill('Intensity value', '2')
-  click('Remove exercise 3')
-  click('Remove exercise 2')
-  click('Save Session')
+  const calls = await openGym({ [`POST ${EDIT}`]: { body: week } })
 
-  expect(await screen.findByRole('heading', { level: 2, name: 'Add Session' })).toBeDefined()
-  expect(calls.find((call) => call.route === `POST ${EDIT}`)?.body).toEqual({
+  fill('Día', 'FRIDAY')
+  fill('Hora', '18:30')
+  fill('Duración en minutos', ' 80 ')
+  fill('Nombre del ejercicio', 'Front squat')
+  click('Una serie más')
+  expect(exercises()[0].textContent).toBe('Front squat 5 series')
+  fill('Porcentaje de tu máximo', '72,5')
+  openExercise('Romanian deadlift')
+  click('Quitar ejercicio')
+  openExercise('Bench press')
+  click('Una serie menos')
+  expect(exercises()[1].textContent).toBe('Bench press 1 serie')
+  pick('Reps que me guardo')
+  expect(field('Repeticiones que te guardas').value).toBe('')
+  fill('Repeticiones que te guardas', '3')
+  click('Guardar cambios')
+
+  await weekShown()
+  expect(sent(calls)).toHaveLength(1)
+  expect(sent(calls)[0].route).toBe(`POST ${EDIT}`)
+  expect(sent(calls)[0].body).toEqual({
     base: '2026-12-14T00:00:00',
     session: 'thu-full-body',
     choice: 'type:3:Gym:Full Body',
-    day: 'THURSDAY',
-    time: '17:00',
-    minutes: '75',
+    day: 'FRIDAY',
+    time: '18:30',
+    minutes: '80',
     exercises: [
-      {
-        name: 'Front squat',
+      row('Front squat', { sets: '5', intensity: '72.5' }),
+      row('Bench press', {
         region: 'UPPER_BODY',
-        sets: '2.5',
+        sets: '1',
         intensityKind: 'RIR',
-        intensity: '2',
-      },
+        intensity: '3',
+      }),
     ],
   })
   expect(invalidate.mock.calls.map(([filter]) => filter?.queryKey?.[0])).toEqual([
@@ -181,95 +189,163 @@ test('saves what was entered, then shows the fresh empty form', async () => {
   ])
 })
 
-test('after adding a Session the form is empty again', async () => {
-  mockApi({ [`GET ${EDIT}`]: { body: empty }, [`POST ${EDIT}`]: { body: empty } })
-  renderApp('/app/plan/edit')
-  await opened()
-  fill(/Start time/, '09:00')
-  click('Save Session')
+test('adds a Session at a set time, which has no exercises', async () => {
+  const calls = await openNew({ [`POST ${EDIT}`]: { body: week } })
 
-  await waitFor(() => expect(field(/Start time/).value).toBe(''))
+  expect(screen.getByRole('heading', { level: 1, name: 'Añadir un entreno' })).toBeDefined()
+  expect(field('Día').value).toBe('MONDAY')
+  expect(screen.queryByRole('group', { name: 'Ejercicios' })).toBeNull()
+  expect(screen.queryByRole('button', { name: /Quitar/ })).toBeNull()
+  click('Guardar')
+  expect(await alert()).toBe('Dime qué entreno es.')
+  pick('Boxing a hora fija')
+  expect(screen.queryByRole('group', { name: 'Ejercicios' })).toBeNull()
+  expect(await alert()).toBe('Pon la hora a la que empieza.')
+  fill('Hora', '09:00')
+  expect(await alert()).toBe('Pon cuántos minutos dura, sin decimales.')
+  fill('Duración en minutos', '60')
+  expect(screen.queryByRole('alert')).toBeNull()
+  click('Guardar')
+
+  await weekShown()
+  expect(sent(calls)[0].body).toEqual({
+    base: '2026-12-14T00:00:00',
+    session: '',
+    choice: 'fixed:Boxing',
+    day: 'MONDAY',
+    time: '09:00',
+    minutes: '60',
+    exercises: [],
+  })
 })
 
-test('removes the Session against the displayed version', async () => {
-  const calls = mockApi({
-    [GYM]: { body: gym },
-    [`POST ${EDIT}/remove`]: { body: empty },
-    [`GET ${EDIT}`]: { body: empty },
-  })
-  renderApp(gymPage)
-  await opened()
-  click('Remove Session')
+test('adds a Session with exercises, saying what each one lacks', async () => {
+  const calls = await openNew({ [`POST ${EDIT}`]: { body: week } })
+  pick('Gym · Full Body')
+  fill('Hora', '17:00')
+  fill('Duración en minutos', '60')
+  click('Guardar')
+  expect(await alert()).toBe('Añade al menos un ejercicio.')
 
-  expect(await screen.findByRole('heading', { level: 2, name: 'Add Session' })).toBeDefined()
-  expect(calls.find((call) => call.route === `POST ${EDIT}/remove`)?.body).toEqual({
-    base: '2026-12-14T00:00:00',
-    session: 'thu-full-body',
+  click('Añadir ejercicio')
+  expect(exercises().map((summary) => summary.textContent)).toEqual(['Ejercicio 1 3 series'])
+  expect(await alert()).toBe('Ponle nombre al ejercicio 1.')
+  fill('Nombre del ejercicio', 'Lunge')
+  expect(await alert()).toBe('Dime qué trabaja Lunge: tren superior o piernas.')
+  pick('Piernas')
+  expect(await alert()).toBe('Dime cómo eliges el peso de Lunge.')
+  pick('% de mi máximo')
+  expect(await alert()).toBe('Pon el porcentaje de Lunge, de 1 a 100.')
+  fill('Porcentaje de tu máximo', '120')
+  expect(await alert()).toBe('Pon el porcentaje de Lunge, de 1 a 100.')
+  pick('Reps que me guardo')
+  fill('Repeticiones que te guardas', '1,5')
+  expect(await alert()).toBe('Pon cuántas repeticiones te guardas en Lunge, sin decimales.')
+  fill('Repeticiones que te guardas', '0')
+  expect(screen.queryByRole('alert')).toBeNull()
+
+  click('Guardar')
+  await weekShown()
+  expect(sent(calls)[0].body).toMatchObject({
+    session: '',
+    choice: 'type:3:Gym:Full Body',
+    exercises: [row('Lunge', { sets: '3', intensityKind: 'RIR', intensity: '0' })],
   })
+})
+
+test('opens the exercise something is missing from', async () => {
+  await openGym()
+  fill('Nombre del ejercicio', ' ')
+  openExercise('Bench press')
+  click('Guardar cambios')
+
+  expect(await alert()).toBe('Ponle nombre al ejercicio 1.')
+  expect(field('Nombre del ejercicio').value).toBe(' ')
+})
+
+test('a Session can become another one, keeping its exercises if it goes back', async () => {
+  await openGym()
+
+  pick('Boxing a hora fija')
+  expect(screen.getByRole('heading', { level: 1, name: 'Boxing' })).toBeDefined()
+  expect(screen.queryByRole('group', { name: 'Ejercicios' })).toBeNull()
+  pick('Gym · Full Body')
+  expect(screen.getByRole('heading', { level: 1, name: 'Full Body' })).toBeDefined()
+  expect(exercises()).toHaveLength(3)
+})
+
+test('removes the Session from the week against the displayed version', async () => {
+  const calls = await openGym({ [`POST ${EDIT}/remove`]: { body: week } })
+  click('Quitar este entreno de la semana')
+
+  await weekShown()
+  expect(sent(calls)).toHaveLength(1)
+  expect(sent(calls)[0].route).toBe(`POST ${EDIT}/remove`)
+  expect(sent(calls)[0].body).toEqual({ base: '2026-12-14T00:00:00', session: 'thu-full-body' })
 })
 
 test('keeps everything entered when the save is refused as invalid', async () => {
-  mockApi({
-    [GYM]: { body: gym },
-    [`POST ${EDIT}`]: { status: 400, body: { detail: 'Enter sets as a whole number.' } },
-  })
-  renderApp(gymPage)
-  await opened()
-  fill('Sets', '2.5')
-  click('Save Session')
+  await openGym({ [`POST ${EDIT}`]: { status: 400, body: { detail: 'Name each exercise' } } })
+  fill('Duración en minutos', '43')
+  click('Guardar cambios')
 
-  expect((await screen.findByRole('alert')).textContent).toBe('Enter sets as a whole number.')
-  expect(values('Sets')).toEqual(['2.5', '3', '2'])
-  expect(screen.queryByRole('link', { name: /Reload/ })).toBeNull()
+  expect(await alert()).toBe('No se ha podido guardar. Revisa lo que has puesto.')
+  expect(field('Duración en minutos').value).toBe('43')
+  expect(screen.queryByRole('link', { name: /Cargar/ })).toBeNull()
 })
 
 const stale = { status: 409, body: { detail: 'The Plan has changed. Reload it before saving.' } }
 
-test('after a stale edit keeps the draft and offers to reload the current Session', async () => {
-  mockApi({
+test('after a stale edit keeps the draft and offers to load the current Session', async () => {
+  await openGym({
     [GYM]: [
       { body: gym },
       { body: { ...gym, base: '2026-12-17T10:30:00', form: { ...gym.form, minutes: '44' } } },
     ],
     [`POST ${EDIT}`]: stale,
-    [`GET ${EDIT}`]: { body: empty },
   })
-  renderApp(gymPage)
-  await opened()
-  fill('Duration (minutes)', '43')
-  click('Save Session')
+  fill('Duración en minutos', '43')
+  click('Guardar cambios')
 
-  const reload = await screen.findByRole('link', { name: 'Reload current Session' })
-  expect(screen.getByRole('alert').textContent).toContain(stale.body.detail)
-  expect(screen.getByText('Reloading discards this draft.', { exact: false })).toBeDefined()
-  expect(field('Duration (minutes)').value).toBe('43')
+  const reload = await screen.findByRole('link', { name: 'Cargar el entreno como está ahora' })
+  expect(await alert()).toBe('Tu semana ha cambiado mientras la editabas. No he guardado nada.')
+  expect(screen.getByText('Perderás lo que has puesto aquí.')).toBeDefined()
+  expect(field('Duración en minutos').value).toBe('43')
 
   fireEvent.click(reload)
-  await waitFor(() => expect(field('Duration (minutes)').value).toBe('44'))
+  await waitFor(() => expect(field('Duración en minutos').value).toBe('44'))
   expect(screen.queryByRole('alert')).toBeNull()
 })
 
-test('offers to reload the current Plan when the Session has left it', async () => {
-  mockApi({
-    [GYM]: { body: gym },
+test('leads to the current week when the Session has left it', async () => {
+  await openGym({
     [`POST ${EDIT}`]: stale,
-    [`GET ${EDIT}`]: { body: { ...empty, sessions: [empty.sessions[1]] } },
+    [`GET ${EDIT}`]: { body: { ...week, sessions: [week.sessions[2]] } },
   })
-  renderApp(gymPage)
-  await opened()
-  click('Save Session')
+  click('Guardar cambios')
 
-  const reload = await screen.findByRole('link', { name: 'Reload current Plan' })
-  expect(screen.queryByRole('link', { name: /Thursday 17:00/ })).toBeNull()
-  fireEvent.click(reload)
-  expect(await screen.findByRole('heading', { level: 2, name: 'Add Session' })).toBeDefined()
+  fireEvent.click(await screen.findByRole('link', { name: 'Ver tu semana como está ahora' }))
+  await weekShown()
+  expect(await screen.findByRole('link', { name: 'Boxing 9:00' })).toBeDefined()
+  expect(screen.queryByText('Full Body')).toBeNull()
 })
 
-test('says when the Session is not in the recurring Plan', async () => {
+test('says when the Session is not in the week', async () => {
   const detail = 'This Session is not in the current recurring Plan.'
   mockApi({ [`GET ${EDIT}?session=gone`]: { status: 404, body: { detail } } })
   renderApp('/app/plan/edit?session=gone')
 
-  expect(await screen.findByText(detail)).toBeDefined()
-  expect(screen.getByRole('link', { name: '← This week' })).toBeDefined()
+  expect(
+    await screen.findByRole('heading', { level: 1, name: 'Ese entreno ya no está en tu semana' }),
+  ).toBeDefined()
+  expect(screen.getByRole('link', { name: 'Volver a Tu semana tipo' })).toBeDefined()
+})
+
+test('says where a Session comes from when there is none to choose', async () => {
+  mockApi({ [`GET ${EDIT}`]: { body: { ...week, base: '', sessions: [], choices: [] } } })
+  renderApp('/app/plan/edit?day=MONDAY')
+
+  const first = await screen.findByRole('link', { name: 'He entrenado otra cosa' })
+  expect(first.getAttribute('href')).toBe('/app/sessions/unplanned')
+  expect(screen.queryByRole('button', { name: 'Guardar' })).toBeNull()
 })

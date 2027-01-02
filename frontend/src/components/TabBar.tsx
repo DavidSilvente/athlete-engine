@@ -9,8 +9,10 @@ const tabs = [
 
 /** The three places of the app. A Session's own screens are steps to finish, so they have none. */
 export function TabBar() {
-  const { pathname } = useLocation()
-  if (pathname.startsWith('/sessions')) return null
+  const { pathname, search } = useLocation()
+  // The address of the week's editor names a Session, or the day of a new one, while editing it.
+  const editing = pathname === '/plan/edit' && search !== ''
+  if (pathname.startsWith('/sessions') || editing) return null
   return (
     <nav
       aria-label="Principal"

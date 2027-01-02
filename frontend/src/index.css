@@ -6,16 +6,11 @@
     --font-heading: var(--font-sans);
     --font-sans: ui-rounded, "SF Pro Rounded", ui-sans-serif, system-ui, -apple-system,
         "Segoe UI", Roboto, sans-serif;
-    --color-fixed: var(--fixed);
-    --color-fixed-soft: var(--fixed-soft);
-    --color-prescribed: var(--prescribed);
-    --color-prescribed-soft: var(--prescribed-soft);
     --color-hard: var(--hard);
     --color-hard-text: var(--hard-text);
     --color-moderate: var(--moderate);
     --color-body: var(--body);
     --color-warn: var(--warn);
-    --color-warn-soft: var(--warn-soft);
     --color-ring: var(--ring);
     --color-input: var(--input);
     --color-border: var(--border);
@@ -64,12 +59,7 @@
     --input: #5b6478;
     --ring: #8fd0ff;
     --radius: 0.875rem;
-    --fixed: #ff9d6b;
-    --fixed-soft: #3a2318;
-    --prescribed: #5fd3bf;
-    --prescribed-soft: #14332f;
     --warn: #ffb13d;
-    --warn-soft: #3a2a12;
     /* How much a Session loaded a zone: fills of the figure and the charts, and as text. */
     --hard: #ff5340;
     --hard-text: #ff8273;

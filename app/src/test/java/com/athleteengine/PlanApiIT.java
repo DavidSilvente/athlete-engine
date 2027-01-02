@@ -13,8 +13,10 @@ import java.io.UnsupportedEncodingException;
 import java.nio.charset.StandardCharsets;
 import java.time.Instant;
 import java.time.LocalDateTime;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -72,33 +74,35 @@ class PlanApiIT {
 
     assertThat(JsonPath.<Map<String, Object>>read(plan, "$")).containsOnlyKeys("today", "days");
     assertThat(JsonPath.<String>read(plan, "$.today")).isEqualTo("2026-12-16");
-    assertThat(JsonPath.<List<String>>read(plan, "$.days[*].label"))
-        .containsExactly(
-            "Mon 14 Dec",
-            "Tue 15 Dec",
-            "Wed 16 Dec",
-            "Thu 17 Dec",
-            "Fri 18 Dec",
-            "Sat 19 Dec",
-            "Sun 20 Dec");
     assertThat(JsonPath.<List<String>>read(plan, "$.days[*].date"))
-        .startsWith("2026-12-14")
-        .endsWith("2026-12-20");
+        .containsExactly(
+            "2026-12-14",
+            "2026-12-15",
+            "2026-12-16",
+            "2026-12-17",
+            "2026-12-18",
+            "2026-12-19",
+            "2026-12-20");
     assertThat(JsonPath.<Map<String, Object>>read(plan, "$.days[0]"))
-        .containsOnlyKeys("date", "label", "sessions", "unplanned");
+        .containsOnlyKeys("date", "sessions");
   }
 
   @Test
   void showsFixedBoxingWithItsTimeAndDuration() {
     String plan = plan();
 
-    assertThat(JsonPath.<Map<String, Object>>read(plan, "$.days[3].sessions[0]"))
-        .containsEntry("sessionId", "thu-boxing")
-        .containsEntry("date", "2026-12-17")
-        .containsEntry("time", "09:00")
-        .containsEntry("title", "Boxing")
-        .containsEntry("fixed", true)
-        .containsEntry("minutes", 60);
+    Map<String, Object> boxing = new HashMap<>();
+    boxing.put("sessionId", "thu-boxing");
+    boxing.put("date", "2026-12-17");
+    boxing.put("time", "09:00");
+    boxing.put("minutes", 60);
+    boxing.put("title", "Boxing");
+    boxing.put("status", "open");
+    boxing.put("effort", null);
+    boxing.put("fixed", true);
+    boxing.put("change", "");
+    boxing.put("prescription", List.of());
+    assertThat(JsonPath.<Map<String, Object>>read(plan, "$.days[3].sessions[0]")).isEqualTo(boxing);
     assertThat(JsonPath.<Map<String, Object>>read(plan, "$.days[3].sessions[1]"))
         .containsEntry("time", "17:00")
         .containsEntry("title", "Gym · Full Body")
@@ -110,13 +114,11 @@ class PlanApiIT {
     String plan = plan();
 
     assertThat(JsonPath.<Integer>read(plan, "$.days[3].sessions[1].minutes")).isEqualTo(75);
-    assertThat(JsonPath.<List<Object>>read(plan, "$.days[3].sessions[1].exercises"))
-        .contains(
-            Map.of("name", "Back squat", "dose", "4 × 80% 1RM"),
-            Map.of("name", "Romanian deadlift", "dose", "3 × RIR 2"));
+    assertThat(JsonPath.<List<Object>>read(plan, "$.days[3].sessions[1].prescription"))
+        .contains(percent("Back squat", 4, 80.0), reserve("Romanian deadlift", 3, 2));
     assertThat(JsonPath.<List<String>>read(plan, "$.days[*].sessions[*].title"))
         .contains("Gym · Upper (aesthetic)", "Gym · Upper", "Gym · Lower");
-    assertThat(JsonPath.<List<String>>read(plan, "$.days[*].sessions[*].exercises[*].name"))
+    assertThat(JsonPath.<List<String>>read(plan, "$.days[*].sessions[*].prescription[*].name"))
         .contains("Standing calf raise");
   }
 
@@ -130,10 +132,12 @@ class PlanApiIT {
     assertThat(JsonPath.<Map<String, Object>>read(plan, "$.days[3].sessions[0]"))
         .containsEntry("sessionId", "thu-boxing")
         .containsEntry("date", "2026-12-17")
-        .containsEntry("status", "Logged")
-        .containsEntry("chip", "Logged")
-        .containsEntry("logged", "effort 5, 60 min, Boxing · Sparring · load 300");
-    assertThat(JsonPath.<String>read(plan, "$.days[4].sessions[0].status")).isEqualTo("Skipped");
+        .containsEntry("status", "logged")
+        .containsEntry("title", "Boxing · Sparring")
+        .containsEntry("minutes", 60)
+        .containsEntry("effort", 5)
+        .containsEntry("fixed", true);
+    assertThat(JsonPath.<String>read(plan, "$.days[4].sessions[0].status")).isEqualTo("skipped");
   }
 
   @Test
@@ -142,17 +146,16 @@ class PlanApiIT {
 
     accept("Cut intensity");
 
-    assertThat(JsonPath.<Object>read(plan(), "$.days[3].sessions[1].exercises[0]"))
-        .isEqualTo(Map.of("name", "Back squat", "dose", "4 × 72% 1RM"));
+    String plan = plan();
+    assertThat(JsonPath.<Object>read(plan, "$.days[3].sessions[1].prescription[0]"))
+        .isEqualTo(percent("Back squat", 4, 72.0));
+    // The exchange still waits.
+    assertThat(JsonPath.<String>read(plan, "$.days[3].sessions[1].change")).isEqualTo("proposed");
   }
 
   @ParameterizedTest
-  @CsvSource({
-    "Exchange, '', 4 × 80% 1RM",
-    "Exchange, Cut intensity, 4 × 72% 1RM",
-    "Cut intensity, Exchange, 4 × 72% 1RM"
-  })
-  void anAcceptedExchangeSwapsTheSessionsOfTheWeek(String first, String second, String bench) {
+  @CsvSource({"Exchange, '', 80", "Exchange, Cut intensity, 72", "Cut intensity, Exchange, 72"})
+  void anAcceptedExchangeSwapsTheSessionsOfTheWeek(String first, String second, double bench) {
     log("Conditioning", 8);
     String occurrence = body(THU_FULL_BODY);
 
@@ -164,8 +167,10 @@ class PlanApiIT {
     String plan = plan();
     assertThat(JsonPath.<String>read(plan, "$.days[3].sessions[1].time")).isEqualTo("17:00");
     assertThat(JsonPath.<String>read(plan, "$.days[3].sessions[1].title")).isEqualTo("Gym · Upper");
-    assertThat(JsonPath.<Object>read(plan, "$.days[3].sessions[1].exercises[0]"))
-        .isEqualTo(Map.of("name", "Bench press", "dose", bench));
+    assertThat(JsonPath.<Object>read(plan, "$.days[3].sessions[1].prescription[0]"))
+        .isEqualTo(percent("Bench press", 4, bench));
+    assertThat(JsonPath.<String>read(plan, "$.days[3].sessions[1].change"))
+        .isEqualTo(second.isEmpty() ? "proposed" : "changed");
     assertThat(JsonPath.<List<String>>read(plan, "$.days[5].sessions[*].title"))
         .contains("Gym · Full Body");
   }
@@ -174,13 +179,13 @@ class PlanApiIT {
   void showsProposalsWithoutStoringThem() {
     log("Conditioning", 8);
 
-    assertThat(JsonPath.<String>read(plan(), "$.days[3].sessions[1].chip")).isEqualTo("Proposal");
+    assertThat(JsonPath.<String>read(plan(), "$.days[3].sessions[1].change")).isEqualTo("proposed");
 
     assertThat(jdbc.sql("select count(*) from adjustment").query(Long.class).single()).isZero();
   }
 
   @Test
-  void listsTheUnplannedSessionsOfTheirDay() {
+  void listsTheUnplannedSessionsAmongThoseOfTheirDayByTime() {
     var athlete = athletes.soleAthlete();
     var sparring =
         athletes.sessionTypes(athlete).stream()
@@ -192,13 +197,36 @@ class PlanApiIT {
         new UnplannedSessionLog(LocalDateTime.parse("2026-12-15T11:00"), 90, sparring, 8),
         LocalDateTime.now(clock));
 
-    assertThat(JsonPath.<List<Object>>read(plan(), "$.days[1].unplanned"))
-        .containsExactly(
-            Map.of(
-                "time", "11:00",
-                "title", "Boxing · Sparring",
-                "minutes", 90,
-                "logged", "effort 8 · load 720"));
+    String plan = plan();
+    assertThat(JsonPath.<List<String>>read(plan, "$.days[1].sessions[*].time"))
+        .containsExactly("09:00", "11:00", "17:00");
+    assertThat(JsonPath.<Map<String, Object>>read(plan, "$.days[1].sessions[1]"))
+        .containsEntry("sessionId", null)
+        .containsEntry("date", "2026-12-15")
+        .containsEntry("title", "Boxing · Sparring")
+        .containsEntry("minutes", 90)
+        .containsEntry("status", "logged")
+        .containsEntry("effort", 8)
+        .containsEntry("fixed", false)
+        .containsEntry("prescription", List.of());
+  }
+
+  private static Map<String, Object> percent(String name, int sets, double percent) {
+    return dose(name, sets, percent, null);
+  }
+
+  private static Map<String, Object> reserve(String name, int sets, int reserve) {
+    return dose(name, sets, null, reserve);
+  }
+
+  private static Map<String, Object> dose(
+      String name, int sets, @Nullable Double percent, @Nullable Integer reserve) {
+    Map<String, Object> dose = new HashMap<>();
+    dose.put("name", name);
+    dose.put("sets", sets);
+    dose.put("percent", percent);
+    dose.put("reserve", reserve);
+    return dose;
   }
 
   private void log(String type, int effort) {
