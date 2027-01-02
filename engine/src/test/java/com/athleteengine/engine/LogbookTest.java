@@ -239,6 +239,89 @@ class LogbookTest {
   }
 
   @Test
+  void correctingAnUnplannedSessionReplacesAllOfIt() {
+    logbook.logUnplanned(ATHLETE, SUNDAY_MORNING_MATCH_AT_8, AFTER_SUNDAY_MATCH);
+    LocalDateTime eight = SUNDAY_DATE.atTime(8, 0);
+
+    logbook.correctUnplanned(
+        ATHLETE,
+        SUNDAY_DATE.atTime(9, 0),
+        new UnplannedSessionLog(eight, 45, CONDITIONING, 5),
+        AFTER_SUNDAY_MATCH);
+
+    assertThat(occurrences.logs)
+        .containsExactly(
+            new LoggedSession(
+                eight, 45, Optional.of(CONDITIONING), OptionalInt.of(5), Optional.empty()));
+  }
+
+  @Test
+  void correctingAnUnplannedSessionThatIsNotLoggedIsRefusedAndDefinesNothing() {
+    assertThatExceptionOfType(NoSuchElementException.class)
+        .isThrownBy(() ->
+            logbook.correctUnplanned(
+                ATHLETE, SUNDAY_DATE.atTime(9, 0), SUNDAY_MORNING_MATCH_AT_8, AFTER_SUNDAY_MATCH))
+        .withMessage("No Unplanned session starts at Sun 20 Dec 09:00");
+    assertThat(occurrences.logs).isEmpty();
+    assertThat(logbook.sessionTypes(ATHLETE)).doesNotContain(FOOTBALL_MATCH);
+  }
+
+  @Test
+  void anUnplannedSessionCannotBeMovedOntoAnotherOneNorIntoTheFuture() {
+    logbook.logUnplanned(ATHLETE, SUNDAY_MORNING_MATCH_AT_8, AFTER_SUNDAY_MATCH);
+    LocalDateTime seven = SUNDAY_DATE.atTime(7, 0);
+    logUnplanned(seven, CONDITIONING, 30, 4);
+
+    assertThatIllegalArgumentException()
+        .isThrownBy(() ->
+            logbook.correctUnplanned(ATHLETE, seven, SUNDAY_MORNING_MATCH_AT_8, AFTER_SUNDAY_MATCH))
+        .withMessage("An Unplanned session starting at Sun 20 Dec 09:00 is already logged");
+    assertThatIllegalStateException()
+        .isThrownBy(() ->
+            logbook.correctUnplanned(
+                ATHLETE,
+                seven,
+                new UnplannedSessionLog(SUNDAY_DATE.atTime(20, 0), 30, CONDITIONING, 4),
+                AFTER_SUNDAY_MATCH))
+        .withMessage("Boxing · Conditioning on 2026-12-20 at 20:00 has not started yet");
+    assertThat(occurrences.logs).hasSize(2).contains(loggedMatchAt8());
+  }
+
+  @Test
+  void anUnplannedSessionLandingWhereOneIsBeingMovedRefusesTheMove() {
+    LocalDateTime seven = SUNDAY_DATE.atTime(7, 0);
+    logUnplanned(seven, CONDITIONING, 30, 4);
+    occurrences.beforeNextWrite(
+        () -> logbook.logUnplanned(ATHLETE, SUNDAY_MORNING_MATCH_AT_8, AFTER_SUNDAY_MATCH));
+
+    assertThatIllegalArgumentException()
+        .isThrownBy(() ->
+            logbook.correctUnplanned(
+                ATHLETE,
+                seven,
+                new UnplannedSessionLog(SUNDAY_DATE.atTime(9, 0), 30, CONDITIONING, 4),
+                AFTER_SUNDAY_MATCH))
+        .withMessage("An Unplanned session starting at Sun 20 Dec 09:00 is already logged");
+    assertThat(occurrences.logs).hasSize(2).contains(loggedMatchAt8());
+  }
+
+  @Test
+  void removingAnUnplannedSessionLeavesThePlannedOneOfThatStart() {
+    logbook.log(ATHLETE, THURSDAY_BOXING, CONDITIONING_AT_8, AFTER_THURSDAY_BOXING);
+    LocalDateTime nine = THURSDAY_DATE.atTime(9, 0);
+    logUnplanned(nine, FOOTBALL_MATCH, 45, 5);
+
+    logbook.removeUnplanned(ATHLETE, nine);
+
+    assertThat(occurrences.logs)
+        .extracting(LoggedSession::occurrenceKey)
+        .containsExactly(Optional.of(THURSDAY_BOXING));
+    assertThatExceptionOfType(NoSuchElementException.class)
+        .isThrownBy(() -> logbook.removeUnplanned(ATHLETE, nine))
+        .withMessage("No Unplanned session starts at Thu 17 Dec 09:00");
+  }
+
+  @Test
   void anUnplannedSessionMayStartWhenALoggedPlannedOccurrenceStarted() {
     logbook.log(ATHLETE, THURSDAY_BOXING, CONDITIONING_AT_8, AFTER_THURSDAY_BOXING);
 
@@ -1086,6 +1169,29 @@ class LogbookTest {
         }
 
         @Override
+        public boolean correctUnplanned(
+            AthleteId athlete, LocalDateTime start, LoggedSession corrected) {
+          landConcurrentRequest();
+          Optional<LoggedSession> logged =
+              logs.stream().filter(log -> isUnplannedIn(log, start)).findFirst();
+          if (logged.isEmpty()) {
+            return false;
+          }
+          logs.remove(logged.get());
+          if (unplannedStartingIn(corrected.start())) {
+            logs.add(logged.get());
+            throw new UnplannedSessionConflictException(corrected.start());
+          }
+          return logs.add(corrected);
+        }
+
+        @Override
+        public boolean removeUnplanned(AthleteId athlete, LocalDateTime start) {
+          landConcurrentRequest();
+          return logs.removeIf(log -> isUnplannedIn(log, start));
+        }
+
+        @Override
         public List<LoggedSession> startedBetween(
             AthleteId athlete, LocalDateTime from, LocalDateTime to) {
           List<LoggedSession> read =
@@ -1149,11 +1255,14 @@ class LogbookTest {
 
     /** Whether an Unplanned session is logged starting in the minute of {@code start}. */
     private boolean unplannedStartingIn(LocalDateTime start) {
-      LocalDateTime minute = start.truncatedTo(ChronoUnit.MINUTES);
-      return logs.stream()
-          .anyMatch(log ->
-              log.plannedSessionId().isEmpty()
-                  && log.start().truncatedTo(ChronoUnit.MINUTES).equals(minute));
+      return logs.stream().anyMatch(log -> isUnplannedIn(log, start));
+    }
+
+    private static boolean isUnplannedIn(LoggedSession log, LocalDateTime start) {
+      return log.plannedSessionId().isEmpty()
+          && log.start()
+              .truncatedTo(ChronoUnit.MINUTES)
+              .equals(start.truncatedTo(ChronoUnit.MINUTES));
     }
 
     private Optional<Existing> stateOf(OccurrenceKey key) {

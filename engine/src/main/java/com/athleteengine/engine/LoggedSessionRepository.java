@@ -31,6 +31,24 @@ public interface LoggedSessionRepository {
   boolean correct(AthleteId athlete, LoggedSession corrected);
 
   /**
+   * Replaces the Unplanned session starting in the minute of {@code start} with {@code corrected},
+   * its start included; the check and the write are atomic.
+   *
+   * @return false, storing nothing, when none starts in that minute
+   * @throws IllegalArgumentException when its Session type is not the Athlete's
+   * @throws UnplannedSessionConflictException when another one starts in the minute of {@code
+   *     corrected}
+   */
+  boolean correctUnplanned(AthleteId athlete, LocalDateTime start, LoggedSession corrected);
+
+  /**
+   * Deletes the Unplanned session starting in the minute of {@code start}.
+   *
+   * @return false when none starts in that minute
+   */
+  boolean removeUnplanned(AthleteId athlete, LocalDateTime start);
+
+  /**
    * The Logged sessions starting from {@code from} (inclusive) to {@code to} (exclusive), by start.
    */
   List<LoggedSession> startedBetween(AthleteId athlete, LocalDateTime from, LocalDateTime to);

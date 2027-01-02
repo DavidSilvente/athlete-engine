@@ -9,6 +9,7 @@ import com.athleteengine.engine.OccurrenceKey;
 import com.athleteengine.engine.SessionType;
 import com.athleteengine.engine.UnplannedSessionConflictException;
 import java.time.LocalDateTime;
+import java.time.temporal.ChronoUnit;
 import java.util.List;
 import java.util.Optional;
 import java.util.OptionalInt;
@@ -72,6 +73,51 @@ class JdbcLoggedSessionRepository implements LoggedSessionRepository {
                 key.date())
             .update();
     return updated > 0;
+  }
+
+  @Override
+  @Transactional
+  public boolean correctUnplanned(AthleteId athlete, LocalDateTime start, LoggedSession corrected) {
+    Long typeId = corrected.type().map(Catalog.of(jdbc, athlete)::idOf).orElse(null);
+    try {
+      int updated =
+          jdbc.sql(
+                  """
+                  update logged_session
+                  set started_at = ?, minutes = ?, session_type_id = ?, effort = ?
+                  where athlete_id = ? and planned_session_id is null
+                    and date_trunc('minute', started_at) = ?
+                  """)
+              .params(
+                  corrected.start(),
+                  corrected.minutes(),
+                  typeId,
+                  corrected.effort().isPresent() ? corrected.effort().getAsInt() : null,
+                  athlete.value(),
+                  start.truncatedTo(ChronoUnit.MINUTES))
+              .update();
+      return updated > 0;
+    } catch (DuplicateKeyException e) {
+      if (violates(e, ONE_UNPLANNED_PER_MINUTE)) {
+        throw new UnplannedSessionConflictException(corrected.start());
+      }
+      throw e;
+    }
+  }
+
+  @Override
+  @Transactional
+  public boolean removeUnplanned(AthleteId athlete, LocalDateTime start) {
+    int deleted =
+        jdbc.sql(
+                """
+                delete from logged_session
+                where athlete_id = ? and planned_session_id is null
+                  and date_trunc('minute', started_at) = ?
+                """)
+            .params(athlete.value(), start.truncatedTo(ChronoUnit.MINUTES))
+            .update();
+    return deleted > 0;
   }
 
   private void insert(AthleteId athlete, LoggedSession session, Long typeId) {

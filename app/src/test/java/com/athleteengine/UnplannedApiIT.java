@@ -14,6 +14,7 @@ import java.time.ZoneId;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
@@ -67,6 +68,7 @@ import org.springframework.test.web.servlet.assertj.MvcTestResult;
 class UnplannedApiIT {
 
   private static final String UNPLANNED = "/api/sessions/unplanned";
+  private static final String MATCH = UNPLANNED + "/2026-12-20/08:00";
   private static final String SUN_LOWER = "/api/sessions/sun-lower/2026-12-20";
   private static final String BOTH = "Choose a listed Session type or define a new one, not both.";
 
@@ -108,7 +110,104 @@ class UnplannedApiIT {
         .containsEntry("time", "09:45")
         .containsEntry("disciplines", List.of("Boxing", "Gym"));
     assertThat(JsonPath.<List<Object>>read(form, "$.sessionTypes"))
-        .contains(Map.of("value", "Boxing:Sparring", "label", "Boxing · Sparring"));
+        .contains(
+            Map.of(
+                "value",
+                "Boxing:Sparring",
+                "label",
+                "Boxing · Sparring",
+                "discipline",
+                "Boxing",
+                "name",
+                "Sparring",
+                "demand",
+                Map.of("upperBodyImpact", "HIGH", "lowerBody", "MEDIUM", "systemic", "HIGH")));
+  }
+
+  @Test
+  void showsOneByItsStart() {
+    logUnplanned(footballMatch());
+
+    assertThat(JsonPath.<Map<String, Object>>read(body(MATCH), "$"))
+        .containsExactlyInAnyOrderEntriesOf(
+            Map.of(
+                "date", "2026-12-20",
+                "time", "08:00",
+                "minutes", 90,
+                "effort", 8,
+                "sessionType", "Football:Match",
+                "title", "Football · Match",
+                "demand",
+                    Map.of("upperBodyImpact", "LOW", "lowerBody", "HIGH", "systemic", "MEDIUM")));
+  }
+
+  @Test
+  void correctingOneReplacesItAndAnswersItInItsNewStart() {
+    logUnplanned(footballMatch());
+    Map<String, Object> sparring = withChosen(option("Boxing · Sparring", 0));
+    sparring.put("time", "07:30");
+    sparring.put("minutes", 45);
+    sparring.put("effort", 5);
+
+    MvcTestResult result = post(MATCH + "/correct", json(sparring));
+
+    assertThat(result).hasStatusOk();
+    assertThat(JsonPath.<Map<String, Object>>read(text(result), "$"))
+        .containsEntry("time", "07:30")
+        .containsEntry("title", "Boxing · Sparring");
+    assertThat(today())
+        .singleElement()
+        .satisfies(session ->
+            assertThat(session)
+                .containsEntry("time", "07:30")
+                .containsEntry("title", "Boxing · Sparring")
+                .containsEntry("minutes", 45)
+                .containsEntry("effort", 5));
+  }
+
+  @Test
+  void aCorrectionIsRefusedLikeALog() {
+    logUnplanned(footballMatch());
+    Map<String, Object> noEffort = footballMatch();
+    noEffort.remove("effort");
+    Map<String, Object> tonight = footballMatch();
+    tonight.put("time", "20:00");
+
+    assertRefused(
+        MATCH + "/correct",
+        json(noEffort),
+        HttpStatus.BAD_REQUEST,
+        "Choose an effort on the CR-10 scale, from 0 to 10.");
+    assertRefused(
+        MATCH + "/correct",
+        json(tonight),
+        HttpStatus.CONFLICT,
+        "Football · Match on 2026-12-20 at 20:00 has not started yet");
+    assertThat(titlesToday()).containsExactly("Football · Match");
+  }
+
+  @Test
+  void removingOneAnswersWhatItWasSoThatItCanBeLoggedAgain() {
+    logUnplanned(footballMatch());
+
+    MvcTestResult result = post(MATCH + "/remove", "");
+
+    assertThat(result).hasStatusOk();
+    assertThat(logged()).isZero();
+    Map<String, Object> removed = JsonPath.read(text(result), "$");
+    removed.keySet().retainAll(Set.of("date", "time", "minutes", "effort", "sessionType"));
+    assertThat(logUnplanned(removed)).hasStatusOk();
+    assertThat(titlesToday()).containsExactly("Football · Match");
+  }
+
+  @Test
+  void oneThatIsNotLoggedIsNotFound() {
+    String detail = "No Unplanned session starts at Sun 20 Dec 08:00";
+
+    assertThat(mvc.get().uri(MATCH).with(user("athlete"))).hasStatus(HttpStatus.NOT_FOUND);
+    assertRefused(MATCH + "/correct", json(footballMatch()), HttpStatus.NOT_FOUND, detail);
+    assertRefused(MATCH + "/remove", "", HttpStatus.NOT_FOUND, detail);
+    assertNothingStored();
   }
 
   @Test
@@ -367,7 +466,11 @@ class UnplannedApiIT {
   }
 
   private void assertRefused(String request, HttpStatus status, String detail) {
-    MvcTestResult result = post(UNPLANNED, request);
+    assertRefused(UNPLANNED, request, status, detail);
+  }
+
+  private void assertRefused(String uri, String request, HttpStatus status, String detail) {
+    MvcTestResult result = post(uri, request);
     assertThat(result)
         .hasStatus(status)
         .hasContentTypeCompatibleWith(MediaType.APPLICATION_PROBLEM_JSON);

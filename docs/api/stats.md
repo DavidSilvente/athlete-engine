@@ -31,7 +31,7 @@ The seeded week of the integration tests, after logging Monday to Thursday of th
     "today": "2026-12-24",
     "areas": [{ "axis": "SYSTEMIC", "levels": ["", "", "", "hard", "", "", ""] }],
     "sessions": [
-      { "sessionId": "thu-boxing", "date": "2026-12-24", "title": "Boxing · Conditioning", "minutes": 60, "effort": 8 }
+      { "sessionId": "thu-boxing", "date": "2026-12-24", "time": "09:00", "title": "Boxing · Conditioning", "minutes": 60, "effort": 8 }
     ]
   },
   "weeks": [

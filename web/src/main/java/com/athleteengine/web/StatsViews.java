@@ -67,6 +67,7 @@ public class StatsViews {
     return new DoneView(
         done.occurrence().map(OccurrenceKey::plannedSessionId).orElse(null),
         done.start().toLocalDate(),
+        done.start().toLocalTime().toString(),
         done.title(),
         done.minutes(),
         done.effort());
@@ -112,7 +113,8 @@ public class StatsViews {
    *
    * @param sessionId its planned Session, or null for an Unplanned one
    */
-  public record DoneView(String sessionId, LocalDate date, String title, int minutes, int effort) {}
+  public record DoneView(
+      String sessionId, LocalDate date, String time, String title, int minutes, int effort) {}
 
   /**
    * How a week went.

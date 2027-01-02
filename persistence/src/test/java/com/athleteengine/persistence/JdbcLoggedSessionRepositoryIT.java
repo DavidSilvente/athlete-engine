@@ -178,6 +178,41 @@ class JdbcLoggedSessionRepositoryIT {
   }
 
   @Test
+  void correctsAndRemovesOnlyTheUnplannedLogOfThatMinute() {
+    LoggedSession planned = plannedLog("thu-boxing", THURSDAY_9);
+    LoggedSession another = log(THURSDAY_9.plusMinutes(1));
+    logs.save(founder, planned);
+    logs.save(founder, log(THURSDAY_9.plusSeconds(30)));
+    logs.save(founder, another);
+    LoggedSession corrected =
+        new LoggedSession(
+            THURSDAY_9.plusHours(1),
+            45,
+            Optional.of(CONDITIONING),
+            OptionalInt.of(9),
+            Optional.empty());
+
+    assertThat(logs.correctUnplanned(founder, THURSDAY_9, corrected)).isTrue();
+    assertThat(logs.startedBetween(founder, THURSDAY_9, THURSDAY_9.plusDays(1)))
+        .containsExactly(planned, another, corrected);
+    assertThat(logs.correctUnplanned(founder, THURSDAY_9, corrected)).isFalse();
+
+    assertThat(logs.removeUnplanned(founder, THURSDAY_9)).isFalse();
+    assertThat(logs.removeUnplanned(founder, THURSDAY_9.plusHours(1))).isTrue();
+    assertThat(logs.startedBetween(founder, THURSDAY_9, THURSDAY_9.plusDays(1)))
+        .containsExactly(planned, another);
+  }
+
+  @Test
+  void movingAnUnplannedLogOntoAnotherOneIsAConflict() {
+    logs.save(founder, log(THURSDAY_9));
+    logs.save(founder, log(THURSDAY_9.plusHours(1)));
+
+    assertThatExceptionOfType(UnplannedSessionConflictException.class)
+        .isThrownBy(() -> logs.correctUnplanned(founder, THURSDAY_9, log(THURSDAY_9.plusHours(1))));
+  }
+
+  @Test
   void aViolationOfAnotherConstraintByAPlannedLogIsNotTakenForAnOccurrenceConflict() {
     // Rolled back with the test's transaction: a stand-in for any other uniqueness rule.
     jdbc.sql("create unique index one_log_per_start on logged_session (athlete_id, started_at)")

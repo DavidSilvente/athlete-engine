@@ -8,9 +8,8 @@ import java.util.OptionalInt;
 
 /**
  * What the Athlete logs for an Unplanned session: when it started, its minutes, its Session type
- * and its effort (CR-10). Session type and effort are required: an Unplanned session logged without
- * either would be a Missing log the Athlete could never complete, since Logged sessions cannot be
- * edited.
+ * and its effort (CR-10). Session type and effort are required: logged without either, it would be
+ * a Missing log and the engine would propose nothing.
  */
 public record UnplannedSessionLog(LocalDateTime start, int minutes, SessionType type, int effort) {
   public UnplannedSessionLog {

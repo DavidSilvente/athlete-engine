@@ -8,6 +8,7 @@ import java.time.DayOfWeek;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.format.DateTimeFormatter;
+import java.time.temporal.ChronoUnit;
 import java.time.temporal.TemporalAdjusters;
 import java.util.ArrayList;
 import java.util.Comparator;
@@ -181,15 +182,71 @@ public final class Logbook {
   }
 
   /**
+   * Replaces the Unplanned session starting in the minute of {@code start} with {@code log}, its
+   * start included, under the same rules as {@link #logUnplanned}. Adjustments already decided stay
+   * as they are (ADR 0005).
+   *
+   * @throws NoSuchElementException when none starts in that minute
+   */
+  public void correctUnplanned(
+      AthleteId athlete, LocalDateTime start, UnplannedSessionLog log, LocalDateTime now) {
+    if (log.start().isAfter(now)) {
+      throw new IllegalStateException(log.describe() + " has not started yet");
+    }
+    unplanned(log, log.type()); // refuses invalid minutes or effort before defining anything
+    unplannedSession(athlete, start);
+    boolean moved = !log.minute().equals(start.truncatedTo(ChronoUnit.MINUTES));
+    if (moved && startingIn(athlete, log.minute()).isPresent()) {
+      throw new IllegalArgumentException(alreadyLogged(log));
+    }
+    SessionType defined = athletes.defineSessionType(athlete, log.type());
+    try {
+      if (!logs.correctUnplanned(athlete, start, unplanned(log, defined))) {
+        throw new NoSuchElementException(noUnplanned(start));
+      }
+    } catch (UnplannedSessionConflictException e) {
+      throw new IllegalArgumentException(alreadyLogged(log), e);
+    }
+  }
+
+  /**
+   * Deletes the Unplanned session starting in the minute of {@code start}: the Athlete did not do
+   * it. Adjustments already decided stay as they are (ADR 0005).
+   *
+   * @throws NoSuchElementException when none starts in that minute
+   */
+  public void removeUnplanned(AthleteId athlete, LocalDateTime start) {
+    if (!logs.removeUnplanned(athlete, start)) {
+      throw new NoSuchElementException(noUnplanned(start));
+    }
+  }
+
+  /**
+   * The Unplanned session starting in the minute of {@code start}.
+   *
+   * @throws NoSuchElementException when there is none
+   */
+  public LoggedSession unplannedSession(AthleteId athlete, LocalDateTime start) {
+    return startingIn(athlete, start.truncatedTo(ChronoUnit.MINUTES))
+        .orElseThrow(() -> new NoSuchElementException(noUnplanned(start)));
+  }
+
+  private Optional<LoggedSession> startingIn(AthleteId athlete, LocalDateTime minute) {
+    return unplannedSessionsBetween(athlete, minute, minute.plusMinutes(1)).stream().findFirst();
+  }
+
+  private static String noUnplanned(LocalDateTime start) {
+    return "No Unplanned session starts at " + start.format(UNPLANNED_START);
+  }
+
+  /**
    * Whether {@code log} is already logged, as the Unplanned session starting in its minute: the
    * Athlete logs at most one per start, to the minute.
    *
    * @throws IllegalArgumentException when the one logged there is another Session
    */
   private boolean isAlreadyLogged(AthleteId athlete, UnplannedSessionLog log) {
-    LocalDateTime minute = log.minute();
-    Optional<LoggedSession> existing =
-        unplannedSessionsBetween(athlete, minute, minute.plusMinutes(1)).stream().findFirst();
+    Optional<LoggedSession> existing = startingIn(athlete, log.minute());
     if (existing.isPresent() && !log.isLoggedAs(existing.get())) {
       throw new IllegalArgumentException(alreadyLogged(log));
     }

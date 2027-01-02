@@ -137,7 +137,7 @@ public class OccurrenceViews {
         exchangedFrom.isEmpty() && change(planned, effective).isPresent());
   }
 
-  private static DemandView demand(SessionType type) {
+  static DemandView demand(SessionType type) {
     var profile = type.demandProfile();
     return new DemandView(
         profile.upperBodyImpact().name(), profile.lowerBody().name(), profile.systemic().name());

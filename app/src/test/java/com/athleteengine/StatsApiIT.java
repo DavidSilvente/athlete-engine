@@ -147,10 +147,10 @@ class StatsApiIT {
 
     assertThat(JsonPath.<List<Object>>read(stats(), "$.week.sessions"))
         .containsExactly(
-            done("mon-boxing", "2026-12-14", "Boxing · Sparring", 60, 9),
-            done("tue-boxing", "2026-12-15", "Boxing · Sparring", 60, 6),
-            done("tue-upper-aesthetic", "2026-12-15", "Gym · Upper (aesthetic)", 75, 7),
-            done("thu-boxing", "2026-12-17", "Boxing · Conditioning", 60, 8));
+            done("mon-boxing", "2026-12-14", "09:00", "Boxing · Sparring", 60, 9),
+            done("tue-boxing", "2026-12-15", "09:00", "Boxing · Sparring", 60, 6),
+            done("tue-upper-aesthetic", "2026-12-15", "17:00", "Gym · Upper (aesthetic)", 75, 7),
+            done("thu-boxing", "2026-12-17", "09:00", "Boxing · Conditioning", 60, 8));
 
     clock.moveTo(NEXT_THURSDAY);
     assertThat(JsonPath.<List<Object>>read(stats(), "$.week.sessions")).isEmpty();
@@ -183,7 +183,7 @@ class StatsApiIT {
     String stats = stats();
 
     assertThat(JsonPath.<List<Object>>read(stats, "$.week.sessions"))
-        .containsExactly(done(null, "2026-12-16", "Football · Match", 90, 5));
+        .containsExactly(done(null, "2026-12-16", "19:00", "Football · Match", 90, 5));
     assertThat(weeks(stats)).containsExactly(week("2026-12-14", 90, 0, 4, 0, 0));
   }
 
@@ -219,10 +219,11 @@ class StatsApiIT {
   }
 
   private static Map<String, Object> done(
-      @Nullable String sessionId, String date, String title, int minutes, int effort) {
+      @Nullable String sessionId, String date, String time, String title, int minutes, int effort) {
     Map<String, Object> done = new HashMap<>();
     done.put("sessionId", sessionId);
     done.put("date", date);
+    done.put("time", time);
     done.put("title", title);
     done.put("minutes", minutes);
     done.put("effort", effort);
