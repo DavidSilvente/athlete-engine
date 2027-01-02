@@ -144,7 +144,7 @@ class PlanApiIT {
   void anAcceptedIntensityCutShowsItsAdjustedPrescription() {
     log("Conditioning", 8);
 
-    accept("Cut intensity");
+    accept("CUT_INTENSITY");
 
     String plan = plan();
     assertThat(JsonPath.<Object>read(plan, "$.days[3].sessions[1].prescription[0]"))
@@ -154,7 +154,7 @@ class PlanApiIT {
   }
 
   @ParameterizedTest
-  @CsvSource({"Exchange, '', 80", "Exchange, Cut intensity, 72", "Cut intensity, Exchange, 72"})
+  @CsvSource({"EXCHANGE, '', 80", "EXCHANGE, CUT_INTENSITY, 72", "CUT_INTENSITY, EXCHANGE, 72"})
   void anAcceptedExchangeSwapsTheSessionsOfTheWeek(String first, String second, double bench) {
     log("Conditioning", 8);
     String occurrence = body(THU_FULL_BODY);
@@ -235,14 +235,14 @@ class PlanApiIT {
         "{\"effort\": %d, \"minutes\": 60, \"sessionType\": \"%s\"}".formatted(effort, type));
   }
 
-  private void accept(String label) {
-    accept(body(THU_FULL_BODY), label);
+  private void accept(String lever) {
+    accept(body(THU_FULL_BODY), lever);
   }
 
-  /** Accepts the proposal labelled {@code label} of the occurrence in {@code proposals}. */
-  private void accept(String proposals, String label) {
+  /** Accepts the proposal with {@code lever} of the occurrence in {@code proposals}. */
+  private void accept(String proposals, String lever) {
     List<Object> keys =
-        JsonPath.read(proposals, "$.adjustments.forThis[?(@.label == '" + label + "')].key");
+        JsonPath.read(proposals, "$.adjustments.forThis[?(@.key.lever == '" + lever + "')].key");
     assertThat(keys).hasSize(1);
     write(
         THU_FULL_BODY + "/adjustments/accept",

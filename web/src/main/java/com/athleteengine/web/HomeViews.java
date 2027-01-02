@@ -196,9 +196,7 @@ public class HomeViews {
     return PlanSession.of(
         fact(athlete, occurrence, week),
         planned instanceof FixedSession,
-        proposed
-            ? "proposed"
-            : OccurrenceViews.change(planned, effective).isPresent() ? "changed" : "",
+        proposed ? "proposed" : OccurrenceViews.changed(planned, effective) ? "changed" : "",
         OccurrenceViews.prescription(planned, effective));
   }
 

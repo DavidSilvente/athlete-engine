@@ -20,8 +20,6 @@ import java.util.NoSuchElementException;
 import java.util.Optional;
 import java.util.OptionalInt;
 import java.util.Set;
-import java.util.SortedMap;
-import java.util.TreeMap;
 import java.util.function.Function;
 import java.util.stream.Collectors;
 
@@ -518,7 +516,6 @@ public final class Logbook {
   static WeekTraining training(
       List<LoggedSession> sessions, PlanHistory history, EffectiveWeek week, int hardThreshold) {
     List<WeekTraining.Hit> hits = new ArrayList<>();
-    SortedMap<String, Integer> loadByDiscipline = new TreeMap<>();
     List<WeekTraining.Done> done = new ArrayList<>();
     for (LoggedSession session : sessions) {
       if (session.effort().isEmpty()) {
@@ -531,7 +528,6 @@ public final class Logbook {
           type.map(SessionType::discipline)
               .or(() -> planned.map(PlannedSession::discipline))
               .orElseThrow();
-      loadByDiscipline.merge(discipline.name(), session.sessionLoad().getAsInt(), Integer::sum);
       int effort = session.effort().getAsInt();
       Map<DemandProfile.Axis, WeekTraining.Level> loads = new EnumMap<>(DemandProfile.Axis.class);
       for (DemandProfile.Axis axis : DemandProfile.Axis.values()) {
@@ -549,7 +545,7 @@ public final class Logbook {
               session.occurrenceKey(),
               loads));
     }
-    return new WeekTraining(hits, loadByDiscipline, done);
+    return new WeekTraining(hits, done);
   }
 
   /** How a Session of {@code type} loaded {@code axis}, if it did: see {@link WeekTraining}. */

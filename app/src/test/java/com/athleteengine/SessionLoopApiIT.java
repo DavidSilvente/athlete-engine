@@ -86,21 +86,15 @@ class SessionLoopApiIT {
         .containsOnlyKeys(
             "sessionId",
             "date",
-            "day",
             "time",
             "minutes",
             "title",
-            "badge",
             "fixed",
-            "exercises",
             "status",
-            "logged",
             "canLog",
             "canSkip",
-            "change",
             "reduced",
             "adjustmentsNotShown",
-            "sessionTypes",
             "demand",
             "types",
             "log",
@@ -113,21 +107,15 @@ class SessionLoopApiIT {
             "adjustments")
         .containsEntry("sessionId", "thu-boxing")
         .containsEntry("date", "2026-12-17")
-        .containsEntry("day", "Thu 17 Dec")
         .containsEntry("time", "09:00")
         .containsEntry("minutes", 60)
         .containsEntry("title", "Boxing")
-        .containsEntry("badge", "BO")
         .containsEntry("fixed", true)
-        .containsEntry("exercises", List.of())
         .containsEntry("status", "open")
-        .containsEntry("logged", null)
         .containsEntry("canLog", true)
         .containsEntry("canSkip", true)
-        .containsEntry("change", null)
         .containsEntry("reduced", false)
         .containsEntry("adjustmentsNotShown", false)
-        .containsEntry("sessionTypes", BOXING_TYPES)
         .containsEntry("removeSetChoices", List.of())
         .containsEntry("accumulation", List.of());
   }
@@ -138,22 +126,15 @@ class SessionLoopApiIT {
 
     assertThat(read(body, "$.title")).isEqualTo("Gym · Full Body");
     assertThat(read(body, "$.canLog")).isEqualTo(false);
-    assertThat(read(body, "$.sessionTypes")).isEqualTo(List.of());
-    assertThat(read(body, "$.exercises[0]"))
-        .isEqualTo(Map.of("name", "Back squat", "dose", "4 × 80% 1RM"));
-    assertThat(read(body, "$.removeSetChoices[0].name")).isEqualTo("Back squat");
-    assertThat(read(body, "$.removeSetChoices[0].dose")).isEqualTo("4 × 80% 1RM");
+    assertThat(read(body, "$.types")).isEqualTo(List.of());
+    assertThat(ApiClient.exercises(body)).startsWith("Back squat: 4 × 80%");
+    assertThat(JsonPath.<Map<String, Object>>read(body, "$.removeSetChoices[0]"))
+        .containsOnlyKeys("exercise", "name", "sets")
+        .containsEntry("name", "Back squat")
+        .containsEntry("sets", 4);
     assertThat(JsonPath.<String>read(body, "$.removeSetChoices[0].exercise")).isNotBlank();
     assertThat(read(body, "$.missingLogs[?(@.sessionId == 'thu-boxing')]"))
-        .isEqualTo(
-            List.of(
-                Map.of(
-                    "day", "Thu 17 Dec",
-                    "time", "09:00",
-                    "discipline", "Boxing",
-                    "what", "effort and Session type",
-                    "sessionId", "thu-boxing",
-                    "date", "2026-12-17")));
+        .isEqualTo(List.of(Map.of("sessionId", "thu-boxing", "date", "2026-12-17")));
     assertThat(read(body, "$.adjustments"))
         .isEqualTo(Map.of("forThis", List.of(), "other", List.of()));
   }
@@ -164,39 +145,19 @@ class SessionLoopApiIT {
 
     String body = body(THU_FULL_BODY);
 
-    Map<String, Object> cut = proposal(body, "Cut intensity");
-    assertThat(cut)
-        .containsOnlyKeys(
-            "key",
-            "label",
-            "occurrences",
-            "reason",
-            "proposed",
-            "comparison",
-            "sessions",
-            "from",
-            "to")
-        .containsEntry("occurrences", List.of("Thu 17 Dec Gym · Full Body"));
+    Map<String, Object> cut = proposal(body, "CUT_INTENSITY");
+    assertThat(cut).containsOnlyKeys("key", "sessions", "from", "to");
     assertThat(cut.get("key"))
         .asInstanceOf(InstanceOfAssertFactories.MAP)
         .containsOnlyKeys("rule", "lever", "occurrences")
+        .containsEntry("rule", "R3_SYSTEMIC")
         .containsEntry("lever", "CUT_INTENSITY")
         .containsEntry(
             "occurrences", List.of(Map.of("sessionId", "thu-full-body", "date", "2026-12-17")));
-    assertThat(cut.get("reason")).asString().contains("systemically hard");
-    assertThat(read(body, "$.adjustments.forThis[?(@.label == 'Cut intensity')].proposed[0]"))
-        .isEqualTo(List.of(Map.of("name", "Back squat", "dose", "4 × 72% 1RM")));
-    assertThat(read(body, "$.adjustments.forThis[?(@.label == 'Cut intensity')].comparison[0]"))
-        .isEqualTo(
-            List.of(
-                Map.of("name", "Back squat", "planned", "4 × 80% 1RM", "proposed", "4 × 72% 1RM")));
-
     String boxing = body(THU_BOXING);
     assertThat(read(boxing, "$.adjustments.forThis")).isEqualTo(List.of());
-    assertThat(JsonPath.<List<String>>read(boxing, "$.adjustments.other[*].label"))
-        .containsExactlyInAnyOrder("Exchange", "Cut intensity");
-    assertThat(read(boxing, "$.adjustments.other[?(@.label == 'Cut intensity')].comparison[*]"))
-        .isEqualTo(List.of());
+    assertThat(JsonPath.<List<String>>read(boxing, "$.adjustments.other[*].key.lever"))
+        .containsExactlyInAnyOrder("EXCHANGE", "CUT_INTENSITY");
   }
 
   @Test
@@ -259,7 +220,7 @@ class SessionLoopApiIT {
   @Test
   void saysWhatAnAcceptedProposalChanged() {
     logThursdayBoxing("Conditioning", 8);
-    assertThat(post(THU_FULL_BODY + "/adjustments/accept", decision("Cut intensity", null)))
+    assertThat(post(THU_FULL_BODY + "/adjustments/accept", decision("CUT_INTENSITY", null)))
         .hasStatusOk();
     assertThat(read(body(THU_FULL_BODY), "$.eased")).isEqualTo(true);
     assertThat(read(body(THU_FULL_BODY), "$.exchangedFrom")).isNull();
@@ -268,7 +229,7 @@ class SessionLoopApiIT {
   @Test
   void saysWhatAnExchangedSessionWasPlannedAs() {
     logThursdayBoxing("Conditioning", 8);
-    assertThat(post(THU_FULL_BODY + "/adjustments/accept", decision("Exchange", null)))
+    assertThat(post(THU_FULL_BODY + "/adjustments/accept", decision("EXCHANGE", null)))
         .hasStatusOk();
 
     String exchanged = body(THU_FULL_BODY);
@@ -311,16 +272,7 @@ class SessionLoopApiIT {
         .isEqualTo(
             List.of(
                 Map.of(
-                    "axis",
-                    "UPPER_BODY_IMPACT",
-                    "label",
-                    "Upper body / impact",
-                    "recent",
-                    2,
-                    "previous",
-                    0,
-                    "sustained",
-                    false)));
+                    "axis", "UPPER_BODY_IMPACT", "recent", 2, "previous", 0, "sustained", false)));
   }
 
   @Test
@@ -367,8 +319,8 @@ class SessionLoopApiIT {
 
     assertThat(result).hasStatusOk();
     assertThat(read(text(result), "$.status")).isEqualTo("logged");
-    assertThat(read(text(result), "$.logged"))
-        .isEqualTo("effort 8, 60 min, Boxing · Conditioning · load 480");
+    assertThat(read(text(result), "$.log"))
+        .isEqualTo(Map.of("effort", 8, "minutes", 60, "sessionType", "Conditioning"));
     assertThat(read(text(result), "$.canLog")).isEqualTo(false);
     assertThat(read(text(result), "$.canSkip")).isEqualTo(false);
     assertThat(read(body(THU_BOXING), "$.status")).isEqualTo("logged");
@@ -386,9 +338,9 @@ class SessionLoopApiIT {
             "{\"effort\": 3, \"minutes\": 45, \"sessionType\": \"Technique\"}");
 
     assertThat(result).hasStatusOk();
-    assertThat(read(text(result), "$.logged"))
-        .isEqualTo("effort 3, 45 min, Boxing · Technique · load 135");
-    assertThat(read(body(THU_BOXING), "$.logged")).isEqualTo(read(text(result), "$.logged"));
+    assertThat(read(text(result), "$.log"))
+        .isEqualTo(Map.of("effort", 3, "minutes", 45, "sessionType", "Technique"));
+    assertThat(read(body(THU_BOXING), "$.log")).isEqualTo(read(text(result), "$.log"));
     assertThat(JsonPath.<List<Object>>read(body(THU_FULL_BODY), "$.adjustments.forThis")).isEmpty();
   }
 
@@ -407,8 +359,8 @@ class SessionLoopApiIT {
             """);
 
     assertThat(result).hasStatusOk();
-    assertThat(read(text(result), "$.logged"))
-        .isEqualTo("effort 5, 60 min, Boxing · Pads · load 300");
+    assertThat(read(text(result), "$.log"))
+        .isEqualTo(Map.of("effort", 5, "minutes", 60, "sessionType", "Pads"));
   }
 
   @Test
@@ -427,8 +379,8 @@ class SessionLoopApiIT {
         "Bad Request",
         "effort must be on the CR-10 scale: 11",
         THU_BOXING + "/correct");
-    assertThat(read(body(THU_BOXING), "$.logged"))
-        .isEqualTo("effort 5, 60 min, Boxing · Sparring · load 300");
+    assertThat(read(body(THU_BOXING), "$.log"))
+        .isEqualTo(Map.of("effort", 5, "minutes", 60, "sessionType", "Sparring"));
   }
 
   @Test
@@ -444,7 +396,7 @@ class SessionLoopApiIT {
         "thu-boxing on 2026-12-17 is not logged, so it cannot be corrected",
         THU_BOXING + "/correct");
     assertThat(read(body(THU_BOXING), "$.status")).isEqualTo("open");
-    assertThat(read(body(THU_BOXING), "$.sessionTypes")).isEqualTo(BOXING_TYPES);
+    assertThat(read(body(THU_BOXING), "$.types[*].name")).isEqualTo(BOXING_TYPES);
   }
 
   @Test
@@ -454,7 +406,7 @@ class SessionLoopApiIT {
     MvcTestResult notDone = post(THU_BOXING + "/not-done", "");
     assertThat(notDone).hasStatusOk();
     assertThat(read(text(notDone), "$.status")).isEqualTo("skipped");
-    assertThat(read(text(notDone), "$.logged")).isNull();
+    assertThat(read(text(notDone), "$.log")).isNull();
 
     MvcTestResult undone = post(THU_BOXING + "/undo-skip", "");
     assertThat(undone).hasStatusOk();
@@ -476,9 +428,9 @@ class SessionLoopApiIT {
             """);
 
     assertThat(result).hasStatusOk();
-    assertThat(read(text(result), "$.logged"))
-        .isEqualTo("effort 5, 60 min, Boxing · Pads · load 300");
-    assertThat(JsonPath.<List<String>>read(text(result), "$.sessionTypes")).contains("Pads");
+    assertThat(read(text(result), "$.log"))
+        .isEqualTo(Map.of("effort", 5, "minutes", 60, "sessionType", "Pads"));
+    assertThat(JsonPath.<List<String>>read(text(result), "$.types[*].name")).contains("Pads");
   }
 
   @Test
@@ -545,7 +497,7 @@ class SessionLoopApiIT {
         THU_BOXING + "/log");
     String after = body(THU_BOXING);
     assertThat(read(after, "$.status")).isEqualTo("open");
-    assertThat(read(after, "$.sessionTypes")).isEqualTo(BOXING_TYPES);
+    assertThat(read(after, "$.types[*].name")).isEqualTo(BOXING_TYPES);
   }
 
   @Test
@@ -596,8 +548,8 @@ class SessionLoopApiIT {
         post(THU_BOXING + "/skip", ""),
         "thu-boxing on 2026-12-17 is logged, so it cannot be skipped",
         THU_BOXING + "/skip");
-    assertThat(read(body(THU_BOXING), "$.logged"))
-        .isEqualTo("effort 5, 60 min, Boxing · Sparring · load 300");
+    assertThat(read(body(THU_BOXING), "$.log"))
+        .isEqualTo(Map.of("effort", 5, "minutes", 60, "sessionType", "Sparring"));
   }
 
   @Test
@@ -609,14 +561,14 @@ class SessionLoopApiIT {
 
     assertThat(result).hasStatusOk();
     assertThat(read(text(result), "$.reduced")).isEqualTo(true);
-    assertThat(read(text(result), "$.exercises[0].dose")).isEqualTo("3 × 80% 1RM");
+    assertThat(ApiClient.exercises(text(result))).startsWith("Back squat: 3 × 80%");
     assertThat(read(text(result), "$.removeSetChoices")).isEqualTo(List.of());
 
     assertConflict(
         post(THU_FULL_BODY + "/remove-set", request),
         "You can no longer remove a set from that exercise.",
         THU_FULL_BODY + "/remove-set");
-    assertThat(read(body(THU_FULL_BODY), "$.exercises[0].dose")).isEqualTo("3 × 80% 1RM");
+    assertThat(ApiClient.exercises(body(THU_FULL_BODY))).startsWith("Back squat: 3 × 80%");
   }
 
   @Test
@@ -643,15 +595,14 @@ class SessionLoopApiIT {
   @Test
   void acceptingAProposalAnswersTheChangedOccurrence() {
     logThursdayBoxing("Conditioning", 8);
-    String request = decision("Cut intensity", null);
+    String request = decision("CUT_INTENSITY", null);
 
     MvcTestResult result = post(THU_FULL_BODY + "/adjustments/accept", request);
 
     assertThat(result).hasStatusOk();
-    assertThat(read(text(result), "$.change"))
-        .isEqualTo("Adjusted: an accepted Adjustment changed the planned Prescription");
-    assertThat(read(text(result), "$.exercises[0].dose")).isEqualTo("4 × 72% 1RM");
-    assertThat(read(text(result), "$.adjustments.forThis[?(@.label == 'Cut intensity')]"))
+    assertThat(read(text(result), "$.eased")).isEqualTo(true);
+    assertThat(ApiClient.exercises(text(result))).startsWith("Back squat: 4 × 72%");
+    assertThat(read(text(result), "$.adjustments.forThis[?(@.key.lever == 'CUT_INTENSITY')]"))
         .isEqualTo(List.of());
 
     assertConflict(
@@ -663,14 +614,14 @@ class SessionLoopApiIT {
   @Test
   void rejectingAProposalRemovesIt() {
     logThursdayBoxing("Conditioning", 8);
-    String request = decision("Exchange", "I want to squat today");
+    String request = decision("EXCHANGE", "I want to squat today");
 
     MvcTestResult result = post(THU_FULL_BODY + "/adjustments/reject", request);
 
     assertThat(result).hasStatusOk();
-    assertThat(JsonPath.<List<String>>read(text(result), "$.adjustments.forThis[*].label"))
-        .contains("Cut volume", "Cut intensity")
-        .doesNotContain("Exchange");
+    assertThat(JsonPath.<List<String>>read(text(result), "$.adjustments.forThis[*].key.lever"))
+        .contains("CUT_VOLUME", "CUT_INTENSITY")
+        .doesNotContain("EXCHANGE");
 
     assertConflict(
         post(THU_FULL_BODY + "/adjustments/reject", request),
@@ -735,9 +686,9 @@ class SessionLoopApiIT {
     assertThat(read(body(THU_BOXING), "$.status")).isEqualTo("open");
   }
 
-  private Map<String, Object> proposal(String body, String label) {
+  private Map<String, Object> proposal(String body, String lever) {
     List<Map<String, Object>> found =
-        JsonPath.read(body, "$.adjustments.forThis[?(@.label == '" + label + "')]");
+        JsonPath.read(body, "$.adjustments.forThis[?(@.key.lever == '" + lever + "')]");
     assertThat(found).hasSize(1);
     return found.getFirst();
   }
@@ -758,14 +709,14 @@ class SessionLoopApiIT {
         log(THU_BOXING, "{\"effort\": 11, \"minutes\": 0, \"sessionType\": \"Sparring\"}"),
         "thu-boxing on 2026-12-17 is already logged",
         THU_BOXING + "/log");
-    assertThat(JsonPath.<List<String>>read(body(THU_BOXING), "$.sessionTypes"))
+    assertThat(JsonPath.<List<String>>read(body(THU_BOXING), "$.types[*].name"))
         .doesNotContain("Ghost");
   }
 
   @Test
   void aSecondDecisionIsRefusedAndChangesNothing() {
     logThursdayBoxing("Conditioning", 8);
-    String request = decision("Cut intensity", null);
+    String request = decision("CUT_INTENSITY", null);
     assertThat(post(THU_FULL_BODY + "/adjustments/accept", request)).hasStatusOk();
     String before = body(THU_FULL_BODY);
     assertConflict(
@@ -775,9 +726,9 @@ class SessionLoopApiIT {
     assertThat(body(THU_FULL_BODY)).isEqualTo(before);
   }
 
-  /** The request deciding the proposal labelled {@code label} on Thursday full body. */
-  private String decision(String label, String reason) {
-    Object name = proposal(body(THU_FULL_BODY), label).get("key");
+  /** The request deciding the proposal with {@code lever} on Thursday full body. */
+  private String decision(String lever, String reason) {
+    Object name = proposal(body(THU_FULL_BODY), lever).get("key");
     Map<String, Object> request =
         reason == null ? Map.of("key", name) : Map.of("key", name, "reason", reason);
     return Configuration.defaultConfiguration().jsonProvider().toJson(request);

@@ -238,20 +238,18 @@ class UnplannedApiIT {
     assertThat(logUnplanned(footballMatch())).hasStatusOk();
 
     String lower = body(SUN_LOWER);
-    assertThat(JsonPath.<List<String>>read(lower, "$.adjustments.forThis[*].label"))
-        .contains("Cut volume")
-        .doesNotContain("Exchange");
-    assertThat(JsonPath.<List<String>>read(lower, "$.adjustments.other[*].label"))
-        .doesNotContain("Exchange");
-    assertThat(JsonPath.<List<String>>read(lower, "$.adjustments.forThis[*].reason"))
-        .anySatisfy(reason ->
-            assertThat(reason)
-                .contains("Football · Match at effort 8 on Sun 08:00 loaded the lower body"));
+    assertThat(JsonPath.<List<String>>read(lower, "$.adjustments.forThis[*].key.lever"))
+        .contains("CUT_VOLUME")
+        .doesNotContain("EXCHANGE");
+    assertThat(JsonPath.<List<String>>read(lower, "$.adjustments.other[*].key.lever"))
+        .doesNotContain("EXCHANGE");
+    assertThat(JsonPath.<List<String>>read(lower, "$.adjustments.forThis[*].key.rule"))
+        .contains("R1_LOWER_BODY_CLASH");
     assertThat(
             JsonPath.<List<Object>>read(
                 lower,
-                "$.adjustments.forThis[?(@.label == 'Cut volume')].proposed[?(@.name == 'Back squat')].dose"))
-        .containsExactly("2 × 80% 1RM");
+                "$.adjustments.forThis[?(@.key.lever == 'CUT_VOLUME')].to[?(@.name == 'Back squat')].sets"))
+        .containsExactly(2);
   }
 
   @Test
@@ -387,10 +385,8 @@ class UnplannedApiIT {
 
     assertThat(logUnplanned(withChosen(option("A · B · C", 0)))).hasStatusOk();
 
-    assertThat(JsonPath.<List<String>>read(body(SUN_LOWER), "$.adjustments.forThis[*].reason"))
-        .anySatisfy(reason ->
-            assertThat(reason)
-                .contains("A · B · C at effort 8 on Sun 08:00 loaded the lower body"));
+    assertThat(JsonPath.<List<String>>read(body(SUN_LOWER), "$.adjustments.forThis[*].key.rule"))
+        .contains("R1_LOWER_BODY_CLASH");
   }
 
   @Test

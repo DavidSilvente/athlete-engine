@@ -45,7 +45,7 @@ export type Adjustment = {
 
 export type Demand = { upperBodyImpact: Level; lowerBody: Level; systemic: Level }
 
-/** What the screens read of an occurrence; the body also has the text of the old ones. */
+/** An occurrence as GET /api/sessions/{sessionId}/{date} gives it. */
 export type Occurrence = {
   sessionId: string
   date: string

@@ -156,11 +156,8 @@ class PlanEditApiIT {
     assertThat(JsonPath.<String>read(body(url), "$.form.minutes")).isEqualTo("51");
     assertThat(JsonPath.<List<Object>>read(body(url), "$.form.exercises"))
         .containsExactly(squats, rows);
-    assertThat(
-            JsonPath.<List<Object>>read(body("/api/sessions/" + id + "/2026-12-18"), "$.exercises"))
-        .containsExactly(
-            Map.of("name", "Squat, pause", "dose", "5 × 82.5% 1RM"),
-            Map.of("name", "Row", "dose", "3 × RIR 2"));
+    assertThat(ApiClient.exercises(body("/api/sessions/" + id + "/2026-12-18")))
+        .containsExactly("Squat, pause: 5 × 82.5%", "Row: 3 × RIR 2");
 
     tick(2);
     assertThat(save(friday(base(url), id, FIXED, "52"))).hasStatusOk();
@@ -274,11 +271,11 @@ class PlanEditApiIT {
                 "{\"effort\": 8, \"minutes\": 60, \"sessionType\": \"Conditioning\"}"))
         .hasStatusOk();
     List<Object> cut =
-        JsonPath.read(body(FULL_BODY), "$.adjustments.forThis[?(@.label=='Cut intensity')].key");
+        JsonPath.read(
+            body(FULL_BODY), "$.adjustments.forThis[?(@.key.lever == 'CUT_INTENSITY')].key");
     assertThat(post(FULL_BODY + "/adjustments/accept", json(Map.of("key", cut.getFirst()))))
         .hasStatusOk();
-    assertThat(JsonPath.<String>read(body(FULL_BODY), "$.exercises[0].dose"))
-        .isEqualTo("4 × 72% 1RM");
+    assertThat(ApiClient.exercises(body(FULL_BODY))).startsWith("Back squat: 4 × 72%");
     String url = EDIT + "?session=thu-full-body";
     assertThat(JsonPath.<String>read(body(url), "$.form.exercises[0].intensity")).isEqualTo("80.0");
 
@@ -287,14 +284,14 @@ class PlanEditApiIT {
     edited.put("day", "THURSDAY");
     edited.put("time", "17:00");
     assertThat(save(edited)).hasStatusOk();
-    assertAdjustedSquat(body(FULL_BODY), "$");
+    assertThat(ApiClient.exercises(body(FULL_BODY))).containsExactly("New squat: 5 × 81%");
 
     clock.moveTo(Instant.parse("2026-12-17T17:00:00Z"));
     MvcTestResult removed = remove(base(url), "thu-full-body");
     assertThat(removed).hasStatusOk();
     assertThat(JsonPath.<List<String>>read(text(removed), "$.sessions[*].id"))
         .doesNotContain("thu-full-body");
-    assertAdjustedSquat(body(FULL_BODY), "$");
+    assertThat(ApiClient.exercises(body(FULL_BODY))).containsExactly("New squat: 5 × 81%");
     String plan = body("/api/plan");
     assertThat(JsonPath.<Map<String, Object>>read(plan, "$.days[3].sessions[1].prescription[0]"))
         .containsEntry("name", "New squat")
@@ -302,11 +299,6 @@ class PlanEditApiIT {
     assertThat(JsonPath.<String>read(plan, "$.days[3].sessions[0].status")).isEqualTo("logged");
     assertThat(get("/api/sessions/thu-full-body/2026-12-24")).hasStatus(HttpStatus.NOT_FOUND);
     assertVersions(3);
-  }
-
-  private static void assertAdjustedSquat(String body, String path) {
-    assertThat(JsonPath.<Object>read(body, path + ".exercises[0]"))
-        .isEqualTo(Map.of("name", "New squat", "dose", "5 × 81% 1RM"));
   }
 
   private static Map<String, Object> row(

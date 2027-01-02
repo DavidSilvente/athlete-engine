@@ -54,20 +54,20 @@ class OccurrenceRulesApiIT {
   void eachProposalShowsOnceForTheOccurrencesItChangesAndAsAnotherElsewhere() {
     logConditioning();
 
-    assertThat(labels(THU_FULL_BODY, "forThis"))
-        .containsExactlyInAnyOrder("Exchange", "Cut intensity");
-    assertThat(labels(THU_FULL_BODY, "other")).isEmpty();
-    assertThat(labels(SAT_UPPER, "forThis")).containsExactly("Exchange");
-    assertThat(labels(SAT_UPPER, "other")).containsExactly("Cut intensity");
-    assertThat(labels(THU_BOXING, "forThis")).isEmpty();
-    assertThat(labels(THU_BOXING, "other")).containsExactlyInAnyOrder("Exchange", "Cut intensity");
+    assertThat(levers(THU_FULL_BODY, "forThis"))
+        .containsExactlyInAnyOrder("EXCHANGE", "CUT_INTENSITY");
+    assertThat(levers(THU_FULL_BODY, "other")).isEmpty();
+    assertThat(levers(SAT_UPPER, "forThis")).containsExactly("EXCHANGE");
+    assertThat(levers(SAT_UPPER, "other")).containsExactly("CUT_INTENSITY");
+    assertThat(levers(THU_BOXING, "forThis")).isEmpty();
+    assertThat(levers(THU_BOXING, "other")).containsExactlyInAnyOrder("EXCHANGE", "CUT_INTENSITY");
   }
 
   @Test
   void viewingStoresNoAdjustment() {
     logConditioning();
 
-    assertThat(labels(THU_FULL_BODY, "forThis")).isNotEmpty();
+    assertThat(levers(THU_FULL_BODY, "forThis")).isNotEmpty();
     api.get(SAT_UPPER);
     api.get("/api/home");
 
@@ -81,26 +81,25 @@ class OccurrenceRulesApiIT {
     assertThat(api.skip(THU_BOXING)).hasStatusOk();
 
     assertThat(JsonPath.<List<Object>>read(api.get(THU_FULL_BODY), "$.missingLogs")).isEmpty();
-    assertThat(labels(THU_FULL_BODY, "forThis")).isEmpty();
-    assertThat(labels(THU_FULL_BODY, "other")).isEmpty();
+    assertThat(levers(THU_FULL_BODY, "forThis")).isEmpty();
+    assertThat(levers(THU_FULL_BODY, "other")).isEmpty();
   }
 
   @Test
   void acceptingTheExchangeSwapsTheContentOfBothOccurrences() {
     logConditioning();
 
-    api.accept(THU_FULL_BODY, "Exchange");
+    api.accept(THU_FULL_BODY, "EXCHANGE");
 
     String thursday = api.get(THU_FULL_BODY);
     assertThat(JsonPath.<String>read(thursday, "$.title")).isEqualTo("Gym · Upper");
-    assertThat(JsonPath.<String>read(thursday, "$.change"))
-        .startsWith("Exchanged: planned as Gym · Full Body");
-    assertThat(dose(THU_FULL_BODY, "Bench press")).isEqualTo("4 × 80% 1RM");
+    assertThat(JsonPath.<String>read(thursday, "$.exchangedFrom")).isEqualTo("Gym · Full Body");
+    assertThat(dose(THU_FULL_BODY, "Bench press")).isEqualTo("4 × 80%");
     assertThat(JsonPath.<String>read(api.get(SAT_UPPER), "$.title")).isEqualTo("Gym · Full Body");
   }
 
   @ParameterizedTest
-  @CsvSource({"Cut intensity, Exchange", "Exchange, Cut intensity"})
+  @CsvSource({"CUT_INTENSITY, EXCHANGE", "EXCHANGE, CUT_INTENSITY"})
   void acceptingTheExchangeAndTheIntensityCutInEitherOrderGivesTheSameWeek(
       String first, String second) {
     logConditioning();
@@ -111,16 +110,16 @@ class OccurrenceRulesApiIT {
     assertThat(api.accept(THU_FULL_BODY, secondKey)).hasStatusOk();
 
     assertThat(JsonPath.<String>read(api.get(THU_FULL_BODY), "$.title")).isEqualTo("Gym · Upper");
-    assertThat(dose(THU_FULL_BODY, "Bench press")).isEqualTo("4 × 72% 1RM");
-    assertThat(labels(THU_FULL_BODY, "forThis")).doesNotContain("Exchange", "Cut intensity");
+    assertThat(dose(THU_FULL_BODY, "Bench press")).isEqualTo("4 × 72%");
+    assertThat(levers(THU_FULL_BODY, "forThis")).doesNotContain("EXCHANGE", "CUT_INTENSITY");
     assertThat(JsonPath.<String>read(api.get(SAT_UPPER), "$.title")).isEqualTo("Gym · Full Body");
-    assertThat(dose(SAT_UPPER, "Back squat")).isEqualTo("4 × 80% 1RM");
+    assertThat(dose(SAT_UPPER, "Back squat")).isEqualTo("4 × 80%");
   }
 
   @Test
   void aVolumeCutAfterAnExchangeNamesTheSessionAsExchanged() {
     logConditioning();
-    api.accept(THU_FULL_BODY, "Exchange");
+    api.accept(THU_FULL_BODY, "EXCHANGE");
     clock.moveTo(Instant.parse("2026-12-18T20:00:00Z"));
     assertThat(api.skip("/api/sessions/fri-boxing/2026-12-18")).hasStatusOk();
     assertThat(
@@ -135,23 +134,19 @@ class OccurrenceRulesApiIT {
         .hasStatusOk();
 
     List<Map<String, Object>> cuts =
-        JsonPath.read(api.get(SAT_UPPER), "$.adjustments.forThis[?(@.label == 'Cut volume')]");
+        JsonPath.read(api.get(SAT_UPPER), "$.adjustments.forThis[?(@.key.lever == 'CUT_VOLUME')]");
     assertThat(cuts).hasSize(1);
-    assertThat(cuts.getFirst())
-        .containsEntry("occurrences", List.of("Sat 19 Dec Gym · Full Body"))
-        .extractingByKey("reason")
-        .asString()
-        .contains(
-            "Boxing · Conditioning at effort 8 on Fri 19:00 loaded the lower body, and Gym · Full Body loads it too");
-    assertThat(cuts.getFirst().get("comparison"))
-        .asString()
+    assertThat(JsonPath.<String>read(cuts, "$[0].key.rule")).isEqualTo("R1_LOWER_BODY_CLASH");
+    assertThat(JsonPath.<List<String>>read(cuts, "$[0].sessions[*].title"))
+        .containsExactly("Gym · Full Body");
+    assertThat(JsonPath.<List<String>>read(cuts, "$[0].to[*].name"))
         .contains("Back squat", "Romanian deadlift");
   }
 
   @Test
   void aProposalWhoseTargetWasSkippedMeanwhileCannotBeDecided() {
     logConditioning();
-    Object key = api.key(THU_FULL_BODY, "Cut intensity");
+    Object key = api.key(THU_FULL_BODY, "CUT_INTENSITY");
     assertThat(api.skip(THU_FULL_BODY)).hasStatusOk();
 
     MvcTestResult result = api.accept(THU_FULL_BODY, key);
@@ -164,24 +159,24 @@ class OccurrenceRulesApiIT {
   @Test
   void anOccurrenceOfLastWeekKeepsItsAcceptedCut() {
     logConditioning();
-    api.accept(THU_FULL_BODY, "Cut intensity");
+    api.accept(THU_FULL_BODY, "CUT_INTENSITY");
 
     clock.moveTo(A_WEEK_LATER);
 
-    assertThat(dose(THU_FULL_BODY, "Back squat")).isEqualTo("4 × 72% 1RM");
-    assertThat(JsonPath.<String>read(api.get(THU_FULL_BODY), "$.change")).startsWith("Adjusted");
+    assertThat(dose(THU_FULL_BODY, "Back squat")).isEqualTo("4 × 72%");
+    assertThat(JsonPath.<Boolean>read(api.get(THU_FULL_BODY), "$.eased")).isTrue();
     assertThat(JsonPath.<Boolean>read(api.get(THU_FULL_BODY), "$.adjustmentsNotShown")).isFalse();
   }
 
   @Test
   void anOccurrenceTwoWeeksBackShowsThePlansPrescriptionAndCanStillBeLogged() {
     logConditioning();
-    api.accept(THU_FULL_BODY, "Cut intensity");
+    api.accept(THU_FULL_BODY, "CUT_INTENSITY");
 
     clock.moveTo(TWO_WEEKS_LATER);
 
-    assertThat(dose(THU_FULL_BODY, "Back squat")).isEqualTo("4 × 80% 1RM");
-    assertThat(JsonPath.<String>read(api.get(THU_FULL_BODY), "$.change")).isNull();
+    assertThat(dose(THU_FULL_BODY, "Back squat")).isEqualTo("4 × 80%");
+    assertThat(JsonPath.<Boolean>read(api.get(THU_FULL_BODY), "$.eased")).isFalse();
     assertThat(JsonPath.<Boolean>read(api.get(THU_FULL_BODY), "$.adjustmentsNotShown")).isTrue();
     assertThat(JsonPath.<Boolean>read(api.get(THU_FULL_BODY), "$.canLog")).isTrue();
   }
@@ -197,14 +192,14 @@ class OccurrenceRulesApiIT {
   void aNewSessionTypeDrivesTheAdjustmentsWithItsDemandProfile() {
     assertThat(logNewType("Footwork", 8)).hasStatusOk();
 
-    assertThat(labels(THU_FULL_BODY, "forThis")).containsExactly("Exchange");
-    assertThat(
-            JsonPath.<List<String>>read(api.get(THU_FULL_BODY), "$.adjustments.forThis[*].reason")
-                .getFirst())
-        .contains("Boxing · Footwork at effort 8 on Thu 09:00 loaded the lower body");
+    assertThat(levers(THU_FULL_BODY, "forThis")).containsExactly("EXCHANGE");
     assertThat(
             JsonPath.<List<String>>read(
-                api.get("/api/sessions/tue-boxing/2026-12-15"), "$.sessionTypes"))
+                api.get(THU_FULL_BODY), "$.adjustments.forThis[*].key.rule"))
+        .containsExactly("R1_LOWER_BODY_CLASH");
+    assertThat(
+            JsonPath.<List<String>>read(
+                api.get("/api/sessions/tue-boxing/2026-12-15"), "$.types[*].name"))
         .contains("Footwork");
   }
 
@@ -214,12 +209,12 @@ class OccurrenceRulesApiIT {
             "delete from session_type where discipline_id ="
                 + " (select id from discipline where name = 'Boxing')")
         .update();
-    assertThat(JsonPath.<List<String>>read(api.get(THU_BOXING), "$.sessionTypes")).isEmpty();
+    assertThat(JsonPath.<List<String>>read(api.get(THU_BOXING), "$.types")).isEmpty();
 
     assertThat(logNewType("Drills", 5)).hasStatusOk();
 
-    assertThat(JsonPath.<String>read(api.get(THU_BOXING), "$.logged"))
-        .startsWith("effort 5, 60 min, Boxing · Drills");
+    assertThat(JsonPath.<Map<String, Object>>read(api.get(THU_BOXING), "$.log"))
+        .isEqualTo(Map.of("effort", 5, "minutes", 60, "sessionType", "Drills"));
   }
 
   @Test
@@ -230,7 +225,7 @@ class OccurrenceRulesApiIT {
     assertThat(api.log(MON_BOXING, "Conditioning", 7)).hasStatusOk();
     assertThat(
             JsonPath.<List<Integer>>read(
-                api.get(THU_FULL_BODY), "$.accumulation[?(@.label == 'Lower body')].recent"))
+                api.get(THU_FULL_BODY), "$.accumulation[?(@.axis == 'LOWER_BODY')].recent"))
         .containsExactly(2);
 
     clock.moveTo(Instant.parse("2026-12-17T16:00:00Z"));
@@ -256,14 +251,15 @@ class OccurrenceRulesApiIT {
                 "name", name, "systemic", "LOW", "lowerBody", "HIGH", "upperBodyImpact", "LOW")));
   }
 
-  private List<String> labels(String occurrence, String group) {
-    return JsonPath.read(api.get(occurrence), "$.adjustments." + group + "[*].label");
+  private List<String> levers(String occurrence, String group) {
+    return JsonPath.read(api.get(occurrence), "$.adjustments." + group + "[*].key.lever");
   }
 
   private String dose(String occurrence, String exercise) {
-    List<String> doses =
-        JsonPath.read(api.get(occurrence), "$.exercises[?(@.name == '" + exercise + "')].dose");
-    assertThat(doses).as(exercise).hasSize(1);
-    return doses.getFirst();
+    return ApiClient.exercises(api.get(occurrence)).stream()
+        .filter(dosed -> dosed.startsWith(exercise + ": "))
+        .map(dosed -> dosed.substring(exercise.length() + 2))
+        .findFirst()
+        .orElseThrow();
   }
 }

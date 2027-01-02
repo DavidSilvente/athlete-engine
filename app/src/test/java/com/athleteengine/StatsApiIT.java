@@ -104,8 +104,8 @@ class StatsApiIT {
   void countsTheSessionsDoneAndTheAdjustmentsAccepted() {
     log("thu-boxing/2026-12-17", 8, "Conditioning");
     post("/api/sessions/mon-boxing/2026-12-14/skip", "");
-    decide("Exchange", "reject");
-    decide("Cut intensity", "accept");
+    decide("EXCHANGE", "reject");
+    decide("CUT_INTENSITY", "accept");
 
     assertThat(weeks(stats())).containsExactly(week("2026-12-14", 60, 1, 4, 1, 2));
   }
@@ -245,11 +245,11 @@ class StatsApiIT {
             .formatted(effort, sessionType));
   }
 
-  /** Accepts or rejects the proposal labelled {@code label} on Thursday full body. */
-  private void decide(String label, String decision) {
+  /** Accepts or rejects the proposal with {@code lever} on Thursday full body. */
+  private void decide(String lever, String decision) {
     List<Object> keys =
         JsonPath.read(
-            get(THU_FULL_BODY), "$.adjustments.forThis[?(@.label == '" + label + "')].key");
+            get(THU_FULL_BODY), "$.adjustments.forThis[?(@.key.lever == '" + lever + "')].key");
     assertThat(keys).hasSize(1);
     post(
         THU_FULL_BODY + "/adjustments/" + decision,

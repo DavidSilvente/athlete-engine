@@ -21,7 +21,6 @@ import com.athleteengine.engine.SessionContent;
 import com.athleteengine.engine.SessionOccurrence;
 import com.athleteengine.engine.SessionType;
 import com.athleteengine.engine.VolumeCut;
-import com.athleteengine.web.Labels.ExerciseView;
 import java.time.Clock;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
@@ -30,7 +29,6 @@ import java.util.Map;
 import java.util.NoSuchElementException;
 import java.util.Optional;
 import java.util.stream.Collectors;
-import java.util.stream.IntStream;
 import org.springframework.stereotype.Component;
 
 /** What one Session occurrence shows. */
@@ -64,73 +62,48 @@ public class OccurrenceViews {
     boolean fixed = planned instanceof FixedSession;
     Evaluation week = logbook.evaluate(athlete, now);
     Optional<SessionContent> effective = week.effectiveContent(key);
-    List<ExerciseView> exercises = Labels.exercises(planned, effective);
     Map<Boolean, List<AdjustmentView>> adjustments =
         week.adjustments().stream()
             .collect(
                 Collectors.partitioningBy(
                     proposal -> proposal.changes(key),
                     Collectors.mapping(
-                        proposal -> adjustment(key, proposal, week, exercises),
-                        Collectors.toList())));
-    return new OccurrenceView(
-        key,
-        Labels.day(key.date()),
-        planned.time().toString(),
-        planned.duration().toMinutes(),
-        Labels.title(planned, effective),
-        Labels.badge(planned, effective),
-        fixed,
-        exercises,
-        open && occurrence.start().isAfter(now) ? week.choices(key) : List.of(),
-        week.reduced().contains(key),
-        week.applied().containsKey(key) ? change(planned, effective).orElse(null) : null,
-        !fixed && week.span().startsAfter(key),
-        log.map(OccurrenceViews::logged).orElse(null),
-        skipped,
-        open && !occurrence.start().isAfter(now),
-        open,
-        fixed
-            ? logbook.sessionTypesOf(athlete, key).stream().map(SessionType::name).toList()
-            : List.of(),
-        week.missingLogs().stream().map(OccurrenceViews::missing).toList(),
-        adjustments.get(true),
-        adjustments.get(false),
-        facts(athlete, occurrence, effective, log));
-  }
-
-  private FactsView facts(
-      AthleteId athlete,
-      SessionOccurrence occurrence,
-      Optional<SessionContent> effective,
-      Optional<LoggedSession> log) {
-    var planned = occurrence.planned();
+                        proposal -> adjustment(proposal, week), Collectors.toList())));
     Optional<PrescribedSession> prescribed =
         planned instanceof PrescribedSession session ? Optional.of(session) : Optional.empty();
     Optional<SessionType> exchangedFrom =
         prescribed
             .map(PrescribedSession::type)
             .filter(type -> effective.isPresent() && !effective.get().type().equals(type));
-    return new FactsView(
+    return new OccurrenceView(
+        key,
+        planned.time().toString(),
+        planned.duration().toMinutes(),
+        Labels.title(planned, effective),
+        fixed,
+        open && occurrence.start().isAfter(now) ? week.choices(key) : List.of(),
+        week.reduced().contains(key),
+        !fixed && week.span().startsAfter(key),
+        skipped,
+        open && !occurrence.start().isAfter(now),
+        open,
         effective
             .map(SessionContent::type)
             .or(() -> prescribed.map(PrescribedSession::type))
             .map(OccurrenceViews::demand)
             .orElse(null),
-        planned instanceof FixedSession
-            ? logbook.sessionTypesOf(athlete, occurrence.key()).stream()
+        fixed
+            ? logbook.sessionTypesOf(athlete, key).stream()
                 .map(type -> new TypeView(type.name(), demand(type)))
                 .toList()
             : List.of(),
-        log.map(logged ->
-                new LogView(
-                    logged.effort().isPresent() ? logged.effort().getAsInt() : null,
-                    logged.minutes(),
-                    logged.type().map(SessionType::name).orElse(null)))
-            .orElse(null),
+        log.map(OccurrenceViews::logged).orElse(null),
         prescription(planned, effective),
         exchangedFrom.map(SessionType::displayName).orElse(null),
-        exchangedFrom.isEmpty() && change(planned, effective).isPresent());
+        exchangedFrom.isEmpty() && week.applied().containsKey(key) && changed(planned, effective),
+        week.missingLogs().stream().map(OccurrenceViews::missing).toList(),
+        adjustments.get(true),
+        adjustments.get(false));
   }
 
   static DemandView demand(SessionType type) {
@@ -164,79 +137,28 @@ public class OccurrenceViews {
         .toList();
   }
 
-  /**
-   * How accepted Adjustments changed the occurrence from the Plan: it took another Session type in
-   * an exchange, or its Prescription was cut; empty when unchanged.
-   */
-  static Optional<String> change(PlannedSession planned, Optional<SessionContent> effective) {
-    if (!(planned instanceof PrescribedSession prescribed) || effective.isEmpty()) {
-      return Optional.empty();
-    }
-    if (!effective.get().type().equals(prescribed.type())) {
-      return Optional.of("Exchanged: planned as " + prescribed.type().displayName());
-    }
-    if (!effective.get().prescription().equals(prescribed.prescription())) {
-      return Optional.of("Adjusted: an accepted Adjustment changed the planned Prescription");
-    }
-    return Optional.empty();
+  /** Whether the occurrence will be done otherwise than the Plan has it. */
+  static boolean changed(PlannedSession planned, Optional<SessionContent> effective) {
+    return planned instanceof PrescribedSession prescribed
+        && effective.isPresent()
+        && !(effective.get().type().equals(prescribed.type())
+            && effective.get().prescription().equals(prescribed.prescription()));
   }
 
-  /** E.g. "effort 8, 60 min, Boxing · Conditioning". */
-  static String logged(LoggedSession log) {
-    String effort =
-        log.effort().isPresent() ? "effort " + log.effort().getAsInt() : "effort not logged";
-    return effort
-        + ", "
-        + log.minutes()
-        + " min"
-        + log.type().map(type -> ", " + type.displayName()).orElse("")
-        + (log.sessionLoad().isPresent() ? " · load " + log.sessionLoad().getAsInt() : "");
+  private static LogView logged(LoggedSession log) {
+    return new LogView(
+        log.effort().isPresent() ? log.effort().getAsInt() : null,
+        log.minutes(),
+        log.type().map(SessionType::name).orElse(null));
   }
 
   private static MissingLogView missing(MissingLog missing) {
-    String what =
-        missing.missing().stream()
-            .sorted()
-            .map(field ->
-                switch (field) {
-                  case EFFORT -> "effort";
-                  case SESSION_TYPE -> "Session type";
-                })
-            .collect(Collectors.joining(" and "));
-    return new MissingLogView(
-        Labels.day(missing.sessionStart().toLocalDate()),
-        missing.sessionStart().toLocalTime().toString(),
-        missing.discipline().map(d -> d.name()).orElse("Unplanned session"),
-        what,
-        missing.unlogged().map(SessionOccurrence::key).orElse(null));
+    return new MissingLogView(missing.unlogged().map(SessionOccurrence::key).orElse(null));
   }
 
-  /** The proposal as shown with the occurrence {@code key}. */
-  private static AdjustmentView adjustment(
-      OccurrenceKey key, Adjustment adjustment, Evaluation week, List<ExerciseView> current) {
-    List<ExerciseView> proposed =
-        adjustment instanceof Cut cut ? Labels.exercises(proposed(cut)) : List.of();
-    // A cut keeps every exercise in order, so this occurrence's doses pair up by position.
-    List<ComparisonView> comparison =
-        adjustment.changes(key)
-            ? IntStream.range(0, proposed.size())
-                .mapToObj(i ->
-                    new ComparisonView(
-                        proposed.get(i).name(), current.get(i).dose(), proposed.get(i).dose()))
-                .toList()
-            : List.of();
+  private static AdjustmentView adjustment(Adjustment adjustment, Evaluation week) {
     return new AdjustmentView(
         adjustment.key(),
-        Labels.lever(adjustment),
-        adjustment.occurrences().stream()
-            .map(occurrence ->
-                Labels.day(occurrence.date())
-                    + " "
-                    + Labels.title(occurrence.planned(), week.effectiveContent(occurrence.key())))
-            .toList(),
-        adjustment.reason(),
-        proposed,
-        comparison,
         adjustment.occurrences().stream()
             .map(occurrence ->
                 new SessionRef(
@@ -261,38 +183,9 @@ public class OccurrenceViews {
   }
 
   /**
-   * What the occurrence shows.
+   * What the occurrence shows: facts, which the SPA words itself (ADR 0010).
    *
-   * @param choices the exercises one set can be removed from, by their position in exercises
-   * @param change how accepted Adjustments changed it, or null
-   * @param logged what was logged, or null
-   */
-  public record OccurrenceView(
-      OccurrenceKey key,
-      String day,
-      String time,
-      long minutes,
-      String title,
-      String badge,
-      boolean fixed,
-      List<ExerciseView> exercises,
-      List<ManualReduction> choices,
-      boolean reduced,
-      String change,
-      boolean adjustmentsNotShown,
-      String logged,
-      boolean skipped,
-      boolean canLog,
-      boolean canSkip,
-      List<String> sessionTypes,
-      List<MissingLogView> missingLogs,
-      List<AdjustmentView> adjustmentsForThis,
-      List<AdjustmentView> otherAdjustments,
-      FactsView facts) {}
-
-  /**
-   * What the SPA words itself (ADR 0010).
-   *
+   * @param choices the exercises one set can be removed from, by their position in prescription
    * @param demand of the Session type it will be done as; null for a Fixed session
    * @param types the Session types a Fixed session may be logged with; otherwise empty
    * @param log what was logged, or null
@@ -300,13 +193,27 @@ public class OccurrenceViews {
    *     null
    * @param eased whether an accepted cut changed its Prescription
    */
-  public record FactsView(
+  public record OccurrenceView(
+      OccurrenceKey key,
+      String time,
+      long minutes,
+      String title,
+      boolean fixed,
+      List<ManualReduction> choices,
+      boolean reduced,
+      boolean adjustmentsNotShown,
+      boolean skipped,
+      boolean canLog,
+      boolean canSkip,
       DemandView demand,
       List<TypeView> types,
       LogView log,
       List<ExerciseFact> prescription,
       String exchangedFrom,
-      boolean eased) {}
+      boolean eased,
+      List<MissingLogView> missingLogs,
+      List<AdjustmentView> adjustmentsForThis,
+      List<AdjustmentView> otherAdjustments) {}
 
   /** "LOW", "MEDIUM" or "HIGH" on each demand axis. */
   public record DemandView(String upperBodyImpact, String lowerBody, String systemic) {}
@@ -336,8 +243,7 @@ public class OccurrenceViews {
    *
    * @param key the occurrence nothing was logged for; null for an incomplete log
    */
-  public record MissingLogView(
-      String day, String time, String discipline, String what, OccurrenceKey key) {}
+  public record MissingLogView(OccurrenceKey key) {}
 
   /**
    * A proposed Adjustment as shown.
@@ -349,15 +255,7 @@ public class OccurrenceViews {
    */
   public record AdjustmentView(
       AdjustmentKey key,
-      String lever,
-      List<String> occurrences,
-      String reason,
-      List<ExerciseView> proposed,
-      List<ComparisonView> comparison,
       List<SessionRef> sessions,
       List<ExerciseFact> from,
       List<ExerciseFact> to) {}
-
-  /** One exercise's dose, before and after a cut. */
-  public record ComparisonView(String name, String planned, String proposed) {}
 }

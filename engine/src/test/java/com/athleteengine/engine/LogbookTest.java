@@ -8,7 +8,6 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatExceptionOfType;
 import static org.assertj.core.api.Assertions.assertThatIllegalArgumentException;
 import static org.assertj.core.api.Assertions.assertThatIllegalStateException;
-import static org.assertj.core.api.Assertions.entry;
 import static org.assertj.core.api.Assertions.tuple;
 
 import com.athleteengine.engine.DemandProfile.Axis;
@@ -30,7 +29,6 @@ import java.util.NoSuchElementException;
 import java.util.Optional;
 import java.util.OptionalInt;
 import java.util.Set;
-import java.util.TreeMap;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
 
@@ -535,25 +533,16 @@ class LogbookTest {
   }
 
   @Test
-  void adherenceAndAcceptanceRateAreEmptyWithNothingToCount() {
-    WeekTraining nothing = new WeekTraining(List.of(), new TreeMap<>(), List.of());
-    WeekStats week = new WeekStats(LocalDate.of(2026, 12, 14), 0, 0, 0, 0, nothing);
-
-    assertThat(week.adherence()).isEmpty();
-    assertThat(week.acceptanceRate()).isEmpty();
-    assertThat(new WeekStats(LocalDate.of(2026, 12, 14), 4, 3, 1, 2, nothing).adherence())
-        .hasValue(0.75);
-  }
-
-  @Test
   void aSessionIsHardFromTheAthletesHardEffortThresholdOn() {
     logUnplanned(SUNDAY_DATE.atTime(8, 0), FOOTBALL_MATCH, 60, 7);
     logUnplanned(THURSDAY_DATE.atTime(12, 0), FOOTBALL_MATCH, 60, 6);
 
     WeekTraining week = trainingThisWeek();
 
-    assertThat(week.hardEffort(Axis.LOWER_BODY, SUNDAY)).hasValue(7);
-    assertThat(week.hardEffort(Axis.LOWER_BODY, THURSDAY)).isEmpty();
+    assertThat(week.strongest(Axis.LOWER_BODY, SUNDAY))
+        .hasValue(new WeekTraining.Hit(Axis.LOWER_BODY, SUNDAY, 7, WeekTraining.Level.HARD));
+    assertThat(week.strongest(Axis.LOWER_BODY, THURSDAY))
+        .hasValue(new WeekTraining.Hit(Axis.LOWER_BODY, THURSDAY, 6, WeekTraining.Level.MODERATE));
     assertThat(week.hardSessions(Axis.LOWER_BODY)).isEqualTo(1);
   }
 
@@ -623,9 +612,10 @@ class LogbookTest {
 
     WeekTraining week = trainingThisWeek();
 
-    assertThat(week.hardEffort(Axis.SYSTEMIC, THURSDAY)).hasValue(8);
-    assertThat(week.hardEffort(Axis.LOWER_BODY, THURSDAY)).hasValue(8);
-    assertThat(week.hardEffort(Axis.UPPER_BODY_IMPACT, THURSDAY)).isEmpty();
+    assertThat(week.strongest(Axis.SYSTEMIC, THURSDAY))
+        .hasValue(new WeekTraining.Hit(Axis.SYSTEMIC, THURSDAY, 8, WeekTraining.Level.HARD));
+    assertThat(week.strongest(Axis.LOWER_BODY, THURSDAY))
+        .hasValue(new WeekTraining.Hit(Axis.LOWER_BODY, THURSDAY, 8, WeekTraining.Level.HARD));
     assertThat(week.hardSessions(Axis.UPPER_BODY_IMPACT)).isZero();
   }
 
@@ -636,7 +626,8 @@ class LogbookTest {
 
     WeekTraining week = trainingThisWeek();
 
-    assertThat(week.hardEffort(Axis.LOWER_BODY, SUNDAY)).hasValue(9);
+    assertThat(week.strongest(Axis.LOWER_BODY, SUNDAY))
+        .hasValue(new WeekTraining.Hit(Axis.LOWER_BODY, SUNDAY, 9, WeekTraining.Level.HARD));
     assertThat(week.hardSessions(Axis.LOWER_BODY)).isEqualTo(2);
   }
 
@@ -648,7 +639,6 @@ class LogbookTest {
 
     assertThat(week.strongest(Axis.LOWER_BODY, SUNDAY))
         .hasValue(new WeekTraining.Hit(Axis.LOWER_BODY, SUNDAY, 6, WeekTraining.Level.MODERATE));
-    assertThat(week.moderateSessions(Axis.LOWER_BODY)).isEqualTo(1);
     assertThat(week.hardSessions(Axis.LOWER_BODY)).isZero();
   }
 
@@ -662,7 +652,6 @@ class LogbookTest {
     assertThat(week.strongest(Axis.SYSTEMIC, SUNDAY))
         .hasValue(new WeekTraining.Hit(Axis.SYSTEMIC, SUNDAY, 7, WeekTraining.Level.MODERATE));
     assertThat(week.strongest(Axis.SYSTEMIC, THURSDAY)).isEmpty();
-    assertThat(week.moderateSessions(Axis.SYSTEMIC)).isEqualTo(1);
     assertThat(week.hardSessions(Axis.SYSTEMIC)).isZero();
   }
 
@@ -673,12 +662,11 @@ class LogbookTest {
     WeekTraining week = trainingThisWeek();
 
     assertThat(week.strongest(Axis.UPPER_BODY_IMPACT, SUNDAY)).isEmpty();
-    assertThat(week.moderateSessions(Axis.UPPER_BODY_IMPACT)).isZero();
     assertThat(week.hardSessions(Axis.UPPER_BODY_IMPACT)).isZero();
   }
 
   @Test
-  void hardBeatsModerateOnADayAndBothCount() {
+  void hardBeatsModerateOnADay() {
     // Systemic: the match is Medium (moderate, effort 10), conditioning High (hard, effort 8).
     logUnplanned(SUNDAY_DATE.atTime(8, 0), FOOTBALL_MATCH, 60, 10);
     logUnplanned(SUNDAY_DATE.atTime(10, 0), CONDITIONING, 10, 8);
@@ -688,11 +676,10 @@ class LogbookTest {
     assertThat(week.strongest(Axis.SYSTEMIC, SUNDAY))
         .hasValue(new WeekTraining.Hit(Axis.SYSTEMIC, SUNDAY, 8, WeekTraining.Level.HARD));
     assertThat(week.hardSessions(Axis.SYSTEMIC)).isEqualTo(1);
-    assertThat(week.moderateSessions(Axis.SYSTEMIC)).isEqualTo(1);
   }
 
   @Test
-  void severalModerateSessionsOnOneDayKeepTheHighestEffortAndAllCount() {
+  void severalModerateSessionsOnOneDayKeepTheHighestEffort() {
     logUnplanned(SUNDAY_DATE.atTime(8, 0), FOOTBALL_MATCH, 60, 4);
     logUnplanned(SUNDAY_DATE.atTime(10, 0), FOOTBALL_MATCH, 30, 6);
 
@@ -700,26 +687,7 @@ class LogbookTest {
 
     assertThat(week.strongest(Axis.LOWER_BODY, SUNDAY))
         .hasValue(new WeekTraining.Hit(Axis.LOWER_BODY, SUNDAY, 6, WeekTraining.Level.MODERATE));
-    assertThat(week.moderateSessions(Axis.LOWER_BODY)).isEqualTo(2);
-    assertThat(week.hardEffort(Axis.LOWER_BODY, SUNDAY)).isEmpty();
-  }
-
-  @Test
-  void theWeeksLoadSumsEffortTimesMinutesOfPlannedAndUnplannedSessionsPerDiscipline() {
-    logbook.log(ATHLETE, THURSDAY_BOXING, CONDITIONING_AT_8, AFTER_THURSDAY_BOXING);
-    logbook.log(
-        ATHLETE,
-        THURSDAY_FULL_BODY,
-        new SessionLog(5, 75, Optional.empty()),
-        THURSDAY_DATE.atTime(18, 30));
-    logUnplanned(SUNDAY_DATE.atTime(8, 0), FOOTBALL_MATCH, 90, 6);
-    logUnplanned(SUNDAY_DATE.atTime(10, 0), CONDITIONING, 10, 3);
-
-    WeekTraining week = trainingThisWeek();
-
-    assertThat(week.load()).isEqualTo(480 + 375 + 540 + 30);
-    assertThat(week.loadByDiscipline())
-        .containsExactly(entry("Boxing", 510), entry("Football", 540), entry("Gym", 375));
+    assertThat(week.hardSessions(Axis.LOWER_BODY)).isZero();
   }
 
   @Test
@@ -728,8 +696,8 @@ class LogbookTest {
 
     List<WeekStats> weeks = logbook.weeklyStats(ATHLETE, AFTER_SUNDAY_MATCH);
 
-    assertThat(weeks.get(0).training().load()).isZero();
-    assertThat(weeks.get(1).training().load()).isEqualTo(480);
+    assertThat(weeks.get(0).training().sessions()).isEmpty();
+    assertThat(weeks.get(1).training().minutes()).isEqualTo(60);
     assertThat(weeks.get(1).training().hardSessions(Axis.LOWER_BODY)).isEqualTo(1);
   }
 
@@ -746,13 +714,16 @@ class LogbookTest {
     WeekTraining week = trainingThisWeek();
 
     // Thursday's Full Body took Saturday's Upper: it hit the upper body, not the lower.
-    assertThat(week.hardEffort(Axis.UPPER_BODY_IMPACT, THURSDAY)).hasValue(9);
-    assertThat(week.hardEffort(Axis.LOWER_BODY, THURSDAY)).hasValue(8);
+    assertThat(week.strongest(Axis.UPPER_BODY_IMPACT, THURSDAY))
+        .hasValue(
+            new WeekTraining.Hit(Axis.UPPER_BODY_IMPACT, THURSDAY, 9, WeekTraining.Level.HARD));
+    assertThat(week.strongest(Axis.LOWER_BODY, THURSDAY))
+        .hasValue(new WeekTraining.Hit(Axis.LOWER_BODY, THURSDAY, 8, WeekTraining.Level.HARD));
     assertThat(week.hardSessions(Axis.LOWER_BODY)).isEqualTo(1);
   }
 
   @Test
-  void aWeekWithOnlyASkippedSessionHasNoHardSessionsAndNoLoad() {
+  void aWeekWithOnlyASkippedSessionLoadsNothing() {
     logbook.skip(ATHLETE, THURSDAY_BOXING);
 
     WeekTraining week = trainingThisWeek();
@@ -760,11 +731,10 @@ class LogbookTest {
     for (Axis axis : Axis.values()) {
       assertThat(week.hardSessions(axis)).isZero();
       for (DayOfWeek day : DayOfWeek.values()) {
-        assertThat(week.hardEffort(axis, day)).isEmpty();
+        assertThat(week.strongest(axis, day)).isEmpty();
       }
     }
-    assertThat(week.load()).isZero();
-    assertThat(week.loadByDiscipline()).isEmpty();
+    assertThat(week.sessions()).isEmpty();
   }
 
   @Test

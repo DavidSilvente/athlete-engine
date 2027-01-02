@@ -60,11 +60,10 @@ class ManualReductionApiIT {
 
     assertThat(remove(squat)).hasStatus(HttpStatus.CONFLICT);
     assertThat(remove(other)).hasStatus(HttpStatus.CONFLICT);
-    assertThat(doses(FULL_BODY))
-        .containsExactly("3 × 80% 1RM", "3 × RIR 2", "3 × 75% 1RM", "3 × RIR 2");
+    assertThat(doses(FULL_BODY)).containsExactly("3 × 80%", "3 × RIR 2", "3 × 75%", "3 × RIR 2");
     assertReduced(true);
-    assertThat(JsonPath.<String>read(api.get(FULL_BODY), "$.change")).isNull();
-    assertThat(doses("/api/sessions/thu-full-body/2026-12-24")).contains("4 × 80% 1RM");
+    assertUnadjusted();
+    assertThat(doses("/api/sessions/thu-full-body/2026-12-24")).contains("4 × 80%");
   }
 
   @Test
@@ -75,7 +74,7 @@ class ManualReductionApiIT {
     assertThat(remove(squat)).hasStatus(HttpStatus.CONFLICT);
 
     assertThat(choices(FULL_BODY)).isEmpty();
-    assertThat(doses(FULL_BODY)).contains("4 × 80% 1RM");
+    assertThat(doses(FULL_BODY)).contains("4 × 80%");
   }
 
   @Test
@@ -86,7 +85,7 @@ class ManualReductionApiIT {
     assertThat(remove(squat)).hasStatus(HttpStatus.CONFLICT);
 
     assertThat(choices(FULL_BODY)).isEmpty();
-    assertThat(doses(FULL_BODY)).contains("4 × 80% 1RM");
+    assertThat(doses(FULL_BODY)).contains("4 × 80%");
   }
 
   @Test
@@ -101,14 +100,14 @@ class ManualReductionApiIT {
     String squat = choice(0);
     if (manualFirst) {
       assertThat(remove(squat)).hasStatusOk();
-      api.accept(FULL_BODY, "Cut intensity");
+      api.accept(FULL_BODY, "CUT_INTENSITY");
     } else {
-      api.accept(FULL_BODY, "Cut intensity");
+      api.accept(FULL_BODY, "CUT_INTENSITY");
       assertThat(remove(squat)).as("chosen before the cut").hasStatus(HttpStatus.CONFLICT);
       assertThat(remove(choice(0))).hasStatusOk();
     }
 
-    assertThat(doses(FULL_BODY)).contains("3 × 72% 1RM");
+    assertThat(doses(FULL_BODY)).contains("3 × 72%");
     assertReduced(true);
     assertAdjusted();
     assertThat(choices(FULL_BODY)).isEmpty();
@@ -118,20 +117,17 @@ class ManualReductionApiIT {
   void afterAnExchangeItKeepsTheExplanationAndThePartnersPrescription() {
     logConditioning();
     String stale = choice(0);
-    api.accept(FULL_BODY, "Exchange");
+    api.accept(FULL_BODY, "EXCHANGE");
     assertThat(remove(stale)).hasStatus(HttpStatus.CONFLICT);
 
     assertThat(remove(choice(0))).hasStatusOk();
 
     String exchanged = api.get(FULL_BODY);
-    assertThat(JsonPath.<String>read(exchanged, "$.change"))
-        .startsWith("Exchanged: planned as Gym · Full Body");
-    assertThat(JsonPath.<Map<String, Object>>read(exchanged, "$.exercises[0]"))
-        .isEqualTo(Map.of("name", "Bench press", "dose", "3 × 80% 1RM"));
+    assertThat(JsonPath.<String>read(exchanged, "$.exchangedFrom")).isEqualTo("Gym · Full Body");
+    assertThat(ApiClient.exercises(exchanged)).startsWith("Bench press: 3 × 80%");
     assertReduced(true);
     String partner = api.get("/api/sessions/sat-upper/2026-12-19");
-    assertThat(JsonPath.<Map<String, Object>>read(partner, "$.exercises[0]"))
-        .isEqualTo(Map.of("name", "Back squat", "dose", "4 × 80% 1RM"));
+    assertThat(ApiClient.exercises(partner)).startsWith("Back squat: 4 × 80%");
     assertThat(JsonPath.<Boolean>read(partner, "$.reduced")).isFalse();
   }
 
@@ -160,7 +156,7 @@ class ManualReductionApiIT {
     assertReduced(false);
 
     logConditioning();
-    api.accept(FULL_BODY, "Cut intensity");
+    api.accept(FULL_BODY, "CUT_INTENSITY");
 
     assertThat(doses(FULL_BODY)).contains("3 × RIR 2").doesNotContain("2 × RIR 2");
     assertReduced(false);
@@ -170,7 +166,7 @@ class ManualReductionApiIT {
   @Test
   void aCutReplacingALapsedExchangeDoesNotReviveItsReduction() {
     logConditioning();
-    api.accept(FULL_BODY, "Exchange");
+    api.accept(FULL_BODY, "EXCHANGE");
     String row = choice(1);
     assertThat(remove(row)).hasStatusOk();
     assertThat(doses(FULL_BODY)).contains("3 × RIR 2");
@@ -180,7 +176,7 @@ class ManualReductionApiIT {
     assertThat(api.post(EDIT + "/remove", Map.of("base", base(), "session", "sat-upper")))
         .hasStatusOk();
     assertReduced(false);
-    assertThat(JsonPath.<String>read(api.get(FULL_BODY), "$.change")).isNull();
+    assertUnadjusted();
     clock.moveTo(AfterThursdayBoxing.NOW.plusSeconds(2));
     editFullBody(
         "type:3:Gym:Upper",
@@ -189,7 +185,7 @@ class ManualReductionApiIT {
             rir("Barbell row", "UPPER_BODY", 4, 0)));
     assertThat(doses(FULL_BODY)).contains("4 × RIR 0");
 
-    api.accept(FULL_BODY, "Cut intensity");
+    api.accept(FULL_BODY, "CUT_INTENSITY");
 
     assertAdjusted();
     assertThat(remove(row)).hasStatus(HttpStatus.CONFLICT);
@@ -233,8 +229,14 @@ class ManualReductionApiIT {
   }
 
   private void assertAdjusted() {
-    assertThat(JsonPath.<String>read(api.get(FULL_BODY), "$.change"))
-        .isEqualTo("Adjusted: an accepted Adjustment changed the planned Prescription");
+    assertThat(JsonPath.<Boolean>read(api.get(FULL_BODY), "$.eased")).isTrue();
+  }
+
+  /** As the Plan has it, but for what the Athlete removed by hand. */
+  private void assertUnadjusted() {
+    String fullBody = api.get(FULL_BODY);
+    assertThat(JsonPath.<Boolean>read(fullBody, "$.eased")).isFalse();
+    assertThat(JsonPath.<String>read(fullBody, "$.exchangedFrom")).isNull();
   }
 
   private void editFullBody(List<Map<String, String>> exercises) {
@@ -292,6 +294,6 @@ class ManualReductionApiIT {
   }
 
   private List<String> doses(String occurrence) {
-    return JsonPath.read(api.get(occurrence), "$.exercises[*].dose");
+    return ApiClient.doses(api.get(occurrence));
   }
 }

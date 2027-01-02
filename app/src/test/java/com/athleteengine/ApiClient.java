@@ -6,6 +6,7 @@ import static org.springframework.security.test.web.servlet.request.SecurityMock
 
 import com.jayway.jsonpath.Configuration;
 import com.jayway.jsonpath.JsonPath;
+import java.math.BigDecimal;
 import java.nio.charset.StandardCharsets;
 import java.util.List;
 import java.util.Map;
@@ -41,10 +42,11 @@ record ApiClient(MockMvcTester mvc) {
     return post(occurrence + "/skip", Map.of());
   }
 
-  /** The key of the one proposal labelled {@code label} that changes {@code occurrence}. */
-  Object key(String occurrence, String label) {
+  /** The key of the one proposal with {@code lever} that changes {@code occurrence}. */
+  Object key(String occurrence, String lever) {
     List<Object> keys =
-        JsonPath.read(get(occurrence), "$.adjustments.forThis[?(@.label == '" + label + "')].key");
+        JsonPath.read(
+            get(occurrence), "$.adjustments.forThis[?(@.key.lever == '" + lever + "')].key");
     assertThat(keys).hasSize(1);
     return keys.getFirst();
   }
@@ -53,8 +55,34 @@ record ApiClient(MockMvcTester mvc) {
     return post(occurrence + "/adjustments/accept", Map.of("key", key));
   }
 
-  void accept(String occurrence, String label) {
-    assertThat(accept(occurrence, key(occurrence, label))).hasStatusOk();
+  void accept(String occurrence, String lever) {
+    assertThat(accept(occurrence, key(occurrence, lever))).hasStatusOk();
+  }
+
+  /** The Prescription in {@code occurrence}, a body, each dose as in "4 × 80%" or "3 × RIR 2". */
+  static List<String> doses(String occurrence) {
+    return JsonPath.<List<Map<String, Object>>>read(occurrence, "$.prescription").stream()
+        .map(ApiClient::dose)
+        .toList();
+  }
+
+  /** An exercise as {@link #doses} gives it, after its name. */
+  static List<String> exercises(String occurrence) {
+    return JsonPath.<List<Map<String, Object>>>read(occurrence, "$.prescription").stream()
+        .map(exercise -> exercise.get("name") + ": " + dose(exercise))
+        .toList();
+  }
+
+  private static String dose(Map<String, Object> exercise) {
+    Object percent = exercise.get("percent");
+    return exercise.get("sets")
+        + " × "
+        + (percent == null
+            ? "RIR " + exercise.get("reserve")
+            : BigDecimal.valueOf(((Number) percent).doubleValue())
+                    .stripTrailingZeros()
+                    .toPlainString()
+                + "%");
   }
 
   static String text(MvcTestResult result) {

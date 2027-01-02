@@ -178,10 +178,9 @@ class PriorityApiIT {
   void withNoDisciplineRankedConditioningAtSevenIsHardForThursdayFullBody() {
     logThursdayConditioningAtSeven();
 
-    assertThat(JsonPath.<List<String>>read(body(THU_FULL_BODY), "$.adjustments.forThis[*].reason"))
-        .anySatisfy(reason ->
-            assertThat(reason)
-                .contains("Boxing · Conditioning at effort 7 on Thu 09:00 loaded the lower body"));
+    assertThat(
+            JsonPath.<List<String>>read(body(THU_FULL_BODY), "$.adjustments.forThis[*].key.rule"))
+        .contains("R1_LOWER_BODY_CLASH");
   }
 
   @Test
