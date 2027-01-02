@@ -53,7 +53,15 @@ class SessionLoopApiIT {
   private static final String NO_LONGER_PROPOSED = "This Adjustment is no longer proposed";
   private static final List<String> BOXING_TYPES = List.of("Conditioning", "Sparring", "Technique");
   private static final List<String> WRITES =
-      List.of("log", "skip", "remove-set", "adjustments/accept", "adjustments/reject");
+      List.of(
+          "log",
+          "correct",
+          "not-done",
+          "skip",
+          "undo-skip",
+          "remove-set",
+          "adjustments/accept",
+          "adjustments/reject");
   private static final String SOME_DECISION =
       """
       {"rule": "R3_SYSTEMIC", "lever": "CUT_INTENSITY",
@@ -213,7 +221,13 @@ class SessionLoopApiIT {
         Map.of(
             "log",
             effort(8, "Sparring"),
+            "correct",
+            effort(8, "Sparring"),
+            "not-done",
+            "",
             "skip",
+            "",
+            "undo-skip",
             "",
             "remove-set",
             "{\"exercise\": \"x\"}",
@@ -241,6 +255,95 @@ class SessionLoopApiIT {
     assertThat(read(text(result), "$.canLog")).isEqualTo(false);
     assertThat(read(text(result), "$.canSkip")).isEqualTo(false);
     assertThat(read(body(THU_BOXING), "$.status")).isEqualTo("logged");
+  }
+
+  @Test
+  void correctingAnswersTheOccurrenceWithItsNewLogAndWithoutTheOldProposals() {
+    logThursdayBoxing("Conditioning", 8);
+    assertThat(JsonPath.<List<Object>>read(body(THU_FULL_BODY), "$.adjustments.forThis"))
+        .isNotEmpty();
+
+    MvcTestResult result =
+        post(
+            THU_BOXING + "/correct",
+            "{\"effort\": 3, \"minutes\": 45, \"sessionType\": \"Technique\"}");
+
+    assertThat(result).hasStatusOk();
+    assertThat(read(text(result), "$.logged"))
+        .isEqualTo("effort 3, 45 min, Boxing · Technique · load 135");
+    assertThat(read(body(THU_BOXING), "$.logged")).isEqualTo(read(text(result), "$.logged"));
+    assertThat(JsonPath.<List<Object>>read(body(THU_FULL_BODY), "$.adjustments.forThis")).isEmpty();
+  }
+
+  @Test
+  @Transactional
+  void correctingMayDefineANewSessionType() {
+    logThursdayBoxing("Sparring", 5);
+
+    MvcTestResult result =
+        post(
+            THU_BOXING + "/correct",
+            """
+            {"effort": 5, "minutes": 60,
+             "newSessionType": {"name": "Pads", "systemic": "HIGH", "lowerBody": "MEDIUM",
+                                "upperBodyImpact": "HIGH"}}\
+            """);
+
+    assertThat(result).hasStatusOk();
+    assertThat(read(text(result), "$.logged"))
+        .isEqualTo("effort 5, 60 min, Boxing · Pads · load 300");
+  }
+
+  @Test
+  void anInvalidCorrectionIsRefusedAndKeepsTheLog() {
+    logThursdayBoxing("Sparring", 5);
+
+    assertProblem(
+        post(THU_BOXING + "/correct", "{\"effort\": 5, \"minutes\": 60}"),
+        HttpStatus.BAD_REQUEST,
+        "Bad Request",
+        "thu-boxing on 2026-12-17 is a Fixed session: log its Session type",
+        THU_BOXING + "/correct");
+    assertProblem(
+        post(THU_BOXING + "/correct", effort(11, "Sparring")),
+        HttpStatus.BAD_REQUEST,
+        "Bad Request",
+        "effort must be on the CR-10 scale: 11",
+        THU_BOXING + "/correct");
+    assertThat(read(body(THU_BOXING), "$.logged"))
+        .isEqualTo("effort 5, 60 min, Boxing · Sparring · load 300");
+  }
+
+  @Test
+  void anOpenOccurrenceCannotBeCorrectedAndDefinesNoType() {
+    assertConflict(
+        post(
+            THU_BOXING + "/correct",
+            """
+            {"effort": 5, "minutes": 60,
+             "newSessionType": {"name": "Ghost", "systemic": "LOW", "lowerBody": "LOW",
+                                "upperBodyImpact": "LOW"}}\
+            """),
+        "thu-boxing on 2026-12-17 is not logged, so it cannot be corrected",
+        THU_BOXING + "/correct");
+    assertThat(read(body(THU_BOXING), "$.status")).isEqualTo("open");
+    assertThat(read(body(THU_BOXING), "$.sessionTypes")).isEqualTo(BOXING_TYPES);
+  }
+
+  @Test
+  void aLoggedOccurrenceThatWasNotDoneIsSkippedAndCanBeOpenedAgain() {
+    logThursdayBoxing("Conditioning", 8);
+
+    MvcTestResult notDone = post(THU_BOXING + "/not-done", "");
+    assertThat(notDone).hasStatusOk();
+    assertThat(read(text(notDone), "$.status")).isEqualTo("skipped");
+    assertThat(read(text(notDone), "$.logged")).isNull();
+
+    MvcTestResult undone = post(THU_BOXING + "/undo-skip", "");
+    assertThat(undone).hasStatusOk();
+    assertThat(read(text(undone), "$.status")).isEqualTo("open");
+    assertThat(read(text(undone), "$.canLog")).isEqualTo(true);
+    assertThat(logThursdayBoxing("Sparring", 5)).hasStatusOk();
   }
 
   @Test

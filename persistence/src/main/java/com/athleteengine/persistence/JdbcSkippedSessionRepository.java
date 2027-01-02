@@ -22,6 +22,37 @@ class JdbcSkippedSessionRepository implements SkippedSessionRepository {
   @Transactional
   public void save(AthleteId athlete, SkippedSession skipped) {
     OccurrenceClaim.claim(jdbc, athlete, skipped.occurrenceKey(), OccurrenceClaim.Intent.SKIP);
+    insert(athlete, skipped);
+  }
+
+  @Override
+  @Transactional
+  public void saveInPlaceOfLog(AthleteId athlete, SkippedSession skipped) {
+    OccurrenceClaim.lock(jdbc, athlete, skipped.occurrenceKey());
+    jdbc.sql(
+            """
+            delete from logged_session
+            where athlete_id = ? and planned_session_id = ? and started_at::date = ?
+            """)
+        .params(athlete.value(), skipped.plannedSessionId(), skipped.date())
+        .update();
+    insert(athlete, skipped);
+  }
+
+  @Override
+  @Transactional
+  public void remove(AthleteId athlete, SkippedSession skipped) {
+    OccurrenceClaim.lock(jdbc, athlete, skipped.occurrenceKey());
+    jdbc.sql(
+            """
+            delete from skipped_session
+            where athlete_id = ? and planned_session_id = ? and date = ?
+            """)
+        .params(athlete.value(), skipped.plannedSessionId(), skipped.date())
+        .update();
+  }
+
+  private void insert(AthleteId athlete, SkippedSession skipped) {
     jdbc.sql(
             """
             insert into skipped_session (athlete_id, planned_session_id, date) values (?, ?, ?)

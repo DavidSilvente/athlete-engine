@@ -713,6 +713,122 @@ class LogbookTest {
   }
 
   @Test
+  void correctingALogReplacesWhatWasLoggedAndKeepsItsStart() {
+    logbook.log(ATHLETE, THURSDAY_BOXING, CONDITIONING_AT_8, AFTER_THURSDAY_BOXING);
+
+    logbook.correct(ATHLETE, THURSDAY_BOXING, new SessionLog(3, 45, Optional.of(CONDITIONING)));
+
+    assertThat(logbook.loggedSession(ATHLETE, THURSDAY_BOXING))
+        .contains(
+            new LoggedSession(
+                THURSDAY_DATE.atTime(9, 0),
+                45,
+                Optional.of(CONDITIONING),
+                OptionalInt.of(3),
+                Optional.of(THU_BOXING.id())));
+    assertThat(logbook.evaluate(ATHLETE, AFTER_THURSDAY_BOXING).adjustments()).isEmpty();
+  }
+
+  @Test
+  void onlyALoggedOccurrenceCanBeCorrected() {
+    assertThatIllegalStateException()
+        .isThrownBy(() -> logbook.correct(ATHLETE, THURSDAY_BOXING, CONDITIONING_AT_8))
+        .withMessage("thu-boxing on 2026-12-17 is not logged, so it cannot be corrected");
+
+    logbook.skip(ATHLETE, THURSDAY_BOXING);
+    assertThatIllegalStateException()
+        .isThrownBy(() -> logbook.correct(ATHLETE, THURSDAY_BOXING, CONDITIONING_AT_8));
+    assertThat(logbook.isSkipped(ATHLETE, THURSDAY_BOXING)).isTrue();
+  }
+
+  @Test
+  void aCorrectionFollowsTheRulesOfALog() {
+    logbook.log(ATHLETE, THURSDAY_BOXING, CONDITIONING_AT_8, AFTER_THURSDAY_BOXING);
+
+    for (SessionLog invalid :
+        List.of(
+            new SessionLog(5, 60, Optional.empty()),
+            new SessionLog(5, 60, Optional.of(UPPER)),
+            new SessionLog(11, 60, Optional.of(CONDITIONING)),
+            new SessionLog(5, 0, Optional.of(CONDITIONING)))) {
+      assertThatIllegalArgumentException()
+          .isThrownBy(() -> logbook.correct(ATHLETE, THURSDAY_BOXING, invalid));
+    }
+    assertThat(logbook.loggedSession(ATHLETE, THURSDAY_BOXING))
+        .map(LoggedSession::effort)
+        .contains(OptionalInt.of(8));
+  }
+
+  @Test
+  void aLogThatBecomesNotDoneWhileItIsBeingCorrectedRefusesTheCorrection() {
+    logbook.log(ATHLETE, THURSDAY_BOXING, CONDITIONING_AT_8, AFTER_THURSDAY_BOXING);
+    occurrences.beforeNextWrite(() -> logbook.markNotDone(ATHLETE, THURSDAY_BOXING));
+
+    assertThatIllegalStateException()
+        .isThrownBy(() -> logbook.correct(ATHLETE, THURSDAY_BOXING, CONDITIONING_AT_8))
+        .withMessage("thu-boxing on 2026-12-17 is not logged, so it cannot be corrected");
+    assertThat(logbook.loggedSession(ATHLETE, THURSDAY_BOXING)).isEmpty();
+  }
+
+  @Test
+  void correctingALogKeepsTheAdjustmentsAlreadyDecided() {
+    logbook.log(ATHLETE, THURSDAY_BOXING, CONDITIONING_AT_8, AFTER_THURSDAY_BOXING);
+    Adjustment accepted = logbook.evaluate(ATHLETE, AFTER_THURSDAY_BOXING).adjustments().getFirst();
+    logbook.accept(ATHLETE, accepted.key(), AFTER_THURSDAY_BOXING);
+
+    logbook.correct(ATHLETE, THURSDAY_BOXING, new SessionLog(3, 60, Optional.of(CONDITIONING)));
+
+    assertThat(logbook.evaluate(ATHLETE, AFTER_THURSDAY_BOXING).applied())
+        .containsKey(THURSDAY_FULL_BODY);
+  }
+
+  @Test
+  void aLoggedOccurrenceThatWasNotDoneBecomesSkipped() {
+    logbook.log(ATHLETE, THURSDAY_BOXING, CONDITIONING_AT_8, AFTER_THURSDAY_BOXING);
+
+    logbook.markNotDone(ATHLETE, THURSDAY_BOXING);
+    logbook.markNotDone(ATHLETE, THURSDAY_BOXING);
+
+    assertThat(logbook.loggedSession(ATHLETE, THURSDAY_BOXING)).isEmpty();
+    assertThat(logbook.isSkipped(ATHLETE, THURSDAY_BOXING)).isTrue();
+    assertThat(logbook.evaluate(ATHLETE, AFTER_THURSDAY_BOXING).adjustments()).isEmpty();
+  }
+
+  @Test
+  void undoingASkipOpensTheOccurrenceAgain() {
+    logbook.skip(ATHLETE, THURSDAY_BOXING);
+
+    logbook.undoSkip(ATHLETE, THURSDAY_BOXING);
+    logbook.undoSkip(ATHLETE, THURSDAY_BOXING);
+
+    assertThat(logbook.isSkipped(ATHLETE, THURSDAY_BOXING)).isFalse();
+    assertThat(logbook.evaluate(ATHLETE, AFTER_THURSDAY_BOXING).missingLogs()).hasSize(1);
+    logbook.log(ATHLETE, THURSDAY_BOXING, CONDITIONING_AT_8, AFTER_THURSDAY_BOXING);
+    assertThat(logbook.loggedSession(ATHLETE, THURSDAY_BOXING)).isPresent();
+  }
+
+  @Test
+  void undoingASkipLeavesALoggedOccurrenceLogged() {
+    logbook.log(ATHLETE, THURSDAY_BOXING, CONDITIONING_AT_8, AFTER_THURSDAY_BOXING);
+
+    logbook.undoSkip(ATHLETE, THURSDAY_BOXING);
+
+    assertThat(logbook.loggedSession(ATHLETE, THURSDAY_BOXING)).isPresent();
+  }
+
+  @Test
+  void nothingIsCorrectedOnADateWithoutTheSession() {
+    OccurrenceKey nowhere = new OccurrenceKey(THU_BOXING.id(), SATURDAY_DATE);
+
+    assertThatExceptionOfType(NoSuchElementException.class)
+        .isThrownBy(() -> logbook.correct(ATHLETE, nowhere, CONDITIONING_AT_8));
+    assertThatExceptionOfType(NoSuchElementException.class)
+        .isThrownBy(() -> logbook.markNotDone(ATHLETE, nowhere));
+    assertThatExceptionOfType(NoSuchElementException.class)
+        .isThrownBy(() -> logbook.undoSkip(ATHLETE, nowhere));
+  }
+
+  @Test
   void anOccurrenceCannotBeLoggedBeforeItStarts() {
     assertThatIllegalStateException()
         .isThrownBy(() ->
@@ -909,6 +1025,14 @@ class LogbookTest {
         }
 
         @Override
+        public boolean correct(AthleteId athlete, LoggedSession corrected) {
+          landConcurrentRequest();
+          boolean logged =
+              logs.removeIf(log -> log.occurrenceKey().equals(corrected.occurrenceKey()));
+          return logged && logs.add(corrected);
+        }
+
+        @Override
         public List<LoggedSession> startedBetween(
             AthleteId athlete, LocalDateTime from, LocalDateTime to) {
           return logs.stream()
@@ -926,6 +1050,19 @@ class LogbookTest {
           landConcurrentRequest();
           claim(skipped.occurrenceKey(), Write.SKIP);
           skips.add(skipped);
+        }
+
+        @Override
+        public void saveInPlaceOfLog(AthleteId athlete, SkippedSession skipped) {
+          landConcurrentRequest();
+          logs.removeIf(log -> log.occurrenceKey().equals(Optional.of(skipped.occurrenceKey())));
+          skips.add(skipped);
+        }
+
+        @Override
+        public void remove(AthleteId athlete, SkippedSession skipped) {
+          landConcurrentRequest();
+          skips.remove(skipped);
         }
 
         @Override

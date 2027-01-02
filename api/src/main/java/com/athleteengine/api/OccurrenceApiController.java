@@ -79,17 +79,50 @@ class OccurrenceApiController {
       @RequestBody LogRequest request) {
     AthleteId athlete = athletes.soleAthlete();
     OccurrenceKey key = existing(athlete, sessionId, date);
-    NewSessionType type = request.newSessionType();
     logger.log(
         athlete,
         key,
         Optional.ofNullable(request.effort()),
         Optional.ofNullable(request.minutes()),
-        Optional.ofNullable(request.sessionType()).filter(name -> !name.isBlank()),
-        type == null
-            ? new NewSessionTypeForm(null, null, null, null, null)
-            : new NewSessionTypeForm(
-                null, type.name(), type.systemic(), type.lowerBody(), type.upperBodyImpact()));
+        request.listedType(),
+        request.newType());
+    return body(athlete, key);
+  }
+
+  @PostMapping("/correct")
+  OccurrenceBody correct(
+      @PathVariable("sessionId") String sessionId,
+      @PathVariable("date") @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate date,
+      @RequestBody LogRequest request) {
+    AthleteId athlete = athletes.soleAthlete();
+    OccurrenceKey key = existing(athlete, sessionId, date);
+    logger.correct(
+        athlete,
+        key,
+        Optional.ofNullable(request.effort()),
+        Optional.ofNullable(request.minutes()),
+        request.listedType(),
+        request.newType());
+    return body(athlete, key);
+  }
+
+  @PostMapping("/not-done")
+  OccurrenceBody notDone(
+      @PathVariable("sessionId") String sessionId,
+      @PathVariable("date") @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate date) {
+    AthleteId athlete = athletes.soleAthlete();
+    OccurrenceKey key = new OccurrenceKey(sessionId, date);
+    logbook.markNotDone(athlete, key);
+    return body(athlete, key);
+  }
+
+  @PostMapping("/undo-skip")
+  OccurrenceBody undoSkip(
+      @PathVariable("sessionId") String sessionId,
+      @PathVariable("date") @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate date) {
+    AthleteId athlete = athletes.soleAthlete();
+    OccurrenceKey key = new OccurrenceKey(sessionId, date);
+    logbook.undoSkip(athlete, key);
     return body(athlete, key);
   }
 
@@ -243,7 +276,20 @@ class OccurrenceApiController {
       @Nullable Integer effort,
       @Nullable Integer minutes,
       @Nullable String sessionType,
-      @Nullable NewSessionType newSessionType) {}
+      @Nullable NewSessionType newSessionType) {
+
+    Optional<String> listedType() {
+      return Optional.ofNullable(sessionType).filter(name -> !name.isBlank());
+    }
+
+    NewSessionTypeForm newType() {
+      NewSessionType type = newSessionType;
+      return type == null
+          ? new NewSessionTypeForm(null, null, null, null, null)
+          : new NewSessionTypeForm(
+              null, type.name(), type.systemic(), type.lowerBody(), type.upperBodyImpact());
+    }
+  }
 
   record NewSessionType(
       @Nullable String name,

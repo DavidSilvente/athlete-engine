@@ -135,6 +135,45 @@ class ConcurrentOccurrenceIT {
   }
 
   @Test
+  void racingCorrectionsAndNotDoneLeaveTheOccurrenceSkippedOnly() throws Exception {
+    for (int round = 0; round < ROUNDS; round++) {
+      logs.save(founder, thursdayBoxingLog(5));
+
+      race(
+          REQUESTS,
+          request ->
+              request % 2 == 0
+                  ? () -> logs.correct(founder, thursdayBoxingLog(request))
+                  : () ->
+                      skips.saveInPlaceOfLog(founder, new SkippedSession("thu-boxing", THURSDAY)));
+
+      assertThat(logs.startedBetween(founder, THURSDAY_9, THURSDAY_9.plusDays(1))).isEmpty();
+      assertThat(skips.datedBetween(founder, THURSDAY, THURSDAY.plusDays(1))).hasSize(1);
+      forgetTheOccurrence();
+    }
+  }
+
+  @Test
+  void racingAnUndoneSkipAndALogNeverLeavesBoth() throws Exception {
+    SkippedSession skip = new SkippedSession("thu-boxing", THURSDAY);
+    for (int round = 0; round < ROUNDS; round++) {
+      skips.save(founder, skip);
+
+      race(
+          REQUESTS,
+          request ->
+              request % 2 == 0
+                  ? () -> logs.save(founder, thursdayBoxingLog(request))
+                  : () -> skips.remove(founder, skip));
+
+      assertThat(skips.datedBetween(founder, THURSDAY, THURSDAY.plusDays(1))).isEmpty();
+      assertThat(logs.startedBetween(founder, THURSDAY_9, THURSDAY_9.plusDays(1)))
+          .hasSizeLessThanOrEqualTo(1);
+      forgetTheOccurrence();
+    }
+  }
+
+  @Test
   void aLogThatSlipsPastTheClaimIsRefusedByTheIndexAsAlreadyLogged() throws Exception {
     CountDownLatch bypassInserted = new CountDownLatch(1);
     CountDownLatch commitBypass = new CountDownLatch(1);

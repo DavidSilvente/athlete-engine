@@ -76,16 +76,7 @@ public final class Logbook {
   /** Records that the Athlete did the occurrence {@code key}, starting at its planned time. */
   public void log(AthleteId athlete, OccurrenceKey key, SessionLog log, LocalDateTime now) {
     SessionOccurrence occurrence = occurrence(athlete, key);
-    if (occurrence.planned() instanceof FixedSession && log.type().isEmpty()) {
-      throw new IllegalArgumentException(
-          key.describe() + " is a Fixed session: log its Session type");
-    }
-    log.type()
-        .filter(type -> !type.discipline().equals(occurrence.planned().discipline()))
-        .ifPresent(type -> {
-          throw new IllegalArgumentException(
-              type.displayName() + " is not a Session type of " + key.describe());
-        });
+    checkType(occurrence, log);
     if (occurrence.start().isAfter(now)) {
       throw new IllegalStateException(key.describe() + " has not started yet");
     }
@@ -107,6 +98,47 @@ public final class Logbook {
     } catch (OccurrenceConflictException e) {
       throw new IllegalStateException(cannotLog(key, e.existing()), e);
     }
+  }
+
+  /**
+   * Replaces what the Athlete logged for the occurrence {@code key}, under the same rules as {@link
+   * #log}. Adjustments already decided stay as they are (ADR 0005).
+   *
+   * @throws IllegalStateException when it is not logged
+   */
+  public void correct(AthleteId athlete, OccurrenceKey key, SessionLog log) {
+    checkType(occurrence(athlete, key), log);
+    LoggedSession logged =
+        loggedSession(athlete, key).orElseThrow(() -> new IllegalStateException(notLogged(key)));
+    LoggedSession corrected =
+        new LoggedSession(
+            logged.start(),
+            log.minutes(),
+            log.type(),
+            OptionalInt.of(log.effort()),
+            logged.plannedSessionId());
+    if (!logs.correct(athlete, corrected)) {
+      throw new IllegalStateException(notLogged(key));
+    }
+  }
+
+  /** Why the occurrence {@code key} cannot be corrected, whichever check found it. */
+  private static String notLogged(OccurrenceKey key) {
+    return key.describe() + " is not logged, so it cannot be corrected";
+  }
+
+  /** Refuses a log without the Session type a Fixed session needs, or with another Discipline's. */
+  private static void checkType(SessionOccurrence occurrence, SessionLog log) {
+    String described = occurrence.key().describe();
+    if (occurrence.planned() instanceof FixedSession && log.type().isEmpty()) {
+      throw new IllegalArgumentException(described + " is a Fixed session: log its Session type");
+    }
+    log.type()
+        .filter(type -> !type.discipline().equals(occurrence.planned().discipline()))
+        .ifPresent(type -> {
+          throw new IllegalArgumentException(
+              type.displayName() + " is not a Session type of " + described);
+        });
   }
 
   /**
@@ -185,15 +217,34 @@ public final class Logbook {
 
   /** Records that the Athlete did not do the occurrence {@code key}, before or after its time. */
   public void skip(AthleteId athlete, OccurrenceKey key) {
-    SessionOccurrence occurrence = occurrence(athlete, key);
+    SkippedSession skip = skipOf(athlete, key);
     if (loggedSession(athlete, key).isPresent()) {
       throw new IllegalStateException(cannotSkip(key));
     }
     try {
-      skips.save(athlete, new SkippedSession(occurrence.planned().id(), occurrence.date()));
+      skips.save(athlete, skip);
     } catch (OccurrenceConflictException e) {
       throw new IllegalStateException(cannotSkip(key), e);
     }
+  }
+
+  /**
+   * Records that the Athlete did not do the occurrence {@code key} after all: it ends up skipped,
+   * and its log, if any, is gone. Adjustments already decided stay as they are (ADR 0005).
+   */
+  public void markNotDone(AthleteId athlete, OccurrenceKey key) {
+    skips.saveInPlaceOfLog(athlete, skipOf(athlete, key));
+  }
+
+  /** Opens the occurrence {@code key} again when it is skipped; otherwise changes nothing. */
+  public void undoSkip(AthleteId athlete, OccurrenceKey key) {
+    skips.remove(athlete, skipOf(athlete, key));
+  }
+
+  /** The Skipped session of the occurrence {@code key}, which must exist in the Plan. */
+  private SkippedSession skipOf(AthleteId athlete, OccurrenceKey key) {
+    SessionOccurrence occurrence = occurrence(athlete, key);
+    return new SkippedSession(occurrence.planned().id(), occurrence.date());
   }
 
   /**

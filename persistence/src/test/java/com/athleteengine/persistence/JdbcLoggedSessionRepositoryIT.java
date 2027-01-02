@@ -148,6 +148,36 @@ class JdbcLoggedSessionRepositoryIT {
   }
 
   @Test
+  void correctsOnlyTheLogOfThatOccurrence() {
+    LoggedSession sameSessionAWeekBefore = plannedLog("thu-boxing", THURSDAY_9.minusWeeks(1));
+    LoggedSession anotherSession = plannedLog("thu-strength", THURSDAY_9);
+    LoggedSession unplanned = log(THURSDAY_9);
+    logs.save(founder, sameSessionAWeekBefore);
+    logs.save(founder, plannedLog("thu-boxing", THURSDAY_9));
+    logs.save(founder, anotherSession);
+    logs.save(founder, unplanned);
+    LoggedSession corrected =
+        new LoggedSession(
+            THURSDAY_9,
+            45,
+            Optional.of(CONDITIONING),
+            OptionalInt.of(9),
+            Optional.of("thu-boxing"));
+
+    assertThat(logs.correct(founder, corrected)).isTrue();
+
+    assertThat(logs.startedBetween(founder, THURSDAY_9.minusWeeks(1), THURSDAY_9.plusDays(1)))
+        .containsExactly(sameSessionAWeekBefore, corrected, anotherSession, unplanned);
+  }
+
+  @Test
+  void correctingAnOccurrenceWithoutALogStoresNothing() {
+    assertThat(logs.correct(founder, plannedLog("thu-boxing", THURSDAY_9))).isFalse();
+
+    assertThat(logs.startedBetween(founder, THURSDAY_9, THURSDAY_9.plusDays(1))).isEmpty();
+  }
+
+  @Test
   void aViolationOfAnotherConstraintByAPlannedLogIsNotTakenForAnOccurrenceConflict() {
     // Rolled back with the test's transaction: a stand-in for any other uniqueness rule.
     jdbc.sql("create unique index one_log_per_start on logged_session (athlete_id, started_at)")

@@ -51,6 +51,29 @@ class JdbcLoggedSessionRepository implements LoggedSessionRepository {
     }
   }
 
+  @Override
+  @Transactional
+  public boolean correct(AthleteId athlete, LoggedSession corrected) {
+    OccurrenceKey key = corrected.occurrenceKey().orElseThrow();
+    Long typeId = corrected.type().map(Catalog.of(jdbc, athlete)::idOf).orElse(null);
+    OccurrenceClaim.lock(jdbc, athlete, key);
+    int updated =
+        jdbc.sql(
+                """
+                update logged_session set minutes = ?, session_type_id = ?, effort = ?
+                where athlete_id = ? and planned_session_id = ? and started_at::date = ?
+                """)
+            .params(
+                corrected.minutes(),
+                typeId,
+                corrected.effort().isPresent() ? corrected.effort().getAsInt() : null,
+                athlete.value(),
+                key.plannedSessionId(),
+                key.date())
+            .update();
+    return updated > 0;
+  }
+
   private void insert(AthleteId athlete, LoggedSession session, Long typeId) {
     jdbc.sql(
             """

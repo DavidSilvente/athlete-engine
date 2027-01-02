@@ -21,6 +21,16 @@ public interface LoggedSessionRepository {
   void save(AthleteId athlete, LoggedSession session);
 
   /**
+   * Replaces the minutes, effort and Session type of the log of {@code corrected}'s occurrence with
+   * its own; the check and the write are atomic.
+   *
+   * @param corrected a log of a planned Session occurrence
+   * @return false, storing nothing, when that occurrence is not logged
+   * @throws IllegalArgumentException when its Session type is not the Athlete's
+   */
+  boolean correct(AthleteId athlete, LoggedSession corrected);
+
+  /**
    * The Logged sessions starting from {@code from} (inclusive) to {@code to} (exclusive), by start.
    */
   List<LoggedSession> startedBetween(AthleteId athlete, LocalDateTime from, LocalDateTime to);

@@ -1,6 +1,6 @@
 # Session loop API
 
-The JSON API the SPA (`/app/`, ADR 0009) uses for the Session loop: Home, a Session occurrence, and the writes on it (log, skip, remove one set, accept, reject). Its conventions apply to the other contracts in this folder too. Issue #101.
+The JSON API the SPA (`/app/`, ADR 0009) uses for the Session loop: Home, a Session occurrence, and the writes on it (log, correct, not done, skip, undo a skip, remove one set, accept, reject). Its conventions apply to the other contracts in this folder too. Issue #101.
 
 ## Conventions
 
@@ -12,7 +12,7 @@ The JSON API the SPA (`/app/`, ADR 0009) uses for the Session loop: Home, a Sess
 | Request cache | `/api/**` is never saved as the page to return to after sign-in, so signing in never lands on a JSON URL. |
 | Bodies | `application/json`, UTF-8. Dates are ISO `YYYY-MM-DD`, times `HH:mm` in the Athlete's zone. |
 | Display text | Fields named `day`, `title`, `label`, `headline`, `reason`, `logged`, `change`, `dose` are English text the server formats (`Labels`). The SPA shows them as they are and never rebuilds them. The screens of ADR 0010 word the facts themselves and do not read these fields. |
-| Writes | A successful write answers `200` with the Session occurrence in its new state, re-evaluated now, so the SPA needs no second request. Writes that may change other occurrences (log, skip, accept, reject, remove one set) also make the SPA's Home stale. |
+| Writes | A successful write answers `200` with the Session occurrence in its new state, re-evaluated now, so the SPA needs no second request. Every write may change other occurrences, so they all also make the SPA's Home stale. |
 | Errors | `application/problem+json` (RFC 9457). `detail` is the message for the Athlete. |
 
 ### Error statuses
@@ -315,6 +315,44 @@ Each row is the answer when it is the only problem. With several, the first row 
 | Not started | `thu-boxing on 2026-12-17 has not started yet` |
 | Skipped | `thu-boxing on 2026-12-17 is skipped, so it cannot be logged` |
 | Already logged | `thu-boxing on 2026-12-17 is already logged` |
+
+### 404 as for GET.
+
+---
+
+## POST /api/sessions/{sessionId}/{date}/correct
+
+Replaces what was logged. The request, its `200` and its `400` answers are those of `log`; every field is sent again, not only the changed ones. Adjustments already decided stay as they are ([ADR 0005](../adr/0005-decided-adjustments-survive-plan-edits.md)); the proposals still open are evaluated again.
+
+### 409
+
+| State | `detail` |
+| --- | --- |
+| Not logged | `thu-boxing on 2026-12-17 is not logged, so it cannot be corrected` |
+
+### 404 as for GET.
+
+---
+
+## POST /api/sessions/{sessionId}/{date}/not-done
+
+"I didn't do it after all": the occurrence ends up skipped and its log, if any, is gone, in one transaction. No body. Sending it again changes nothing.
+
+### 200
+
+The occurrence with `status: "skipped"`.
+
+### 404 as for GET.
+
+---
+
+## POST /api/sessions/{sessionId}/{date}/undo-skip
+
+Opens a skipped occurrence again. No body. It changes nothing on an occurrence that is not skipped.
+
+### 200
+
+The occurrence, with `status: "open"` when it was skipped.
 
 ### 404 as for GET.
 
